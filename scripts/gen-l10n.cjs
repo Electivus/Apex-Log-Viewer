@@ -144,7 +144,9 @@ const ptBrByLegacyKey = {
   downloadAllLogsSummaryPartial: 'Download em massa concluído com sucesso parcial. Sucesso: {0}, falhas: {1}.',
   downloadAllLogsSummarySuccess:
     'Download em massa concluído. {0} logs estão disponíveis localmente ({1} baixados, {2} já em cache).',
-  downloadAllLogsFailed: 'Falha ao baixar todos os logs da org: {0}'
+  downloadAllLogsFailed: 'Falha ao baixar todos os logs da org: {0}',
+  'logViewer.readFailed': 'Falha ao ler o log Apex: {0}',
+  'logViewer.rawFailed': 'Falha ao abrir o log bruto: {0}'
 };
 
 /** Runtime messages that read the same in pt-BR (product names), so the pt-BR bundle leaves them out. */

@@ -6,6 +6,11 @@ import tsParser from '@typescript-eslint/parser';
 import eslintConfigPrettier from 'eslint-config-prettier';
 
 const tsconfigRootDir = path.dirname(fileURLToPath(import.meta.url));
+const untranslatedWebviewText =
+  'Text a user reads comes from the webview messages: add the key with its English and pt-BR text to Messages in packages/webview/src/i18n.ts (or its table under packages/webview/src/i18n/) and render it from t.';
+const untranslatedHostText =
+  "Text a user reads goes through localize('<key>', '<English text>', ...args) from apps/vscode-extension/src/host/utils/localize.ts. Add its pt-BR text to ptBrByLegacyKey in scripts/gen-l10n.cjs, then run pnpm run l10n:write.";
+const untranslatedValue = '/^(Literal|TemplateLiteral|BinaryExpression)$/';
 const typeAwareProjects = [
   './tsconfig.extension.json',
   './tsconfig.test.json',
@@ -67,6 +72,33 @@ export default [
           ],
           patterns: [{ group: ['@salesforce/core/*'], message: 'Only the sf CLI reads and writes Salesforce auth.' }]
         }
+      ]
+    }
+  },
+  {
+    files: ['packages/webview/src/**/*.tsx'],
+    ignores: ['packages/webview/src/__tests__/**'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...[
+          'JSXText[value=/[A-Za-z]{2,}/]',
+          'JSXElement > JSXExpressionContainer > Literal[value=/[A-Za-z]{2,}/]',
+          'JSXAttribute[name.name=/^(title|aria-label|placeholder|alt|label)$/] > Literal[value=/[A-Za-z]{2,}/]'
+        ].map(selector => ({ selector, message: untranslatedWebviewText }))
+      ]
+    }
+  },
+  {
+    files: ['apps/vscode-extension/src/**/*.ts'],
+    ignores: ['apps/vscode-extension/src/test/**', 'apps/vscode-extension/src/node-test/**'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...[
+          `CallExpression[callee.property.name=/^show(Information|Warning|Error)Message$/][arguments.0.type=${untranslatedValue}]`,
+          `CallExpression[callee.property.name=/^(withProgress|showQuickPick|showInputBox)$/] Property[key.name=/^(title|placeHolder|prompt)$/][value.type=${untranslatedValue}]`
+        ].map(selector => ({ selector, message: untranslatedHostText }))
       ]
     }
   },

@@ -58,6 +58,8 @@
   "Failed to load org and debug level data: {0}": "Falha ao carregar as orgs e os níveis de depuração: {0}",
   "Failed to load users: {0}": "Falha ao carregar os usuários: {0}",
   "Failed to open Apex log: {0}": "Falha ao abrir o log Apex: {0}",
+  "Failed to open raw log: {0}": "Falha ao abrir o log bruto: {0}",
+  "Failed to read Apex log: {0}": "Falha ao ler o log Apex: {0}",
   "Failed to remove debug flag: {0}": "Falha ao remover a debug flag: {0}",
   "Failed to save debug level: {0}": "Falha ao salvar o nível de depuração: {0}",
   "Failed to start Apex Replay Debugger: {0}": "Falha ao iniciar o Apex Replay Debugger: {0}",

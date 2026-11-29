@@ -61,6 +61,8 @@
   "Failed to load org and debug level data: {0}": "Failed to load org and debug level data: {0}",
   "Failed to load users: {0}": "Failed to load users: {0}",
   "Failed to open Apex log: {0}": "Failed to open Apex log: {0}",
+  "Failed to open raw log: {0}": "Failed to open raw log: {0}",
+  "Failed to read Apex log: {0}": "Failed to read Apex log: {0}",
   "Failed to remove debug flag: {0}": "Failed to remove debug flag: {0}",
   "Failed to save debug level: {0}": "Failed to save debug level: {0}",
   "Failed to start Apex Replay Debugger: {0}": "Failed to start Apex Replay Debugger: {0}",
