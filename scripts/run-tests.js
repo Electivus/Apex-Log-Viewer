@@ -696,7 +696,7 @@ async function run() {
           env: { ...process.env, __ALV_XVFB_RAN: '1' }
         }
       );
-      re.on('exit', code => process.exit(code ?? 0));
+      re.on('exit', code => process.exit(code ?? 1));
       return;
     } catch {
       // no xvfb-run; continue and let Electron try (may fail)

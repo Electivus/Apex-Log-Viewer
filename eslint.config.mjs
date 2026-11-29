@@ -24,7 +24,15 @@ const repoWideSyntax = [
       "CallExpression[callee.property.name='test'][callee.object.regex.pattern=/true/i]:has(MemberExpression[object.property.name='env'], MemberExpression[object.name='env'])",
     message:
       "Read an on/off environment variable with envFlag(name, env) from scripts/env-flag.js. A hand-written pattern such as /^1|true$/ also matches '10' and 'xtrue'."
-  }
+  },
+  ...[
+    "LogicalExpression[operator='??'][right.value=0][left.name=/^(code|status|exitCode)$/]",
+    "LogicalExpression[operator='??'][right.value=0][left.property.name=/^(code|status|exitCode)$/]:not([left.object.name='process'])"
+  ].map(selector => ({
+    selector,
+    message:
+      'A child process that a signal ends has a null exit code and status, and `?? 0` reports it as a success. Treat null as a failure (`?? 1`, or `status !== 0`) or report the signal.'
+  }))
 ];
 const restrictSyntax = (...entries) => ({ 'no-restricted-syntax': ['error', ...repoWideSyntax, ...entries] });
 const typeAwareProjects = [

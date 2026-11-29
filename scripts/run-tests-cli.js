@@ -69,7 +69,7 @@ function run(plan) {
       process.kill(process.pid, signal);
       return;
     }
-    process.exit(code ?? 0);
+    process.exit(code ?? 1);
   });
 
   child.on("error", (error) => {
