@@ -9,6 +9,7 @@
 ### Fixes
 
 - Log Viewer: the errors shown when a log cannot be opened, read or shown as raw text are now translated, so a Portuguese (Brazil) VS Code shows them in Portuguese.
+- Command Palette: **Show Extension Output** is translated too (**Mostrar Saída da Extensão** in Portuguese (Brazil)).
 - Tail: pressing **End** in a paused list no longer leaves the viewport blank while the browser scrolls to the last rows (#1580).
 - Custom Logs: the list and transaction viewer include the header in the accessible grid row count. Each visible row reports its position in the filtered results, even after scrolling (#1574).
 - Logs: the Logs webview exposes its sticky header and virtualized rows as one named table, with a header for the actions column and logical positions for the displayed result set. Since #1566 the column headers and rows had no table, grid or list around them. **Tab** order, the sticky header and opening a log by click or keyboard are unchanged (#1573).

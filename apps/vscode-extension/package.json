@@ -378,7 +378,7 @@
       },
       {
         "command": "electivus.apexLogViewer.output.show",
-        "title": "Show Extension Output",
+        "title": "%command.showOutput.title%",
         "category": "Electivus Apex Logs"
       },
       {
