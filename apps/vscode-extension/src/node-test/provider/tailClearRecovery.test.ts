@@ -36,10 +36,13 @@ class FlakyHost extends FakeHost {
     };
   }
 
-  acceptedLines(): LinesMessage[] {
-    return this.accepted.filter(
-      (message): message is Message & LinesMessage => message.type === 'tailData' || message.type === 'tailSnapshot'
-    );
+  /** Lines messages the view accepted from `from` on, in order. */
+  acceptedLines(from = 0): LinesMessage[] {
+    return this.accepted
+      .slice(from)
+      .filter(
+        (message): message is Message & LinesMessage => message.type === 'tailData' || message.type === 'tailSnapshot'
+      );
   }
 }
 
@@ -134,70 +137,178 @@ async function openRunningTail() {
   return { clock, host, provider, streamNewLog };
 }
 
+type RunningTail = Awaited<ReturnType<typeof openRunningTail>>;
+
+const ALL_RETRIES_MS = WEBVIEW_SESSION_RETRY_DELAY_MS * (WEBVIEW_SESSION_MAX_RETRIES + 1);
+
+/** Shows the old log, then lets the Clear and all its retries fail. Returns where the view's messages resume. */
+async function loseClear({ clock, host, streamNewLog }: RunningTail): Promise<number> {
+  await streamNewLog(OLD_LOG);
+  assert.ok(
+    host.acceptedLines().some(message => message.lines.some(line => line.includes(OLD_LOG))),
+    'the first log reached the view'
+  );
+  host.transportUp = false;
+  const attempted = host.posted.length;
+  await host.emit({ type: 'tailClear' });
+  await clock.advanceBy(ALL_RETRIES_MS);
+  assert.ok(host.posted.length - attempted > WEBVIEW_SESSION_MAX_RETRIES, 'the Clear and every retry were refused');
+  return host.accepted.length;
+}
+
+/** The invariant: after the Clear was missed, the first lines the view accepts are a whole snapshot. */
+function assertSnapshotFirst(host: RunningTail['host'], from: number): void {
+  const first = host.acceptedLines(from)[0];
+  assert.notEqual(first?.type, 'tailData', 'no live batch reached the view on top of the cleared rows');
+}
+
+/** The rows the view shows after the messages it accepted: a snapshot replaces them, a contiguous batch appends. */
+function viewRows(host: RunningTail['host']): string[] {
+  let rows: string[] = [];
+  let end = 0;
+  for (const message of host.acceptedLines()) {
+    if (message.type === 'tailSnapshot') {
+      rows = [...message.lines];
+    } else if (message.firstSeq === end) {
+      rows.push(...message.lines);
+    } else {
+      continue;
+    }
+    end = message.firstSeq + message.lines.length;
+  }
+  return rows;
+}
+
+function assertRecovered(host: RunningTail['host'], logs: readonly string[]): void {
+  const rows = viewRows(host);
+  for (const logId of logs) {
+    assert.ok(
+      rows.some(line => line.includes(logId)),
+      `the view has ${logId}`
+    );
+  }
+  assert.ok(!rows.some(line => line.includes(OLD_LOG)), 'and none of the cleared log');
+}
+
+/** Deterministic pseudo-random numbers, so a failing order can be replayed from its seed. */
+function random(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state * 1103515245 + 12345) % 2147483648;
+    return state / 2147483648;
+  };
+}
+
 suite('Tail Clear while delivery is down', () => {
   test('a missed Clear does not leave pre-Clear rows once delivery recovers', async () => {
-    const { clock, host, provider, streamNewLog } = await openRunningTail();
-    await streamNewLog(OLD_LOG);
-    const [oldLog] = host.acceptedLines().filter(message => message.lines.some(line => line.includes(OLD_LOG)));
-    assert.ok(oldLog, 'the first log reached the view');
-    const clearPoint = oldLog.firstSeq + oldLog.lines.length;
+    const tail = await openRunningTail();
+    const from = await loseClear(tail);
 
-    host.transportUp = false;
-    await host.emit({ type: 'tailClear' });
-    await clock.advanceBy(WEBVIEW_SESSION_RETRY_DELAY_MS * (WEBVIEW_SESSION_MAX_RETRIES + 1));
-    assert.ok(
-      host.ofType('tailSnapshot').length > WEBVIEW_SESSION_MAX_RETRIES,
-      'the Clear and every replay attempt were refused'
-    );
+    tail.host.transportUp = true;
+    await tail.streamNewLog(NEW_LOG);
+    await tail.clock.advanceBy(ALL_RETRIES_MS);
 
-    host.transportUp = true;
-    const recoveredFrom = host.accepted.length;
-    await streamNewLog(NEW_LOG);
-    await clock.advanceBy(WEBVIEW_SESSION_RETRY_DELAY_MS * (WEBVIEW_SESSION_MAX_RETRIES + 1));
+    assertSnapshotFirst(tail.host, from);
+    assertRecovered(tail.host, [NEW_LOG]);
+    assert.equal(tail.host.acceptedLines(from).at(-1)?.type, 'tailSnapshot');
+    tail.provider.dispose();
+  });
 
-    assert.deepEqual(
-      host.accepted.slice(recoveredFrom).filter(message => message.type === 'tailData'),
-      [],
-      'no live batch reached the view on top of the cleared rows'
-    );
-    const last = host.acceptedLines().at(-1);
-    assert.equal(last?.type, 'tailSnapshot', 'the view was brought back to the authoritative buffer');
-    assert.equal(last?.firstSeq, clearPoint, 'the authoritative buffer starts at the Clear');
-    assert.ok(
-      last?.lines.some(line => line.includes(NEW_LOG)) && !last?.lines.some(line => line.includes(OLD_LOG)),
-      'it holds the new log and none of the cleared one'
-    );
-    provider.dispose();
+  for (const logs of [
+    [UNREADABLE_LOG, NEW_LOG],
+    [UNREADABLE_LOG, NEW_LOG, '07L000000000004AAA']
+  ]) {
+    test(`${logs.length} logs arriving together after the retries ran out wait for the snapshot`, async () => {
+      const tail = await openRunningTail();
+      const from = await loseClear(tail);
+
+      tail.host.transportUp = true;
+      await Promise.all(logs.map(logId => tail.streamNewLog(logId)));
+      await tail.clock.advanceBy(ALL_RETRIES_MS);
+
+      assertSnapshotFirst(tail.host, from);
+      assertRecovered(tail.host, logs.slice(1));
+      tail.provider.dispose();
+    });
+  }
+
+  test('in any order of logs and the transport coming back, no live batch reaches the view before the snapshot', async () => {
+    for (let seed = 1; seed <= 60; seed += 1) {
+      const next = random(seed);
+      const tail = await openRunningTail();
+      const from = await loseClear(tail);
+      const logs = Array.from({ length: 1 + Math.floor(next() * 4) }, (_, index) => `07L0000000001${index}0AAA`);
+      const upAt = Math.floor(next() * (logs.length + 1));
+      const pending: Promise<void>[] = [];
+      let deliveredAfterUp = false;
+      for (let step = 0; step <= logs.length; step += 1) {
+        if (step === upAt) {
+          tail.host.transportUp = true;
+        }
+        if (step < logs.length) {
+          deliveredAfterUp ||= tail.host.transportUp;
+          pending.push(tail.streamNewLog(logs[step]));
+        }
+        const wait = next();
+        if (wait < 0.3) {
+          await tail.clock.flushMicrotasks();
+        } else if (wait < 0.7) {
+          await tail.clock.advanceBy(Math.floor(next() * ALL_RETRIES_MS));
+        }
+      }
+      await Promise.all(pending);
+      await tail.clock.advanceBy(ALL_RETRIES_MS);
+
+      assertSnapshotFirst(tail.host, from);
+      if (deliveredAfterUp) {
+        assertRecovered(tail.host, logs);
+      }
+      tail.provider.dispose();
+    }
   });
 
   test('the new log reaches the view when its batch also clears an error shown before the outage', async () => {
-    const { clock, host, provider, streamNewLog } = await openRunningTail();
-    await streamNewLog(OLD_LOG);
-    await streamNewLog(UNREADABLE_LOG);
+    const tail = await openRunningTail();
+    await tail.streamNewLog(UNREADABLE_LOG);
     assert.equal(
-      host.accepted.filter(message => message.type === 'error').at(-1)?.message,
+      tail.host.accepted.filter(message => message.type === 'error').at(-1)?.message,
       'the log body could not be read'
     );
+    const from = await loseClear(tail);
 
-    host.transportUp = false;
-    await host.emit({ type: 'tailClear' });
-    await clock.advanceBy(WEBVIEW_SESSION_RETRY_DELAY_MS * (WEBVIEW_SESSION_MAX_RETRIES + 1));
-    host.transportUp = true;
-    await streamNewLog(NEW_LOG);
-    await clock.advanceBy(WEBVIEW_SESSION_RETRY_DELAY_MS * (WEBVIEW_SESSION_MAX_RETRIES + 1));
+    tail.host.transportUp = true;
+    await tail.streamNewLog(NEW_LOG);
+    await tail.clock.advanceBy(ALL_RETRIES_MS);
 
-    const last = host.acceptedLines().at(-1);
-    assert.ok(
-      last?.lines.some(line => line.includes(NEW_LOG)),
-      'the view has the new log'
-    );
-    assert.ok(!last?.lines.some(line => line.includes(OLD_LOG)), 'and none of the cleared one');
+    assertSnapshotFirst(tail.host, from);
+    assertRecovered(tail.host, [NEW_LOG]);
     assert.equal(
-      host.accepted.filter(message => message.type === 'error').at(-1)?.message,
+      tail.host.accepted.filter(message => message.type === 'error').at(-1)?.message,
       undefined,
       'the error is gone'
     );
-    provider.dispose();
+    tail.provider.dispose();
+  });
+
+  test('during a long outage each log costs one refused message, not a snapshot', async () => {
+    const tail = await openRunningTail();
+    await loseClear(tail);
+    for (const burst of [false, true]) {
+      const attempted = tail.host.posted.length;
+      for (let index = 0; index < 10; index += 1) {
+        const delivery = tail.streamNewLog(`07L0000000002${index}${burst ? 1 : 0}AAA`);
+        if (!burst) {
+          await delivery;
+          await tail.clock.advanceBy(ALL_RETRIES_MS);
+        }
+      }
+      await tail.clock.advanceBy(ALL_RETRIES_MS);
+      assert.ok(
+        tail.host.posted.length - attempted <= 10,
+        `${tail.host.posted.length - attempted} messages for 10 logs`
+      );
+    }
+    tail.provider.dispose();
   });
 
   test('an uninterrupted append reaches the view as one contiguous batch', async () => {
@@ -205,7 +316,7 @@ suite('Tail Clear while delivery is down', () => {
     await streamNewLog(OLD_LOG);
     const before = host.accepted.length;
     await streamNewLog(NEW_LOG);
-    await clock.advanceBy(WEBVIEW_SESSION_RETRY_DELAY_MS * (WEBVIEW_SESSION_MAX_RETRIES + 1));
+    await clock.advanceBy(ALL_RETRIES_MS);
 
     const after = host.accepted.slice(before);
     assert.deepEqual(

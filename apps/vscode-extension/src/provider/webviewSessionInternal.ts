@@ -33,6 +33,7 @@ class DefaultWebviewSession<TOutbound, TInbound, THost extends WebviewSessionHos
   private replayIntentVersion = 0;
   private retryAttempts = 0;
   private retryExhaustionDiagnosed = false;
+  private replayInFlight: Promise<void> | undefined;
 
   constructor(
     private readonly options: WebviewSessionOptions<TOutbound, TInbound, THost>,
@@ -148,18 +149,21 @@ class DefaultWebviewSession<TOutbound, TInbound, THost extends WebviewSessionHos
       return false;
     }
     const generation = this.generation;
-    if (this.retryExhaustionDiagnosed && this.needsReplay && host.visible) {
-      // The retries ran out, so the view may lack earlier state. Replay it first, with a new retry budget so a replay
-      // superseded by another delivery is retried: a replayable message is part of the snapshot, and a live message
-      // sent first could land on top of the state the view missed.
-      this.resetReplayRetryBudget();
-      await this.replayLatest();
+    if (this.needsReplay) {
+      // Until a whole snapshot reaches the view, a replayable message waits in that snapshot: posted alone, it could
+      // land on top of the state the view missed.
+      const recovery = host.visible
+        ? (this.replayInFlight ?? (this.retryTimer ? undefined : this.replayLatest()))
+        : undefined;
+      if (classification === 'replayable') {
+        this.markReplayNeeded();
+        this.diagnose({ event: 'deliverySkipped', classification });
+        return false;
+      }
+      await recovery;
       if (!this.isCurrentGeneration(host, generation)) {
         this.diagnose({ event: 'staleWorkIgnored' });
         return false;
-      }
-      if (classification === 'replayable') {
-        return !this.needsReplay;
       }
     }
     const deliveryIntentVersion = classification === 'replayable' ? this.advanceReplayIntentVersion() : undefined;
@@ -372,7 +376,17 @@ class DefaultWebviewSession<TOutbound, TInbound, THost extends WebviewSessionHos
     }
   }
 
-  private async replayLatest(): Promise<void> {
+  private replayLatest(): Promise<void> {
+    const replay = this.replaySnapshot().finally(() => {
+      if (this.replayInFlight === replay) {
+        this.replayInFlight = undefined;
+      }
+    });
+    this.replayInFlight = replay;
+    return replay;
+  }
+
+  private async replaySnapshot(): Promise<void> {
     const host = this.host;
     if (!host || !this.readyState || this.disposed) {
       return;
@@ -403,18 +417,26 @@ class DefaultWebviewSession<TOutbound, TInbound, THost extends WebviewSessionHos
     if (this.replayIntentVersion !== replayIntentVersion) {
       this.markReplayNeeded();
       this.diagnose({ event: 'replaySuperseded' });
-      this.scheduleReplayRetry();
+      this.scheduleReplayRetry(false);
       return;
     }
-    const outcomes = await Promise.all(
-      snapshot.map(async message => {
-        try {
-          return await host.webview.postMessage(message);
-        } catch {
-          return false;
-        }
-      })
-    );
+    const post = async (message: TOutbound) => {
+      try {
+        return await host.webview.postMessage(message);
+      } catch {
+        return false;
+      }
+    };
+    // The first message tests the transport, so a view that accepts nothing does not cost a whole snapshot.
+    const [first, ...rest] = snapshot;
+    const outcomes = first === undefined ? [] : [await post(first)];
+    if (!this.isCurrentGeneration(host, generation)) {
+      this.diagnose({ event: 'staleWorkIgnored' });
+      return;
+    }
+    if (outcomes.every(Boolean)) {
+      outcomes.push(...(await Promise.all(rest.map(post))));
+    }
     if (!this.isCurrentGeneration(host, generation)) {
       this.diagnose({ event: 'staleWorkIgnored' });
       return;
@@ -424,7 +446,7 @@ class DefaultWebviewSession<TOutbound, TInbound, THost extends WebviewSessionHos
       if (this.replayIntentVersion !== replayIntentVersion) {
         this.markReplayNeeded();
         this.diagnose({ event: 'replaySuperseded' });
-        this.scheduleReplayRetry();
+        this.scheduleReplayRetry(false);
         return;
       }
       this.needsReplay = false;
@@ -448,8 +470,9 @@ class DefaultWebviewSession<TOutbound, TInbound, THost extends WebviewSessionHos
     this.scheduleReplayRetry();
   }
 
-  private scheduleReplayRetry(): void {
-    if (this.retryAttempts >= WEBVIEW_SESSION_MAX_RETRIES) {
+  /** A retry after a superseded snapshot spends no budget: the host had newer state, and the view may have taken it. */
+  private scheduleReplayRetry(spendsBudget = true): void {
+    if (spendsBudget && this.retryAttempts >= WEBVIEW_SESSION_MAX_RETRIES) {
       if (!this.retryExhaustionDiagnosed) {
         this.retryExhaustionDiagnosed = true;
         this.diagnose({
@@ -462,21 +485,21 @@ class DefaultWebviewSession<TOutbound, TInbound, THost extends WebviewSessionHos
     if (this.retryTimer || this.disposed || !this.host?.visible || !this.readyState) {
       return;
     }
+    const attempt = spendsBudget ? ++this.retryAttempts : this.retryAttempts;
     this.retryTimer = this.clock.setTimeout(() => {
       this.retryTimer = undefined;
       if (this.disposed || !this.host?.visible || !this.readyState || !this.needsReplay) {
         return;
       }
-      this.retryAttempts += 1;
       this.diagnose({
         event: 'retryAttempted',
-        attempt: this.retryAttempts
+        attempt
       });
       void this.replayLatest();
     }, WEBVIEW_SESSION_RETRY_DELAY_MS);
     this.diagnose({
       event: 'retryScheduled',
-      attempt: this.retryAttempts + 1
+      attempt
     });
   }
 
