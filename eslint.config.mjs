@@ -17,6 +17,16 @@ const runtimeGlobals = Object.fromEntries(
     'readonly'
   ])
 );
+// ESLint applies only the last `no-restricted-syntax` that matches a file, so every block that sets it starts from these.
+const repoWideSyntax = [
+  {
+    selector:
+      "CallExpression[callee.property.name='test'][callee.object.regex.pattern=/true/i]:has(MemberExpression[object.property.name='env'], MemberExpression[object.name='env'])",
+    message:
+      "Read an on/off environment variable with envFlag(name, env) from scripts/env-flag.js. A hand-written pattern such as /^1|true$/ also matches '10' and 'xtrue'."
+  }
+];
+const restrictSyntax = (...entries) => ({ 'no-restricted-syntax': ['error', ...repoWideSyntax, ...entries] });
 const typeAwareProjects = [
   './tsconfig.extension.json',
   './tsconfig.test.json',
@@ -99,31 +109,29 @@ export default [
     }
   },
   {
+    files: ['**/*.{js,cjs,mjs,ts,tsx,mts,cts}'],
+    rules: restrictSyntax()
+  },
+  {
     files: ['packages/webview/src/**/*.tsx'],
     ignores: ['packages/webview/src/__tests__/**'],
-    rules: {
-      'no-restricted-syntax': [
-        'error',
-        ...[
-          'JSXText[value=/[A-Za-z]{2,}/]',
-          'JSXElement > JSXExpressionContainer > Literal[value=/[A-Za-z]{2,}/]',
-          'JSXAttribute[name.name=/^(title|aria-label|placeholder|alt|label)$/] > Literal[value=/[A-Za-z]{2,}/]'
-        ].map(selector => ({ selector, message: untranslatedWebviewText }))
-      ]
-    }
+    rules: restrictSyntax(
+      ...[
+        'JSXText[value=/[A-Za-z]{2,}/]',
+        'JSXElement > JSXExpressionContainer > Literal[value=/[A-Za-z]{2,}/]',
+        'JSXAttribute[name.name=/^(title|aria-label|placeholder|alt|label)$/] > Literal[value=/[A-Za-z]{2,}/]'
+      ].map(selector => ({ selector, message: untranslatedWebviewText }))
+    )
   },
   {
     files: ['apps/vscode-extension/src/**/*.ts'],
     ignores: ['apps/vscode-extension/src/test/**', 'apps/vscode-extension/src/node-test/**'],
-    rules: {
-      'no-restricted-syntax': [
-        'error',
-        ...[
-          `CallExpression[callee.property.name=/^show(Information|Warning|Error)Message$/][arguments.0.type=${untranslatedValue}]`,
-          `CallExpression[callee.property.name=/^(withProgress|showQuickPick|showInputBox)$/] Property[key.name=/^(title|placeHolder|prompt)$/][value.type=${untranslatedValue}]`
-        ].map(selector => ({ selector, message: untranslatedHostText }))
-      ]
-    }
+    rules: restrictSyntax(
+      ...[
+        `CallExpression[callee.property.name=/^show(Information|Warning|Error)Message$/][arguments.0.type=${untranslatedValue}]`,
+        `CallExpression[callee.property.name=/^(withProgress|showQuickPick|showInputBox)$/] Property[key.name=/^(title|placeHolder|prompt)$/][value.type=${untranslatedValue}]`
+      ].map(selector => ({ selector, message: untranslatedHostText }))
+    )
   },
   // Disable rules that conflict with Prettier formatting
   eslintConfigPrettier

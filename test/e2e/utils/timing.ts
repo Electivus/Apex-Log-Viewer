@@ -1,9 +1,4 @@
-function envFlag(name: string): boolean {
-  const value = String(process.env[name] || '')
-    .trim()
-    .toLowerCase();
-  return value === '1' || value === 'true';
-}
+import { envFlag } from '../../../scripts/env-flag.js';
 
 export function isE2eTimingEnabled(): boolean {
   return envFlag('ALV_E2E_TIMING');

@@ -7,6 +7,7 @@ const { randomUUID } = require('node:crypto');
 const fs = require('fs');
 const path = require('path');
 const { tmpdir } = require('node:os');
+const { envFlag } = require('./env-flag');
 const { resolveDevHubConfig, validateDevHubJwt, salesforceChildEnv, requiresScratchSetup } = require('./devhub-auth');
 
 const HOST_VOLUME_MOUNTPOINTS = [
@@ -63,8 +64,7 @@ function requestedCommandRequiresDevHub(commandArgs = [], env = process.env) {
     /(?:^|[\s/\\])(?:run-playwright-(?:cli-)?e2e(?:-telemetry)?|scratch-pool-admin)\.js(?=\s|$)/.test(command)
   )
     return true;
-  const smokeVsix =
-    /(?:^|\s)--smoke-vsix(?=\s|$)/.test(command) || /^1|true$/i.test(String(env.ALWAYS_SMOKE_VSIX || ''));
+  const smokeVsix = /(?:^|\s)--smoke-vsix(?=\s|$)/.test(command) || envFlag('ALWAYS_SMOKE_VSIX', env);
   if (/(?:^|[\s/\\])run-tests(?:-cli)?\.js(?=\s|$)/.test(command)) {
     const scope = [...command.matchAll(/(?:^|\s)--scope=([^\s]+)/g)].at(-1)?.[1] || 'all';
     return requiresScratchSetup(scope, { smokeVsix }, env);
