@@ -1,6 +1,6 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { chromium, expect as playwrightExpect, type Browser, type Page } from '@playwright/test';
+import { chromium, expect as playwrightExpect, type Browser, type Locator, type Page } from '@playwright/test';
 import { waitForDebugFlagsFrame, waitForLogsDebugFlagsButton } from '../../specs/debugFlagsPanel.shared';
 import { expectWebviewWithout, shownWebview, systemClock, webviewWith, type LookupClock } from '../webviews';
 
@@ -14,29 +14,50 @@ const TOOLBAR = '[data-testid="logs-open-debug-flags"]';
 
 type Content = { root: boolean; button: boolean; badge: boolean; orgSelect?: boolean; userSearch?: boolean };
 
+/** One entry of a document's `inputLog`: a pointer event it received, its button handler running, or a message. */
+type InputEntry = {
+  type: string;
+  at: number;
+  trusted?: boolean;
+  target?: string;
+  x?: number;
+  y?: number;
+  data?: unknown;
+};
+
+/**
+ * Every fixture document logs, in `window.inputLog`, the pointer events it receives and when, so a click that never
+ * reaches its button shows which document took it instead. `at` is wall time, comparable across processes.
+ */
+const INPUT_LOG = `<script>
+window.inputLog = [];
+for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+  addEventListener(type, e => inputLog.push({
+    type,
+    at: performance.timeOrigin + e.timeStamp,
+    trusted: e.isTrusted,
+    target: e.target.dataset?.testid ?? (e.target.id || e.target.nodeName),
+    x: e.clientX,
+    y: e.clientY
+  }), { capture: true });
+}
+</script>`;
+
 function contentHtml(copy: string, version: string, content: Content): string {
   const parts = [
     content.root ? '<div data-testid="logs-errors-only-switch">Errors only</div>' : '',
     content.button
-      ? `<button data-testid="logs-open-debug-flags" onclick="top.postMessage('${copy}-v${version}', '*')">Debug flags</button>`
+      ? `<button data-testid="logs-open-debug-flags" onclick="inputLog.push({ type: 'handler', at: Date.now() }); top.postMessage('${copy}-v${version}', '*')">Debug flags</button>`
       : '',
     content.badge ? '<span data-testid="logs-error-badge">Error</span>' : '',
     content.orgSelect ? '<div data-testid="debug-flags-org-select">default-org</div>' : '',
     content.userSearch ? '<input data-testid="debug-flags-user-search" type="search">' : ''
   ];
-  return `<body data-pointerdown-count="0" data-click-count="0">${parts.join('')}
-<script>
-for (const type of ['pointerdown', 'click']) {
-  const key = type + 'Count';
-  addEventListener(type, () => {
-    document.body.dataset[key] = String(Number(document.body.dataset[key]) + 1);
-  }, { capture: true });
-}
-</script></body>`;
+  return `<body>${INPUT_LOG}${parts.join('')}</body>`;
 }
 
 function webviewHostHtml(activePath: string, pendingPath?: string): string {
-  return `<body><iframe id="active-frame" src="${activePath}"></iframe>
+  return `<body>${INPUT_LOG}<iframe id="active-frame" src="${activePath}"></iframe>
 <script>
 ${
   pendingPath
@@ -103,7 +124,7 @@ async function openWorkbench(page: Page, id: string, workbench: Workbench): Prom
   });
   documents.set(
     `/${id}`,
-    `<body><script>window.clicked = []; addEventListener('message', e => clicked.push(e.data));</script>${frames.join('')}</body>`
+    `<body>${INPUT_LOG}<script>window.clicked = []; addEventListener('message', e => { clicked.push(e.data); inputLog.push({ type: 'message', at: Date.now(), data: e.data }); });</script>${frames.join('')}</body>`
   );
   await page.goto(`${workbenchOrigin}/${id}`);
   const contentFrames = workbench.webviews.length;
@@ -129,12 +150,60 @@ function sleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
+const FRAME_EVIDENCE = '\n\nWhat each frame recorded:\n';
+
 /**
- * The messages the workbench has received from webview buttons, in order. A button's message is delivered
- * asynchronously and can reach the workbench after `click()` resolves: wait for it with `expect.poll`.
+ * Clicks `button` and waits until the workbench has received exactly `expected` from webview buttons. A button's
+ * message is delivered asynchronously and can reach the workbench after `click()` resolves, hence the poll. When it
+ * fails, the error carries what every frame recorded, so a CI failure tells a click that went to another frame from a
+ * handler that ran and a message that was lost.
  */
-function clickedMessages(page: Page): Promise<string[]> {
-  return page.evaluate(() => (window as unknown as { clicked: string[] }).clicked);
+async function clickAndExpectMessages(
+  page: Page,
+  button: Locator,
+  expected: string[],
+  { timeout }: { timeout?: number } = {}
+): Promise<void> {
+  const clickSentAt = Date.now();
+  await button.click({ timeout: 5_000 });
+  const clickResolvedAt = Date.now();
+  try {
+    await playwrightExpect
+      .poll(() => page.evaluate(() => (window as unknown as { clicked: string[] }).clicked), { timeout })
+      .toEqual(expected);
+  } catch (error) {
+    const evidence = { clickSentAt, clickResolvedAt, frames: await frameEvidence(page) };
+    throw new Error(`${(error as Error).message}${FRAME_EVIDENCE}${JSON.stringify(evidence, null, 2)}`);
+  }
+}
+
+/** For each frame of the page: whether it is attached, and its `inputLog`, focus, visibility and iframes. */
+async function frameEvidence(page: Page) {
+  return await Promise.all(
+    page.frames().map(async frame => {
+      const state = await Promise.race([
+        frame.evaluate(() => ({
+          visibility: document.visibilityState,
+          focused: document.hasFocus(),
+          inputLog: (window as unknown as { inputLog?: InputEntry[] }).inputLog ?? 'no inputLog',
+          iframes: Array.from(document.querySelectorAll('iframe'), iframe => {
+            const { x, y, width, height } = iframe.getBoundingClientRect();
+            return {
+              id: iframe.id,
+              name: iframe.name,
+              visibility: getComputedStyle(iframe).visibility,
+              x,
+              y,
+              width,
+              height
+            };
+          })
+        })),
+        sleep(2_000).then(() => 'no answer in 2 s')
+      ]).catch((error: Error) => error.message);
+      return { url: frame.url(), name: frame.name(), detached: frame.isDetached(), state };
+    })
+  );
 }
 
 beforeAll(async () => {
@@ -172,9 +241,7 @@ describe('the Logs lookup that opens Debug Flags', () => {
     });
 
     const logs = await waitForLogsDebugFlagsButton(page, 5_000);
-    await logs.locator(TOOLBAR).first().click({ timeout: 5_000 });
-
-    await playwrightExpect.poll(() => clickedMessages(page)).toEqual(['editor-v1']);
+    await clickAndExpectMessages(page, logs.locator(TOOLBAR).first(), ['editor-v1']);
   });
 
   test('clicks the new content when VS Code replaces the content iframe after the lookup', async () => {
@@ -189,9 +256,7 @@ describe('the Logs lookup that opens Debug Flags', () => {
     const editorHost = host(page, 'editor');
     await editorHost.evaluate(() => (window as unknown as { loadPending: () => Promise<void> }).loadPending());
     await editorHost.evaluate(() => (window as unknown as { promote: () => void }).promote());
-    await logs.locator(TOOLBAR).first().click({ timeout: 5_000 });
-
-    await playwrightExpect.poll(() => clickedMessages(page)).toEqual(['editor-v2']);
+    await clickAndExpectMessages(page, logs.locator(TOOLBAR).first(), ['editor-v2']);
   });
 
   test('one call waits while the content is pending and returns it once VS Code promotes it', async () => {
@@ -217,8 +282,34 @@ describe('the Logs lookup that opens Debug Flags', () => {
 
     await editorHost.evaluate(() => (window as unknown as { promote: () => void }).promote());
     const logs = await lookup;
-    await logs.locator(TOOLBAR).first().click({ timeout: 5_000 });
-    await playwrightExpect.poll(() => clickedMessages(page)).toEqual(['editor-v2']);
+    await clickAndExpectMessages(page, logs.locator(TOOLBAR).first(), ['editor-v2']);
+  });
+
+  test('a click whose message never arrives fails with what each frame recorded', async () => {
+    await openWorkbench(page, 'no-message', {
+      webviews: [{ name: 'logs-webview', copy: 'logs', active: logsContent }]
+    });
+    const logs = await waitForLogsDebugFlagsButton(page, 5_000);
+
+    const failure = await clickAndExpectMessages(page, logs.getByTestId('logs-errors-only-switch'), ['logs-v1'], {
+      timeout: 300
+    }).then(
+      () => '',
+      (error: Error) => error.message
+    );
+
+    expect(failure).toContain(FRAME_EVIDENCE);
+    const evidence = JSON.parse(failure.slice(failure.indexOf(FRAME_EVIDENCE) + FRAME_EVIDENCE.length)) as {
+      frames: { url: string; state: { inputLog: InputEntry[] } }[];
+    };
+    const content = evidence.frames.find(frame => frame.url.includes('/content/no-message/'));
+    expect(content?.state.inputLog.map(({ type, trusted, target }) => ({ type, trusted, target }))).toEqual(
+      ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].map(type => ({
+        type,
+        trusted: true,
+        target: 'logs-errors-only-switch'
+      }))
+    );
   });
 });
 
@@ -489,11 +580,11 @@ describe('webviewWith', () => {
       'matched elements in multiple frames'
     );
     for (const copy of ['panel', 'editor']) {
-      const counts = await host(page, copy)
+      const inputLog = await host(page, copy)
         .frameLocator('#active-frame')
         .locator('body')
-        .evaluate(({ dataset }) => ({ pointerdown: dataset.pointerdownCount, click: dataset.clickCount }));
-      expect({ copy, ...counts }).toEqual({ copy, pointerdown: '0', click: '0' });
+        .evaluate(() => (window as unknown as { inputLog: InputEntry[] }).inputLog);
+      expect({ copy, inputLog }).toEqual({ copy, inputLog: [] });
     }
   });
 });
