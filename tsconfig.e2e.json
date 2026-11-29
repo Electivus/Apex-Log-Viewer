@@ -7,6 +7,6 @@
     "types": ["node", "jest"],
     "isolatedModules": true
   },
-  "include": ["test/e2e/utils/**/*.ts"],
-  "exclude": ["node_modules", "dist", "media", "out", "test/e2e/specs/**/*"]
+  "include": ["test/e2e/**/*.ts", "playwright*.config.ts", ".agents/skills/**/*.ts"],
+  "exclude": ["node_modules", "dist", "media", "out"]
 }

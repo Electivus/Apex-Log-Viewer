@@ -9,7 +9,7 @@ module.exports = {
     '^.+\\.ts$': [
       'ts-jest',
       {
-        tsconfig: '<rootDir>/tsconfig.e2e-utils-tests.json'
+        tsconfig: '<rootDir>/tsconfig.e2e.json'
       }
     ]
   },
