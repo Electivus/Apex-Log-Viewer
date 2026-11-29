@@ -103,8 +103,13 @@ function receiveLines(state: TailContent, { type, streamId, firstSeq, lines }: T
       return state;
     }
     const next = updateBuffer(state, batch, 'snapshot');
+    if (!current || !sameLines(current, next.buffer)) {
+      return next;
+    }
     // A replay of the rows already shown keeps their array, so a paused view is not scrolled back to its selection.
-    return current && sameLines(current, next.buffer) ? { ...next, buffer: current } : next;
+    return next.selection === state.selection && next.snapshotFirstSeq === state.snapshotFirstSeq
+      ? state
+      : { ...next, buffer: current };
   }
   if (lines.length === 0 || firstSeq < end) {
     return state;
