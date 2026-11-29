@@ -162,6 +162,11 @@ class DefaultWebviewSession<TOutbound, TInbound, THost extends WebviewSessionHos
         this.diagnose({ event: 'staleWorkIgnored' });
         return false;
       }
+      if (accepted && this.retryExhaustionDiagnosed && this.needsReplay && host.visible) {
+        // Delivery works again after the retries ran out, and a live message cannot tell the view what it missed.
+        this.resetReplayRetryBudget();
+        void this.replayLatest();
+      }
       if (
         accepted &&
         classification === 'replayable' &&
