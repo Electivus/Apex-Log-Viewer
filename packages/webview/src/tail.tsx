@@ -67,6 +67,15 @@ function nextSeq(batch: TailLineBatch): number {
   return batch.firstSeq + batch.lines.length;
 }
 
+function sameLines(a: TailLineBatch, b: TailLineBatch | undefined): boolean {
+  return (
+    !!b &&
+    a.firstSeq === b.firstSeq &&
+    a.lines.length === b.lines.length &&
+    a.lines.every((line, index) => line === b.lines[index])
+  );
+}
+
 function updateBuffer(state: TailContent, batch: TailLineBatch, source: 'snapshot' | 'partial'): TailContent {
   const end = nextSeq(batch);
   const snapshotFirstSeq = source === 'snapshot' ? batch.firstSeq : state.snapshotFirstSeq;
@@ -93,7 +102,9 @@ function receiveLines(state: TailContent, { type, streamId, firstSeq, lines }: T
     if (firstSeq < state.snapshotFirstSeq || nextSeq(batch) < end) {
       return state;
     }
-    return updateBuffer(state, batch, 'snapshot');
+    const next = updateBuffer(state, batch, 'snapshot');
+    // A replay of the rows already shown keeps their array, so a paused view is not scrolled back to its selection.
+    return current && sameLines(current, next.buffer) ? { ...next, buffer: current } : next;
   }
   if (lines.length === 0 || firstSeq < end) {
     return state;
