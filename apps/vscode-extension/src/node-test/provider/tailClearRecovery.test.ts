@@ -245,9 +245,10 @@ suite('Tail Clear while delivery is down', () => {
         if (step === upAt) {
           tail.host.transportUp = true;
         }
-        if (step < logs.length) {
+        const logId = logs[step];
+        if (logId !== undefined) {
           deliveredAfterUp ||= tail.host.transportUp;
-          pending.push(tail.streamNewLog(logs[step]));
+          pending.push(tail.streamNewLog(logId));
         }
         const wait = next();
         if (wait < 0.3) {
