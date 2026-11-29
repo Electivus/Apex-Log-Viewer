@@ -14,6 +14,7 @@ const proxyquireStrict = proxyquire.noCallThru().noPreserveCache();
 const ORG = 'tail-user@example.com';
 const OLD_LOG = '07L000000000001AAA';
 const NEW_LOG = '07L000000000002AAA';
+const UNREADABLE_LOG = '07L000000000003AAA';
 
 type Message = { type: string } & Record<string, unknown>;
 type LinesMessage = { type: 'tailData' | 'tailSnapshot'; streamId: string; firstSeq: number; lines: string[] };
@@ -54,9 +55,12 @@ async function openRunningTail() {
     orgList: async () => [{ username: ORG, isDefaultUsername: true }],
     getOrgAuth: async () => ({ username: ORG, instanceUrl: 'https://example.my.salesforce.com' }),
     logsList: async () => [],
-    readApexLog: async ({ logId }: { logId: string }) => ({
-      body: `12:00:00.0|USER_DEBUG|[1]|DEBUG|from ${logId}\n12:00:01.0|CODE_UNIT_FINISHED|${logId}`
-    })
+    readApexLog: async ({ logId }: { logId: string }) => {
+      if (logId === UNREADABLE_LOG) {
+        throw new Error('the log body could not be read');
+      }
+      return { body: `12:00:00.0|USER_DEBUG|[1]|DEBUG|from ${logId}\n12:00:01.0|CODE_UNIT_FINISHED|${logId}` };
+    }
   };
   const tailServiceModule = proxyquireStrict('../../host/utils/tailService', {
     './logger': quiet,
@@ -162,6 +166,36 @@ suite('Tail Clear while delivery is down', () => {
     assert.ok(
       last?.lines.some(line => line.includes(NEW_LOG)) && !last?.lines.some(line => line.includes(OLD_LOG)),
       'it holds the new log and none of the cleared one'
+    );
+    provider.dispose();
+  });
+
+  test('the new log reaches the view when its batch also clears an error shown before the outage', async () => {
+    const { clock, host, provider, streamNewLog } = await openRunningTail();
+    await streamNewLog(OLD_LOG);
+    await streamNewLog(UNREADABLE_LOG);
+    assert.equal(
+      host.accepted.filter(message => message.type === 'error').at(-1)?.message,
+      'the log body could not be read'
+    );
+
+    host.transportUp = false;
+    await host.emit({ type: 'tailClear' });
+    await clock.advanceBy(WEBVIEW_SESSION_RETRY_DELAY_MS * (WEBVIEW_SESSION_MAX_RETRIES + 1));
+    host.transportUp = true;
+    await streamNewLog(NEW_LOG);
+    await clock.advanceBy(WEBVIEW_SESSION_RETRY_DELAY_MS * (WEBVIEW_SESSION_MAX_RETRIES + 1));
+
+    const last = host.acceptedLines().at(-1);
+    assert.ok(
+      last?.lines.some(line => line.includes(NEW_LOG)),
+      'the view has the new log'
+    );
+    assert.ok(!last?.lines.some(line => line.includes(OLD_LOG)), 'and none of the cleared one');
+    assert.equal(
+      host.accepted.filter(message => message.type === 'error').at(-1)?.message,
+      undefined,
+      'the error is gone'
     );
     provider.dispose();
   });

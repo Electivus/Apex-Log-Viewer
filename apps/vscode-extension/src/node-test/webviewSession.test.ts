@@ -474,7 +474,7 @@ suite('Webview Session', () => {
     assert.deepEqual(harness.host.posted.at(-1), { value: 'latest' });
   });
 
-  test('after the retries ran out, a delivery replays the latest snapshot once before any live message', async () => {
+  test('after the retries ran out, a delivery replays the latest snapshot before any live message', async () => {
     const harness = createHarness();
     harness.options.getReplaySnapshot = () => [];
     const session = createWebviewSessionForTest(harness.options, harness.clock);
@@ -484,7 +484,7 @@ suite('Webview Session', () => {
     await harness.clock.flushMicrotasks();
     harness.options.getReplaySnapshot = () => [{ value: 'latest' }];
     harness.host.posted.length = 0;
-    harness.host.postOutcomes.push(false, false, false, false, false);
+    harness.host.postOutcomes.push(false, false, false, false, false, false, false, false);
     await session.deliver({ value: 'missed' }, 'replayable');
     await harness.clock.advanceBy(WEBVIEW_SESSION_RETRY_DELAY_MS * 4);
     assert.ok(harness.diagnostics.some(diagnostic => diagnostic.event === 'retryExhausted'));
@@ -500,11 +500,39 @@ suite('Webview Session', () => {
 
     assert.deepEqual(harness.host.posted.slice(4), [
       { value: 'latest' },
+      { value: 'latest' },
+      { value: 'latest' },
+      { value: 'latest' },
       { value: 'while hidden' },
       { value: 'latest' },
       { value: 'transient' },
       { value: 'live' }
     ]);
+  });
+
+  test('a recovery replay superseded by a second delivery still replays the latest snapshot', async () => {
+    const harness = createHarness();
+    harness.options.getReplaySnapshot = () => [];
+    const session = createWebviewSessionForTest(harness.options, harness.clock);
+    session.bind(harness.host);
+    await harness.clock.advanceBy(WEBVIEW_SESSION_MOUNT_DELAY_MS);
+    harness.host.emitMessage({ type: 'ready', generation: 1 });
+    await harness.clock.flushMicrotasks();
+    let snapshot = 'before';
+    harness.options.getReplaySnapshot = () => [{ value: snapshot }];
+    harness.host.posted.length = 0;
+    harness.host.postOutcomes.push(false, false, false, false);
+    await session.deliver({ value: 'missed' }, 'replayable');
+    await harness.clock.advanceBy(WEBVIEW_SESSION_RETRY_DELAY_MS * 4);
+    assert.ok(harness.diagnostics.some(diagnostic => diagnostic.event === 'retryExhausted'));
+
+    snapshot = 'with live and follow-up';
+    const live = session.deliver({ value: 'live' }, 'replayable');
+    const followUp = session.deliver({ value: 'follow-up' }, 'replayable');
+    await Promise.all([live, followUp]);
+    await harness.clock.advanceBy(WEBVIEW_SESSION_RETRY_DELAY_MS * 4);
+
+    assert.deepEqual(harness.host.posted.slice(4).at(-1), { value: 'with live and follow-up' });
   });
 
   test('retains replay intent when snapshot production fails', async () => {

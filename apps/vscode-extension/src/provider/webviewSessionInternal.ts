@@ -149,9 +149,10 @@ class DefaultWebviewSession<TOutbound, TInbound, THost extends WebviewSessionHos
     }
     const generation = this.generation;
     if (this.retryExhaustionDiagnosed && this.needsReplay && host.visible) {
-      // The retries ran out, so the view may lack earlier state. Replay it once first: a replayable message is part of
-      // the snapshot, and a live message sent first could land on top of the state the view missed.
-      this.retryExhaustionDiagnosed = false;
+      // The retries ran out, so the view may lack earlier state. Replay it first, with a new retry budget so a replay
+      // superseded by another delivery is retried: a replayable message is part of the snapshot, and a live message
+      // sent first could land on top of the state the view missed.
+      this.resetReplayRetryBudget();
       await this.replayLatest();
       if (!this.isCurrentGeneration(host, generation)) {
         this.diagnose({ event: 'staleWorkIgnored' });
