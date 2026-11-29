@@ -118,6 +118,7 @@ test(
     const quote = value => `'${value.replaceAll("'", "'\\''")}'`;
     fs.copyFileSync(path.join(__dirname, 'run-wsl-e2e.sh'), path.join(scripts, 'run-wsl-e2e.sh'));
     fs.copyFileSync(path.join(__dirname, 'e2e-display.js'), path.join(scripts, 'e2e-display.js'));
+    fs.copyFileSync(path.join(__dirname, 'env-flag.js'), path.join(scripts, 'env-flag.js'));
     fs.symlinkSync(path.join(__dirname, 'local-e2e-bootstrap.js'), path.join(scripts, 'local-e2e-bootstrap.js'));
     fs.writeFileSync(config, 'export SF_SCRATCH_POOL_NAME=test-pool\n');
     executable(path.join(sfCache, 'bin', 'sf'), '#!/bin/sh\nexit 0\n');
