@@ -241,11 +241,11 @@ suite('Tail Clear while delivery is down', () => {
       const upAt = Math.floor(next() * (logs.length + 1));
       const pending: Promise<void>[] = [];
       let deliveredAfterUp = false;
-      for (let step = 0; step <= logs.length; step += 1) {
+      // One step per log, then a last one, so the transport may also come back after every log was sent.
+      for (const [step, logId] of [...logs, undefined].entries()) {
         if (step === upAt) {
           tail.host.transportUp = true;
         }
-        const logId = logs[step];
         if (logId !== undefined) {
           deliveredAfterUp ||= tail.host.transportUp;
           pending.push(tail.streamNewLog(logId));
