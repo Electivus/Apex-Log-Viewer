@@ -1,6 +1,13 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { chromium, expect as playwrightExpect, type Browser, type Locator, type Page } from '@playwright/test';
+import {
+  chromium,
+  expect as playwrightExpect,
+  type Browser,
+  type Frame,
+  type Locator,
+  type Page
+} from '@playwright/test';
 import { waitForDebugFlagsFrame, waitForLogsDebugFlagsButton } from '../../specs/debugFlagsPanel.shared';
 import { expectWebviewWithout, shownWebview, systemClock, webviewWith, type LookupClock } from '../webviews';
 
@@ -14,7 +21,7 @@ const TOOLBAR = '[data-testid="logs-open-debug-flags"]';
 
 type Content = { root: boolean; button: boolean; badge: boolean; orgSelect?: boolean; userSearch?: boolean };
 
-/** One entry of a document's `inputLog`: a pointer event it received, its button handler running, or a message. */
+/** What a document recorded: a pointer event it received, its button handler running, or a message it received. */
 type InputEntry = {
   type: string;
   at: number;
@@ -22,17 +29,22 @@ type InputEntry = {
   target?: string;
   x?: number;
   y?: number;
-  data?: unknown;
+  data?: string;
 };
 
 /**
- * Every fixture document logs, in `window.inputLog`, the pointer events it receives and when, so a click that never
- * reaches its button shows which document took it instead. `at` is wall time, comparable across processes.
+ * Every fixture document records the pointer events it receives, its button handler and the messages it receives.
+ * Each entry goes to `window.inputLog` and, at once, to the test through the `recordInput` binding of `FrameJournal`,
+ * so it outlives a frame that is replaced or removed after the click. `at` is wall time, comparable across processes.
  */
 const INPUT_LOG = `<script>
 window.inputLog = [];
+window.recordEntry = entry => {
+  inputLog.push(entry);
+  window.recordInput?.(entry);
+};
 for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
-  addEventListener(type, e => inputLog.push({
+  addEventListener(type, e => recordEntry({
     type,
     at: performance.timeOrigin + e.timeStamp,
     trusted: e.isTrusted,
@@ -47,7 +59,7 @@ function contentHtml(copy: string, version: string, content: Content): string {
   const parts = [
     content.root ? '<div data-testid="logs-errors-only-switch">Errors only</div>' : '',
     content.button
-      ? `<button data-testid="logs-open-debug-flags" onclick="inputLog.push({ type: 'handler', at: Date.now() }); top.postMessage('${copy}-v${version}', '*')">Debug flags</button>`
+      ? `<button data-testid="logs-open-debug-flags" onclick="recordEntry({ type: 'handler', at: Date.now() }); top.postMessage('${copy}-v${version}', '*')">Debug flags</button>`
       : '',
     content.badge ? '<span data-testid="logs-error-badge">Error</span>' : '',
     content.orgSelect ? '<div data-testid="debug-flags-org-select">default-org</div>' : '',
@@ -124,7 +136,7 @@ async function openWorkbench(page: Page, id: string, workbench: Workbench): Prom
   });
   documents.set(
     `/${id}`,
-    `<body>${INPUT_LOG}<script>window.clicked = []; addEventListener('message', e => { clicked.push(e.data); inputLog.push({ type: 'message', at: Date.now(), data: e.data }); });</script>${frames.join('')}</body>`
+    `<body>${INPUT_LOG}<script>window.clicked = []; addEventListener('message', e => { clicked.push(e.data); recordEntry({ type: 'message', at: Date.now(), data: typeof e.data === 'string' ? e.data : typeof e.data + ': ' + String(e.data) }); });</script>${frames.join('')}</body>`
   );
   await page.goto(`${workbenchOrigin}/${id}`);
   const contentFrames = workbench.webviews.length;
@@ -152,11 +164,93 @@ function sleep(ms: number): Promise<void> {
 
 const FRAME_EVIDENCE = '\n\nWhat each frame recorded:\n';
 
+type FrameRecord = { id: number; name: string; url: string; attachedAt?: number; detachedAt?: number };
+type JournalEntry =
+  | ({ kind: 'input'; frame: number; document: string } & InputEntry)
+  | { kind: 'frameattached' | 'framenavigated' | 'framedetached'; frame: number; url: string; at: number };
+
+/**
+ * Records, outside the frames, every frame of `page` that is attached, navigated or detached, and every entry the
+ * fixture documents record, tagged with the frame that sent it. A frame dropped after the click leaves its entries
+ * here, where a read of the frames still attached would miss them.
+ */
+class FrameJournal {
+  readonly entries: JournalEntry[] = [];
+  private readonly frames = new Map<Frame, FrameRecord>();
+
+  static async start(page: Page): Promise<FrameJournal> {
+    const journal = new FrameJournal();
+    journal.frameRecord(page.mainFrame());
+    page.on('frameattached', frame => journal.lifecycle('frameattached', frame));
+    page.on('framenavigated', frame => journal.lifecycle('framenavigated', frame));
+    page.on('framedetached', frame => journal.lifecycle('framedetached', frame));
+    await page.exposeBinding('recordInput', ({ frame }, entry: InputEntry) => {
+      journal.entries.push({ kind: 'input', frame: journal.frameRecord(frame).id, document: frame.url(), ...entry });
+    });
+    return journal;
+  }
+
+  idOf(frame: Frame): number {
+    return this.frameRecord(frame).id;
+  }
+
+  private frameRecord(frame: Frame): FrameRecord {
+    let record = this.frames.get(frame);
+    if (!record) {
+      record = { id: this.frames.size, name: frame.name(), url: frame.url() };
+      this.frames.set(frame, record);
+    }
+    return record;
+  }
+
+  private lifecycle(kind: 'frameattached' | 'framenavigated' | 'framedetached', frame: Frame): void {
+    const record = this.frameRecord(frame);
+    const at = Date.now();
+    record.name = frame.name() || record.name;
+    record.url = frame.url() || record.url;
+    if (kind === 'frameattached') {
+      record.attachedAt = at;
+    } else if (kind === 'framedetached') {
+      record.detachedAt = at;
+    }
+    this.entries.push({ kind, frame: record.id, url: frame.url(), at });
+  }
+
+  /**
+   * The report of a click sent at `clickSentAt`: every time is in ms from it. It lists each frame and whether it is
+   * still attached, each entry in the order recorded, and the frames attached, navigated or detached after the click.
+   */
+  report(clickSentAt: number, clickResolvedAt: number, pollEndedAt: number) {
+    const since = (at: number | undefined) => (at === undefined ? undefined : Math.round(at - clickSentAt));
+    const frames = [...this.frames].map(([frame, record]) => ({
+      id: record.id,
+      name: record.name,
+      url: record.url,
+      attachedAt: since(record.attachedAt),
+      detachedAt: since(record.detachedAt),
+      stillAttached: !frame.isDetached()
+    }));
+    const stillAttached = new Map(frames.map(frame => [frame.id, frame.stillAttached]));
+    return {
+      clickResolvedAt: since(clickResolvedAt),
+      pollEndedAt: since(pollEndedAt),
+      frames,
+      inputs: this.entries.flatMap(({ kind, ...entry }) =>
+        kind === 'input' ? [{ ...entry, at: since(entry.at), frameStillAttached: stillAttached.get(entry.frame) }] : []
+      ),
+      framesChangedAfterClick: this.entries.flatMap(entry =>
+        entry.kind !== 'input' && entry.at >= clickSentAt ? [{ ...entry, at: since(entry.at) }] : []
+      )
+    };
+  }
+}
+
 /**
  * Clicks `button` and waits until the workbench has received exactly `expected` from webview buttons. A button's
  * message is delivered asynchronously and can reach the workbench after `click()` resolves, hence the poll. When it
- * fails, the error carries what every frame recorded, so a CI failure tells a click that went to another frame from a
- * handler that ran and a message that was lost.
+ * fails, the error keeps the poll's message and adds the journal's report and the state of each frame still attached,
+ * so a CI failure tells a click that went to another frame, or to a frame since dropped, from a handler that ran and
+ * a message that was lost.
  */
 async function clickAndExpectMessages(
   page: Page,
@@ -172,20 +266,41 @@ async function clickAndExpectMessages(
       .poll(() => page.evaluate(() => (window as unknown as { clicked: string[] }).clicked), { timeout })
       .toEqual(expected);
   } catch (error) {
-    const evidence = { clickSentAt, clickResolvedAt, frames: await frameEvidence(page) };
-    throw new Error(`${(error as Error).message}${FRAME_EVIDENCE}${JSON.stringify(evidence, null, 2)}`);
+    const pollEndedAt = Date.now();
+    let evidence: string;
+    try {
+      const recorded = {
+        ...journal.report(clickSentAt, clickResolvedAt, pollEndedAt),
+        attachedFrames: await frameState(page)
+      };
+      evidence = oneLinePerItem(recorded);
+    } catch (evidenceError) {
+      evidence = `no evidence: ${String(evidenceError)}`;
+    }
+    throw new Error(`${String((error as Error)?.message ?? error)}${FRAME_EVIDENCE}${evidence}`);
   }
 }
 
-/** For each frame of the page: whether it is attached, and its `inputLog`, focus, visibility and iframes. */
-async function frameEvidence(page: Page) {
+/** JSON with one line per array item, so a CI log stays readable; a `bigint` is written as `1n`, not thrown on. */
+function oneLinePerItem(report: Record<string, unknown>): string {
+  const json = (value: unknown) =>
+    JSON.stringify(value, (_key, item: unknown) => (typeof item === 'bigint' ? `${item}n` : item));
+  const fields = Object.entries(report).map(([key, value]) =>
+    Array.isArray(value)
+      ? `  ${json(key)}: [${value.map(item => `\n    ${json(item)}`).join(',')}${value.length ? '\n  ' : ''}]`
+      : `  ${json(key)}: ${json(value)}`
+  );
+  return `{\n${fields.join(',\n')}\n}`;
+}
+
+/** For each frame still attached: its focus, its visibility, and the box and visibility of its iframes. */
+async function frameState(page: Page) {
   return await Promise.all(
     page.frames().map(async frame => {
       const state = await Promise.race([
         frame.evaluate(() => ({
           visibility: document.visibilityState,
           focused: document.hasFocus(),
-          inputLog: (window as unknown as { inputLog?: InputEntry[] }).inputLog ?? 'no inputLog',
           iframes: Array.from(document.querySelectorAll('iframe'), iframe => {
             const { x, y, width, height } = iframe.getBoundingClientRect();
             return {
@@ -201,7 +316,7 @@ async function frameEvidence(page: Page) {
         })),
         sleep(2_000).then(() => 'no answer in 2 s')
       ]).catch((error: Error) => error.message);
-      return { url: frame.url(), name: frame.name(), detached: frame.isDetached(), state };
+      return { frame: journal.idOf(frame), url: frame.url(), state };
     })
   );
 }
@@ -222,8 +337,10 @@ afterAll(async () => {
 });
 
 let page: Page;
+let journal: FrameJournal;
 beforeEach(async () => {
   page = await browser.newPage();
+  journal = await FrameJournal.start(page);
 });
 afterEach(async () => {
   await page.close();
@@ -285,31 +402,83 @@ describe('the Logs lookup that opens Debug Flags', () => {
     await clickAndExpectMessages(page, logs.locator(TOOLBAR).first(), ['editor-v2']);
   });
 
-  test('a click whose message never arrives fails with what each frame recorded', async () => {
-    await openWorkbench(page, 'no-message', {
-      webviews: [{ name: 'logs-webview', copy: 'logs', active: logsContent }]
-    });
-    const logs = await waitForLogsDebugFlagsButton(page, 5_000);
+  type Evidence = {
+    frames: { id: number; stillAttached: boolean }[];
+    inputs: {
+      frame: number;
+      document: string;
+      type: string;
+      trusted?: boolean;
+      target?: string;
+      frameStillAttached: boolean;
+    }[];
+    framesChangedAfterClick: { kind: string; frame: number; url: string; at: number }[];
+  };
 
+  /** Clicks the Errors only switch, which posts nothing, and returns the evidence its failure carries. */
+  async function evidenceOfClickWithoutMessage(id: string): Promise<Evidence> {
+    const logs = await waitForLogsDebugFlagsButton(page, 5_000);
     const failure = await clickAndExpectMessages(page, logs.getByTestId('logs-errors-only-switch'), ['logs-v1'], {
       timeout: 300
     }).then(
       () => '',
       (error: Error) => error.message
     );
+    expect({ id, failure }).toEqual({ id, failure: expect.stringContaining(FRAME_EVIDENCE) });
+    return JSON.parse(failure.slice(failure.indexOf(FRAME_EVIDENCE) + FRAME_EVIDENCE.length)) as Evidence;
+  }
 
-    expect(failure).toContain(FRAME_EVIDENCE);
-    const evidence = JSON.parse(failure.slice(failure.indexOf(FRAME_EVIDENCE) + FRAME_EVIDENCE.length)) as {
-      frames: { url: string; state: { inputLog: InputEntry[] } }[];
-    };
-    const content = evidence.frames.find(frame => frame.url.includes('/content/no-message/'));
-    expect(content?.state.inputLog.map(({ type, trusted, target }) => ({ type, trusted, target }))).toEqual(
-      ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].map(type => ({
-        type,
-        trusted: true,
-        target: 'logs-errors-only-switch'
-      }))
-    );
+  const switchEvents = (document: string, frameStillAttached: boolean) =>
+    ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].map(type => ({
+      document,
+      type,
+      trusted: true,
+      target: 'logs-errors-only-switch',
+      frameStillAttached
+    }));
+  const pointerInputs = ({ inputs }: Evidence) =>
+    inputs.map(({ document, type, trusted, target, frameStillAttached }) => ({
+      document,
+      type,
+      trusted,
+      target,
+      frameStillAttached
+    }));
+
+  test('a click whose message never arrives fails with the trusted events of the frame it reached', async () => {
+    await openWorkbench(page, 'no-message', {
+      webviews: [{ name: 'logs-webview', copy: 'logs', active: logsContent }]
+    });
+
+    const evidence = await evidenceOfClickWithoutMessage('no-message');
+
+    expect(pointerInputs(evidence)).toEqual(switchEvents(`${webviewOrigin}/content/no-message/logs/1`, true));
+    expect(evidence.framesChangedAfterClick).toEqual([]);
+  });
+
+  test('the evidence keeps the events of a frame dropped right after the click, and says it was dropped', async () => {
+    await openWorkbench(page, 'dropped', {
+      webviews: [{ name: 'logs-webview', copy: 'logs', active: logsContent }]
+    });
+    await host(page, 'logs').evaluate(() => {
+      const frame = document.querySelector<HTMLIFrameElement>('#active-frame')!;
+      frame.contentWindow!.addEventListener('click', () => frame.replaceWith(frame.cloneNode()), { once: true });
+    });
+
+    const evidence = await evidenceOfClickWithoutMessage('dropped');
+
+    expect(pointerInputs(evidence)).toEqual(switchEvents(`${webviewOrigin}/content/dropped/logs/1`, false));
+    const dropped = evidence.inputs[0]?.frame;
+    expect(evidence.frames.find(frame => frame.id === dropped)?.stillAttached).toBe(false);
+    expect(evidence.framesChangedAfterClick).toContainEqual({
+      kind: 'framedetached',
+      frame: dropped,
+      url: `${webviewOrigin}/content/dropped/logs/1`,
+      at: expect.any(Number)
+    });
+    expect(
+      evidence.framesChangedAfterClick.some(({ kind, frame }) => kind === 'frameattached' && frame !== dropped)
+    ).toBe(true);
   });
 });
 
