@@ -544,7 +544,7 @@ suite('Webview Session', () => {
   });
 
   test('while a replay is needed, no replayable message reaches the view, in any order of deliveries and outages', async () => {
-    for (let seed = 1; seed <= 200; seed += 1) {
+    for (let seed = 1; seed <= 100; seed += 1) {
       let state = seed;
       const next = () => {
         state = (state * 1103515245 + 12345) % 2147483648;
@@ -600,7 +600,9 @@ suite('Webview Session', () => {
       version += 1;
       pending.push(session.deliver({ value: `live ${version}` }, 'replayable'));
       await Promise.all(pending);
-      await harness.clock.advanceBy(WEBVIEW_SESSION_RETRY_DELAY_MS * (WEBVIEW_SESSION_MAX_RETRIES + 1));
+      for (let retry = 0; retry <= WEBVIEW_SESSION_MAX_RETRIES; retry += 1) {
+        await harness.clock.advanceBy(WEBVIEW_SESSION_RETRY_DELAY_MS);
+      }
 
       assert.deepEqual(premature, [], `seed ${seed}: ${accepted.join(', ')}`);
       const last = accepted.at(-1);

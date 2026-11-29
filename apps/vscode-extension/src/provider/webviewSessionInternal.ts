@@ -417,7 +417,7 @@ class DefaultWebviewSession<TOutbound, TInbound, THost extends WebviewSessionHos
     if (this.replayIntentVersion !== replayIntentVersion) {
       this.markReplayNeeded();
       this.diagnose({ event: 'replaySuperseded' });
-      this.scheduleReplayRetry(false);
+      this.replayAgain();
       return;
     }
     const post = async (message: TOutbound) => {
@@ -446,7 +446,7 @@ class DefaultWebviewSession<TOutbound, TInbound, THost extends WebviewSessionHos
       if (this.replayIntentVersion !== replayIntentVersion) {
         this.markReplayNeeded();
         this.diagnose({ event: 'replaySuperseded' });
-        this.scheduleReplayRetry(false);
+        this.replayAgain();
         return;
       }
       this.needsReplay = false;
@@ -470,9 +470,18 @@ class DefaultWebviewSession<TOutbound, TInbound, THost extends WebviewSessionHos
     this.scheduleReplayRetry();
   }
 
-  /** A retry after a superseded snapshot spends no budget: the host had newer state, and the view may have taken it. */
-  private scheduleReplayRetry(spendsBudget = true): void {
-    if (spendsBudget && this.retryAttempts >= WEBVIEW_SESSION_MAX_RETRIES) {
+  /**
+   * The host had newer state than the snapshot. That is no transport failure, so the snapshot is taken again at once
+   * and spends no budget; only a new delivery can supersede it again.
+   */
+  private replayAgain(): void {
+    if (!this.retryTimer && !this.disposed && this.host?.visible && this.readyState) {
+      void this.replayLatest();
+    }
+  }
+
+  private scheduleReplayRetry(): void {
+    if (this.retryAttempts >= WEBVIEW_SESSION_MAX_RETRIES) {
       if (!this.retryExhaustionDiagnosed) {
         this.retryExhaustionDiagnosed = true;
         this.diagnose({
@@ -485,7 +494,7 @@ class DefaultWebviewSession<TOutbound, TInbound, THost extends WebviewSessionHos
     if (this.retryTimer || this.disposed || !this.host?.visible || !this.readyState) {
       return;
     }
-    const attempt = spendsBudget ? ++this.retryAttempts : this.retryAttempts;
+    const attempt = ++this.retryAttempts;
     this.retryTimer = this.clock.setTimeout(() => {
       this.retryTimer = undefined;
       if (this.disposed || !this.host?.visible || !this.readyState || !this.needsReplay) {
