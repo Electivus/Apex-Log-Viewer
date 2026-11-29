@@ -41,7 +41,7 @@
 - Install deps with `pnpm install --frozen-lockfile`.
 - Clean generated outputs with `pnpm run clean`.
 - Type-check only with `pnpm run check-types`. `scripts/check-types.mjs` holds the one list of projects it checks, and it fails when a tracked `.ts` or `.tsx` file is in none of them.
-- Lint with `pnpm run lint`.
+- Lint with `pnpm run lint`. `scripts/lint.mjs` lints every tracked JavaScript and TypeScript file; type-aware rules apply to the `src` folders.
 - Format with `pnpm run format`.
 - Lint + the same TypeScript validation with `pnpm run compile`.
 - Build with `pnpm run build`.

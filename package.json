@@ -35,7 +35,7 @@
     "l10n:write": "node scripts/gen-l10n.cjs",
     "prepackage": "pnpm run clean",
     "package": "pnpm run build:shared && pnpm run build:ripgrep-runtime && pnpm run build:package-metadata && node apps/vscode-extension/esbuild.extension.mjs && pnpm run l10n:write && pnpm run build:webview",
-    "lint": "eslint \"apps/vscode-extension/src/**/*.{ts,tsx}\" \"packages/{core,protocol,sf-plugin,webview}/src/**/*.{ts,tsx}\"",
+    "lint": "node scripts/lint.mjs",
     "vsce:package": "node scripts/run-vsce.js package --no-yarn --no-dependencies",
     "vsce:package:pre": "node scripts/run-vsce.js package --no-yarn --no-dependencies --pre-release",
     "vsce:publish": "node scripts/run-vsce.js publish",

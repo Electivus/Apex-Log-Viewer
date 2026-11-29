@@ -86,11 +86,6 @@ function macKeychainLaunchArgs(hostPlatform = process.platform) {
   return hostPlatform === 'darwin' ? ['--use-mock-keychain'] : [];
 }
 
-function readEnvValue(name) {
-  const value = String(process.env[name] || '').trim();
-  return value || undefined;
-}
-
 function parseJsonOutput(stdout) {
   const text = stripVTControlCharacters(String(stdout || '')).trim();
   if (!text) {

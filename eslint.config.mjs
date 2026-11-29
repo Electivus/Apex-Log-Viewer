@@ -11,6 +11,12 @@ const untranslatedWebviewText =
 const untranslatedHostText =
   "Text a user reads goes through localize('<key>', '<English text>', ...args) from apps/vscode-extension/src/host/utils/localize.ts. Add its pt-BR text to ptBrByLegacyKey in scripts/gen-l10n.cjs, then run pnpm run l10n:write.";
 const untranslatedValue = '/^(Literal|TemplateLiteral|BinaryExpression)$/';
+const runtimeGlobals = Object.fromEntries(
+  [...Object.getOwnPropertyNames(globalThis), 'require', 'module', 'exports', '__dirname', '__filename'].map(name => [
+    name,
+    'readonly'
+  ])
+);
 const typeAwareProjects = [
   './tsconfig.extension.json',
   './tsconfig.test.json',
@@ -22,19 +28,36 @@ const typeAwareProjects = [
 
 export default [
   {
-    ignores: ['apps/vscode-extension/src/test/fixtures/eslintTypeAware.fixture.ts']
+    ignores: ['plugins/**', 'apps/vscode-extension/src/test/fixtures/eslintTypeAware.fixture.ts']
   },
   {
-    files: ['**/*.ts', '**/*.tsx']
+    files: ['**/*.{ts,tsx,mts,cts}'],
+    languageOptions: { parser: tsParser, ecmaVersion: 'latest', sourceType: 'module' }
   },
   {
+    files: ['**/*.{js,cjs}'],
+    languageOptions: { ecmaVersion: 'latest', sourceType: 'commonjs', globals: runtimeGlobals }
+  },
+  {
+    files: ['**/*.mjs', 'packages/sf-plugin/**/*.js'],
+    languageOptions: { ecmaVersion: 'latest', sourceType: 'module', globals: runtimeGlobals }
+  },
+  {
+    files: ['**/*.{js,cjs,mjs}'],
+    rules: {
+      'no-undef': 'error',
+      'no-unused-vars': [
+        'error',
+        { argsIgnorePattern: '^_', varsIgnorePattern: '^_', ignoreRestSiblings: true, caughtErrors: 'none' }
+      ]
+    }
+  },
+  {
+    files: ['apps/vscode-extension/src/**/*.{ts,tsx}', 'packages/{core,protocol,sf-plugin,webview}/src/**/*.{ts,tsx}'],
     plugins: {
       '@typescript-eslint': typescriptEslint
     },
     languageOptions: {
-      parser: tsParser,
-      ecmaVersion: 2022,
-      sourceType: 'module',
       parserOptions: {
         project: typeAwareProjects,
         tsconfigRootDir
