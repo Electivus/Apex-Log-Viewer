@@ -474,7 +474,7 @@ suite('Webview Session', () => {
     assert.deepEqual(harness.host.posted.at(-1), { value: 'latest' });
   });
 
-  test('replays the latest snapshot once a delivery is accepted after the retries ran out', async () => {
+  test('after the retries ran out, a delivery replays the latest snapshot once before any live message', async () => {
     const harness = createHarness();
     harness.options.getReplaySnapshot = () => [];
     const session = createWebviewSessionForTest(harness.options, harness.clock);
@@ -484,24 +484,26 @@ suite('Webview Session', () => {
     await harness.clock.flushMicrotasks();
     harness.options.getReplaySnapshot = () => [{ value: 'latest' }];
     harness.host.posted.length = 0;
-    harness.host.postOutcomes.push(false, false, false, false);
+    harness.host.postOutcomes.push(false, false, false, false, false);
     await session.deliver({ value: 'missed' }, 'replayable');
     await harness.clock.advanceBy(WEBVIEW_SESSION_RETRY_DELAY_MS * 4);
     assert.ok(harness.diagnostics.some(diagnostic => diagnostic.event === 'retryExhausted'));
 
+    assert.equal(await session.deliver({ value: 'still down' }, 'replayable'), false);
+    await harness.clock.advanceBy(WEBVIEW_SESSION_RETRY_DELAY_MS * 4);
     harness.host.visible = false;
     assert.equal(await session.deliver({ value: 'while hidden' }, 'transient'), true);
     harness.host.visible = true;
+    assert.equal(await session.deliver({ value: 'transient' }, 'transient'), true);
     assert.equal(await session.deliver({ value: 'live' }, 'replayable'), true);
-    await harness.clock.flushMicrotasks();
-    await session.deliver({ value: 'next live' }, 'replayable');
     await harness.clock.advanceBy(WEBVIEW_SESSION_RETRY_DELAY_MS * 4);
 
     assert.deepEqual(harness.host.posted.slice(4), [
-      { value: 'while hidden' },
-      { value: 'live' },
       { value: 'latest' },
-      { value: 'next live' }
+      { value: 'while hidden' },
+      { value: 'latest' },
+      { value: 'transient' },
+      { value: 'live' }
     ]);
   });
 

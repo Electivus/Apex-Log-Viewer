@@ -8,7 +8,7 @@
 
 ### Fixes
 
-- Tail: when **Clear** and the three attempts to bring the view up to date all fail to reach it, the next message that does reach it now brings the view up to date. The cleared lines used to stay, with the selected line and an enabled **Open Log**, until the view was hidden and shown again. Logs and Custom Logs recover the same way after a failed delivery (#1599).
+- Tail: when **Clear** and the three attempts to bring the view up to date all fail to reach it, the next update first tries once more to bring the view up to date, in place of the update itself, so no new line lands on top of the cleared ones. If that attempt also fails, the update after it tries again. The cleared lines used to stay, with the selected line and an enabled **Open Log**, until the view was hidden and shown again. A replay that repeats the lines a paused Tail already shows no longer scrolls it back to the selected line. Logs and Custom Logs use the same recovery (#1599).
 - Tail: pressing **End** in a paused list no longer leaves the viewport blank while the browser scrolls to the last rows (#1580).
 - Custom Logs: the list and transaction viewer include the header in the accessible grid row count. Each visible row reports its position in the filtered results, even after scrolling (#1574).
 - Logs: the Logs webview exposes its sticky header and virtualized rows as one named table, with a header for the actions column and logical positions for the displayed result set. Since #1566 the column headers and rows had no table, grid or list around them. **Tab** order, the sticky header and opening a log by click or keyboard are unchanged (#1573).

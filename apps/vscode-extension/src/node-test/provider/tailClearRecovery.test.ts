@@ -147,9 +147,15 @@ suite('Tail Clear while delivery is down', () => {
     );
 
     host.transportUp = true;
+    const recoveredFrom = host.accepted.length;
     await streamNewLog(NEW_LOG);
     await clock.advanceBy(WEBVIEW_SESSION_RETRY_DELAY_MS * (WEBVIEW_SESSION_MAX_RETRIES + 1));
 
+    assert.deepEqual(
+      host.accepted.slice(recoveredFrom).filter(message => message.type === 'tailData'),
+      [],
+      'no live batch reached the view on top of the cleared rows'
+    );
     const last = host.acceptedLines().at(-1);
     assert.equal(last?.type, 'tailSnapshot', 'the view was brought back to the authoritative buffer');
     assert.equal(last?.firstSeq, clearPoint, 'the authoritative buffer starts at the Clear');

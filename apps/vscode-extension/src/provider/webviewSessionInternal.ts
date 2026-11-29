@@ -148,6 +148,19 @@ class DefaultWebviewSession<TOutbound, TInbound, THost extends WebviewSessionHos
       return false;
     }
     const generation = this.generation;
+    if (this.retryExhaustionDiagnosed && this.needsReplay && host.visible) {
+      // The retries ran out, so the view may lack earlier state. Replay it once first: a replayable message is part of
+      // the snapshot, and a live message sent first could land on top of the state the view missed.
+      this.retryExhaustionDiagnosed = false;
+      await this.replayLatest();
+      if (!this.isCurrentGeneration(host, generation)) {
+        this.diagnose({ event: 'staleWorkIgnored' });
+        return false;
+      }
+      if (classification === 'replayable') {
+        return !this.needsReplay;
+      }
+    }
     const deliveryIntentVersion = classification === 'replayable' ? this.advanceReplayIntentVersion() : undefined;
     if (!host.visible && classification === 'replayable') {
       this.needsReplay = true;
@@ -161,11 +174,6 @@ class DefaultWebviewSession<TOutbound, TInbound, THost extends WebviewSessionHos
       if (!this.isCurrentGeneration(host, generation)) {
         this.diagnose({ event: 'staleWorkIgnored' });
         return false;
-      }
-      if (accepted && this.retryExhaustionDiagnosed && this.needsReplay && host.visible) {
-        // Delivery works again after the retries ran out, and a live message cannot tell the view what it missed.
-        this.resetReplayRetryBudget();
-        void this.replayLatest();
       }
       if (
         accepted &&
