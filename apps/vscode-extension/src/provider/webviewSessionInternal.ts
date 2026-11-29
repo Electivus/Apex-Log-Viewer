@@ -151,12 +151,14 @@ class DefaultWebviewSession<TOutbound, TInbound, THost extends WebviewSessionHos
     const generation = this.generation;
     if (this.needsReplay) {
       // Until a whole snapshot reaches the view, a replayable message waits in that snapshot: posted alone, it could
-      // land on top of the state the view missed.
+      // land on top of the state the view missed. One replay runs at a time; a later delivery joins it.
+      if (classification === 'replayable') {
+        this.markReplayNeeded();
+      }
       const recovery = host.visible
         ? (this.replayInFlight ?? (this.retryTimer ? undefined : this.replayLatest()))
         : undefined;
       if (classification === 'replayable') {
-        this.markReplayNeeded();
         this.diagnose({ event: 'deliverySkipped', classification });
         return false;
       }
