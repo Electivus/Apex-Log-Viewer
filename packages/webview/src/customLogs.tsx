@@ -141,7 +141,7 @@ export function CustomLogsApp({
     onShowColumn,
     buildColumns
   });
-  const { discovered, activeColumns, lockedColumns, columns, terms, showSystem } = workbench;
+  const { discovered, activeColumns, lockedColumns, columns, terms, showSystem, reset, sortItems } = workbench;
 
   useEffect(() => {
     vscode.setState(workbench.uiState);
@@ -157,12 +157,12 @@ export function CustomLogsApp({
       return;
     }
     if (workbenchScope.current !== undefined && workbenchScope.current !== scopeKey) {
-      workbench.reset();
+      reset();
       setSelectedId(undefined);
       setSeenUsers([]);
     }
     workbenchScope.current = scopeKey;
-  }, [scopeKey, workbench.reset]);
+  }, [scopeKey, reset]);
 
   // Logged by offers the users of every page since the scope began, so picking one keeps the others. This runs
   // after the reset above, so a page that lands with a scope change keeps its users. Rows of the old scope still
@@ -178,11 +178,11 @@ export function CustomLogsApp({
       dispatch({ type: 'customLogsSources', data: sources, selected: sourceId, issues });
       post({ type: 'customLogsSelectSource', sourceId });
       workbenchScope.current = scopeKeyOf(selectedOrg, sourceId);
-      workbench.reset();
+      reset();
       setSelectedId(undefined);
       setSeenUsers([]);
     },
-    [issues, post, selectedOrg, sources, workbench.reset]
+    [issues, post, selectedOrg, sources, reset]
   );
 
   // SOQL cannot filter a long text area such as Nebula's `Message__c`, so system messages arrive with the page
@@ -194,8 +194,8 @@ export function CustomLogsApp({
   );
   const hiddenSystem = rows.length - shownRows.length;
   const visibleRows = useMemo(
-    () => workbench.sortItems(searchItems(shownRows, terms, rowSearchText), columnSortValue),
-    [shownRows, terms, workbench.sortItems]
+    () => sortItems(searchItems(shownRows, terms, rowSearchText), columnSortValue),
+    [shownRows, terms, sortItems]
   );
 
   const selectedRow = useMemo(() => visibleRows.find(row => row.id === selectedId), [selectedId, visibleRows]);
