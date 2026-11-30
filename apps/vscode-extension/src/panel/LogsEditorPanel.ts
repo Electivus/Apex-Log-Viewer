@@ -3,7 +3,7 @@ import { localize } from '../host/utils/localize';
 import { createSessionEditorPanel } from './sessionEditorPanel';
 
 export const LogsEditorPanel = createSessionEditorPanel({
-  viewType: 'electivus.apexLogViewer.logsView.editorPanel',
+  webview: 'logsEditor',
   title: () => localize('salesforce.logs.view.name', 'Apex Logs'),
   createController: context => new SfLogsViewProvider(context)
 });

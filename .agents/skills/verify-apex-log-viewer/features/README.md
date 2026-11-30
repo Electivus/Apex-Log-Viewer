@@ -28,7 +28,7 @@ This directory is the maintained source for verifying the user-facing behavior o
 
 ## Editor tabs after an extension-host restart
 
-**Developer: Restart Extension Host** closes the previous host's Apex Log Viewer, Debug Flags, Logs editor and Tail editor tabs on activation. With Custom Logs enabled, its list editor and transaction viewers close too. A pinned raw `.log` and Custom Logs long-field text tabs are not part of that cleanup. To verify, open the tabs, pin the raw text preview, take a whole-window shot, restart the host and capture which tabs remain. Run `doctor` again, then reopen a feature through its normal entry point and assert the new webview works. This is not the same as **Developer: Reload Window**.
+**Developer: Restart Extension Host** closes the previous host's Apex Log Viewer, Debug Flags, Logs editor and Tail editor tabs on activation. With Custom Logs enabled, its list editor and transaction viewers close too. A pinned raw `.log` and Custom Logs long-field text tabs are not part of that cleanup. To verify, open the tabs, pin the raw text preview, take a whole-window shot, restart the host and capture which tabs remain. Run `doctor` again, then reopen a feature through its normal entry point and assert the new webview works. The old host exits with its panels disposed but their tabs still open, and the new host closes them right after it logs `Activating Electivus Apex Log Viewer extension…`. To show which host closed a tab, poll the tab strip every 20 ms and compare the times with the host exit and start in `exthost/exthost.log` and that line in the extension's own log. This is not the same as **Developer: Reload Window**.
 
 ## Features
 

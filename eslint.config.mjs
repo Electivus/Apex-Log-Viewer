@@ -35,6 +35,11 @@ const repoWideSyntax = [
   }))
 ];
 const restrictSyntax = (...entries) => ({ 'no-restricted-syntax': ['error', ...repoWideSyntax, ...entries] });
+const untranslatedHostSyntax = [
+  `CallExpression[callee.property.name=/^show(Information|Warning|Error)Message$/][arguments.0.type=${untranslatedValue}]`,
+  `CallExpression[callee.property.name=/^(withProgress|showQuickPick|showInputBox)$/] Property[key.name=/^(title|placeHolder|prompt)$/][value.type=${untranslatedValue}]`
+].map(selector => ({ selector, message: untranslatedHostText }));
+const editorWebviewOwner = 'apps/vscode-extension/src/host/utils/editorTabs.ts';
 const typeAwareProjects = [
   './tsconfig.extension.json',
   './tsconfig.test.json',
@@ -133,13 +138,15 @@ export default [
   },
   {
     files: ['apps/vscode-extension/src/**/*.ts'],
-    ignores: ['apps/vscode-extension/src/test/**', 'apps/vscode-extension/src/node-test/**'],
-    rules: restrictSyntax(
-      ...[
-        `CallExpression[callee.property.name=/^show(Information|Warning|Error)Message$/][arguments.0.type=${untranslatedValue}]`,
-        `CallExpression[callee.property.name=/^(withProgress|showQuickPick|showInputBox)$/] Property[key.name=/^(title|placeHolder|prompt)$/][value.type=${untranslatedValue}]`
-      ].map(selector => ({ selector, message: untranslatedHostText }))
-    )
+    ignores: ['apps/vscode-extension/src/test/**', 'apps/vscode-extension/src/node-test/**', editorWebviewOwner],
+    rules: restrictSyntax(...untranslatedHostSyntax, {
+      selector: "MemberExpression[property.name='createWebviewPanel']",
+      message: `Open an editor webview with createEditorWebviewPanel from ${editorWebviewOwner}. Its list of editor webviews is what closes the tabs an earlier extension host left.`
+    })
+  },
+  {
+    files: [editorWebviewOwner],
+    rules: restrictSyntax(...untranslatedHostSyntax)
   },
   // Disable rules that conflict with Prettier formatting
   eslintConfigPrettier

@@ -4,7 +4,7 @@ import { CUSTOM_LOG_DOCUMENT_SCHEME, registerCustomLogDocuments } from './utils/
 import { registerCaptureStatusBar } from './customLogsStatusBar';
 import { openCustomLogsConfig } from './utils/customLogsConfig';
 import { getErrorMessage } from './utils/error';
-import { closeTabs, isWebviewTab } from './utils/editorTabs';
+import { closeTabs, isEditorWebviewTab } from './utils/editorTabs';
 import { logWarn } from './utils/logger';
 import { CustomLogsEditorPanel } from '../panel/CustomLogsEditorPanel';
 import { CustomLogViewerPanel } from '../panel/CustomLogViewerPanel';
@@ -14,10 +14,8 @@ import type { WebviewProviderDiagnosticState } from '../shared/webviewDiagnostic
 
 export const CUSTOM_LOGS_ENABLED_SETTING = 'electivus.apexLogViewer.customLogs.enabled';
 
-const customLogViewTypes = new Set([CustomLogsEditorPanel.viewType, CustomLogViewerPanel.viewType]);
-
 function isCustomLogWebviewTab(tab: vscode.Tab): boolean {
-  return isWebviewTab(tab, customLogViewTypes);
+  return isEditorWebviewTab(tab, 'customLogs');
 }
 
 function isCustomLogTab(tab: vscode.Tab): boolean {

@@ -181,7 +181,6 @@ function load(options: { enabled: boolean; logsOrg?: string; tabGroups?: Tab[][]
     './utils/logger': { logWarn: () => undefined },
     '../panel/CustomLogsEditorPanel': {
       CustomLogsEditorPanel: {
-        viewType: EDITOR_VIEW_TYPE,
         initialize: (_context: unknown, track: (tab: never) => { dispose(): void }) => {
           editor.initialized += 1;
           editor.trackCapture = track;
@@ -193,7 +192,6 @@ function load(options: { enabled: boolean; logsOrg?: string; tabGroups?: Tab[][]
     },
     '../panel/CustomLogViewerPanel': {
       CustomLogViewerPanel: {
-        viewType: VIEWER_VIEW_TYPE,
         initialize: () => void (viewer.initialized += 1),
         closeAll: () => void (viewer.closedAll += 1)
       }

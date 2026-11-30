@@ -119,6 +119,7 @@ function createPanelHarness(stubs: { summarizeLogFile: () => Promise<unknown> })
 
   const { LogViewerPanel } = proxyquireStrict('../panel/LogViewerPanel', {
     vscode: vscodeMock,
+    '../host/utils/editorTabs': proxyquireStrict('../host/utils/editorTabs', { vscode: vscodeMock }),
     '../host/services/logTriage': {
       summarizeLogFile: stubs.summarizeLogFile
     },

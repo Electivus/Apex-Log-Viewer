@@ -3,19 +3,16 @@ import { CustomLogsViewProvider, type CustomLogsViewProviderOptions } from '../p
 import { localize } from '../host/utils/localize';
 import { createSessionEditorPanel } from './sessionEditorPanel';
 
-const viewType = 'electivus.apexLogViewer.customLogsView.editorPanel';
-
 let trackCapture: CustomLogsViewProviderOptions['trackCapture'];
 
 const editorPanel = createSessionEditorPanel({
-  viewType,
+  webview: 'customLogsEditor',
   title: () => localize('customLogs.view.name', 'Custom Logs'),
   createController: context => new CustomLogsViewProvider(context, { trackCapture })
 });
 
 export const CustomLogsEditorPanel = {
   ...editorPanel,
-  viewType,
   /** `track` shows the captures of each tab this opens in the window's status bar item. */
   initialize(context: vscode.ExtensionContext, track?: CustomLogsViewProviderOptions['trackCapture']): void {
     trackCapture = track;
