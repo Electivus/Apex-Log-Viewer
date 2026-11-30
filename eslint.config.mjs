@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import typescriptEslint from '@typescript-eslint/eslint-plugin';
 import tsParser from '@typescript-eslint/parser';
 import eslintConfigPrettier from 'eslint-config-prettier';
+import reactHooks from 'eslint-plugin-react-hooks';
 
 const tsconfigRootDir = path.dirname(fileURLToPath(import.meta.url));
 const untranslatedWebviewText =
@@ -25,6 +26,16 @@ const repoWideSyntax = [
     message:
       "Read an on/off environment variable with envFlag(name, env) from scripts/env-flag.js. A hand-written pattern such as /^1|true$/ also matches '10' and 'xtrue'."
   },
+  // A test may assert the cmd.exe line that cross-spawn builds, so a match inside an assertion is allowed.
+  ...[
+    "MemberExpression:matches([property.name=/^comspec$/i], [property.value=/^comspec$/i]):not(AssignmentExpression > .left, UnaryExpression[operator='delete'] > .argument)",
+    'Literal[value=/^cmd(\\.exe)?(\\s+\\/.*)?$/i]',
+    'ArrayExpression > Literal[value=/^\\/[ck]$/i]'
+  ].map(selector => ({
+    selector: `${selector}:not(CallExpression[callee.object.name='assert'] *, CallExpression[callee.property.name=/^to(Be|Equal|StrictEqual|Contain|Match|Have|Throw)/] *)`,
+    message:
+      "Start a Windows program with cross-spawn (`require('cross-spawn')`, `.sync` or `._parse`; `execFileImpl` in the extension host). It runs a .cmd or .bat shim through cmd.exe with the program and every argument escaped, and runs an .exe such as `where` with no shell. A hand-built `cmd.exe /d /s /c` line splits paths with spaces, lets cmd.exe act on & | % ^, and /s strips its quotes."
+  })),
   ...[
     "LogicalExpression[operator='??'][right.value=0][left.name=/^(code|status|exitCode)$/]",
     "LogicalExpression[operator='??'][right.value=0][left.property.name=/^(code|status|exitCode)$/]:not([left.object.name='process'])"
@@ -100,6 +111,15 @@ export default [
       curly: 'warn',
       eqeqeq: 'warn',
       'no-throw-literal': 'warn'
+    }
+  },
+  {
+    // Only these two: the plugin's recommended preset also turns on the React Compiler rules.
+    files: ['packages/webview/src/**/*.{ts,tsx}'],
+    plugins: { 'react-hooks': reactHooks },
+    rules: {
+      'react-hooks/rules-of-hooks': 'error',
+      'react-hooks/exhaustive-deps': 'error'
     }
   },
   {

@@ -6,10 +6,10 @@ const os = require('node:os');
 const path = require('node:path');
 
 const {
+  buildInvocation,
   ensureBuildArtifacts,
   findMissingBuildArtifacts,
   requiredBuildArtifacts,
-  resolveBuildInvocation,
   resolvePlaywrightEnv,
   resolvePlaywrightInvocation
 } = require('./run-playwright-e2e');
@@ -80,8 +80,8 @@ test('ensureBuildArtifacts runs pnpm run build when required outputs are missing
     });
 
     assert.ok(recordedCall);
-    assert.equal(recordedCall.command, resolveBuildInvocation().command);
-    assert.deepEqual(recordedCall.args, resolveBuildInvocation().args);
+    assert.equal(recordedCall.command, buildInvocation.command);
+    assert.deepEqual(recordedCall.args, buildInvocation.args);
     assert.equal(recordedCall.options.cwd, repoRoot);
     assert.equal(recordedCall.options.stdio, 'inherit');
   } finally {
@@ -98,8 +98,8 @@ test('package execution rebuilds existing outputs after runtime bootstrap', asyn
       force: true,
       spawnImpl(command, args) {
         builds += 1;
-        assert.equal(command, resolveBuildInvocation().command);
-        assert.deepEqual(args, resolveBuildInvocation().args);
+        assert.equal(command, buildInvocation.command);
+        assert.deepEqual(args, buildInvocation.args);
         const child = new EventEmitter();
         process.nextTick(() => child.emit('exit', 0, null));
         return child;
@@ -111,16 +111,42 @@ test('package execution rebuilds existing outputs after runtime bootstrap', asyn
   }
 });
 
-test('resolveBuildInvocation uses cmd.exe on Windows to avoid pnpm.cmd spawn issues', () => {
-  const invocation = resolveBuildInvocation('win32');
+test('ensureBuildArtifacts starts the Windows pnpm shim through cmd.exe with each argument escaped', () => {
+  const probe = `
+    const childProcess = require('node:child_process');
+    const { EventEmitter } = require('node:events');
+    const calls = [];
+    childProcess.spawn = (file, args, options) => {
+      calls.push({ file, args, verbatim: !!options.windowsVerbatimArguments });
+      const child = new EventEmitter();
+      process.nextTick(() => child.emit('exit', 0, null));
+      return child;
+    };
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    process.env.comspec = 'C:\\\\Windows\\\\System32\\\\cmd.exe';
+    console.log = () => {};
+    require(${JSON.stringify(require.resolve('./run-playwright-e2e'))})
+      .ensureBuildArtifacts(process.cwd(), { force: true })
+      .then(() => process.stdout.write(JSON.stringify(calls)));
+  `;
+  const result = require('node:child_process').spawnSync(process.execPath, ['-e', probe], {
+    encoding: 'utf8',
+    env: { PATH: '' }
+  });
+  assert.equal(result.status, 0, result.stderr);
 
-  assert.equal(invocation.command, process.env.ComSpec || 'cmd.exe');
-  assert.deepEqual(invocation.args, ['/d', '/s', '/c', 'pnpm.cmd', 'run', 'build:vscode']);
+  assert.deepEqual(JSON.parse(result.stdout), [
+    {
+      file: 'C:\\Windows\\System32\\cmd.exe',
+      args: ['/d', '/s', '/c', '"pnpm ^"run^" ^"build:vscode^""'],
+      verbatim: true
+    }
+  ]);
 });
 
 test('extension E2E builds the extension host and webviews without the Salesforce CLI plugin', () => {
   const { scripts } = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  const script = resolveBuildInvocation('linux').args.at(-1);
+  const script = buildInvocation.args.at(-1);
 
   assert.equal(scripts[script], 'pnpm run build:extension && pnpm run build:webview');
 });

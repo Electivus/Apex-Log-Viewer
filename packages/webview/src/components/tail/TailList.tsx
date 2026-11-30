@@ -161,8 +161,9 @@ function useLineRowHeights(
   firstLineSeq: number,
   follow: boolean
 ): DynamicRowHeight {
-  const [heights] = useState(() => new LineHeights(firstLineSeq));
-  const [version, setVersion] = useState(0);
+  /** Replaced around the same mutable heights when a measurement moves a line, so the object below is rebuilt. */
+  const [measured, setMeasured] = useState(() => ({ heights: new LineHeights(firstLineSeq) }));
+  const { heights } = measured;
   const observerRef = useRef<ResizeObserver | null>(null);
   /** The height the committed object gives a line that is not measured yet. */
   const estimateRef = useRef(DEFAULT_ROW_HEIGHT);
@@ -176,7 +177,7 @@ function useLineRowHeights(
         moved ||= held !== size;
       }
       if (moved) {
-        setVersion(v => v + 1);
+        setMeasured({ heights });
       }
     },
     [heights]
@@ -207,12 +208,12 @@ function useLineRowHeights(
 
   const rowHeight = useMemo<DynamicRowHeight>(() => {
     const source = { filteredIndexes, firstLineSeq };
-    const estimate = follow ? heights.commonHeight() : estimateRef.current;
+    const estimate = follow ? measured.heights.commonHeight() : estimateRef.current;
     return {
       getAverageRowHeight: () => estimate,
       getRowHeight: index => {
         const seq = lineSeqAt(index, source);
-        return seq === undefined ? undefined : heights.get(seq);
+        return seq === undefined ? undefined : measured.heights.get(seq);
       },
       setRowHeight: (index, size) => {
         const seq = lineSeqAt(index, source);
@@ -222,8 +223,7 @@ function useLineRowHeights(
       },
       observeRowElements
     };
-    // `version` stands for the mutable heights: a new object makes the List read them again.
-  }, [filteredIndexes, firstLineSeq, follow, version, heights, observeRowElements, record]);
+  }, [filteredIndexes, firstLineSeq, follow, measured, observeRowElements, record]);
 
   useLayoutEffect(() => {
     estimateRef.current = rowHeight.getAverageRowHeight();
