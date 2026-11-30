@@ -271,6 +271,22 @@ describe('runSfJson failure diagnostics', () => {
     });
   });
 
+  test('resolves the sf.cmd that where lists on Windows', async () => {
+    const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!;
+    try {
+      Object.defineProperty(process, 'platform', { value: 'win32' });
+      const { resolveSfCliInvocation } = await importSfCli();
+      const promise = resolveSfCliInvocation();
+
+      await waitForExecCallCount(1);
+      passCommand('C:\\Tools\\sf\r\nC:\\Tools\\sf.cmd\r\n');
+
+      await expect(promise).resolves.toEqual({ sfBinPath: 'C:\\Tools\\sf.cmd', nodeBinPath: process.execPath });
+    } finally {
+      Object.defineProperty(process, 'platform', originalPlatform);
+    }
+  });
+
   test('uses explicit Salesforce CLI binary path when configured', async () => {
     process.env.SF_CLI_BIN_PATH = '/opt/hostedtoolcache/node/22/bin/sf';
     process.env.SF_CLI_NODE_PATH = '/opt/hostedtoolcache/node/22/bin/node';

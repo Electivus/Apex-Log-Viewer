@@ -166,9 +166,7 @@ export async function resolveSfBinAbsolutePath(): Promise<string | undefined> {
     resolvedSfBinAbsolutePathPromise = (async () => {
       try {
         if (process.platform === 'win32') {
-          const { stdout } = await execProcessFileAsync('cmd.exe', ['/d', '/s', '/c', 'where sf'], {
-            timeoutMs: 10_000
-          });
+          const { stdout } = await execProcessFileAsync('where', ['sf'], { timeoutMs: 10_000 });
           const candidates = listSfPathCandidates(stdout);
           return chooseSalesforceCliCandidate(candidates);
         }
@@ -228,7 +226,7 @@ function execProcessFileAsync(file: string, args: string[], options: SfProcessOp
 
     // A Windows .cmd program runs inside cmd.exe, which has its own quoting rules; cross-spawn escapes the
     // program and each argument for it and leaves every other program as is.
-    const parsed = crossSpawn._parse(getTrustedExecutable(file, ['cmd.exe', 'bash']), args, execOptions);
+    const parsed = crossSpawn._parse(getTrustedExecutable(file, ['where', 'bash']), args, execOptions);
     execFile(parsed.command, parsed.args, parsed.options, callback);
   });
 }

@@ -170,8 +170,7 @@ async function resolveSfCliPath(env: NodeJS.ProcessEnv): Promise<string | undefi
 }
 
 async function resolveSfCliPathInner(env: NodeJS.ProcessEnv): Promise<string | undefined> {
-  const command = process.env.ComSpec || 'cmd.exe';
-  const output = await execProbe(command, ['/d', '/s', '/c', 'where sf'], env);
+  const output = await execProbe('where', ['sf'], env);
   cachedSfCliPath = pickPreferredSfCliPath(output);
   if (cachedSfCliPath) {
     return cachedSfCliPath;
