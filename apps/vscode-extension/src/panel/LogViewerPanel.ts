@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { promises as fs, type Stats } from 'fs';
 import * as path from 'path';
 import { buildWebviewHtml } from '../host/utils/webviewHtml';
+import { createEditorWebviewPanel } from '../host/utils/editorTabs';
 import { logInfo, logWarn } from '../host/utils/logger';
 import { recordInboundMessage } from '../host/utils/responsiveness';
 import { getErrorMessage } from '../host/utils/error';
@@ -23,7 +24,6 @@ interface ShowOptions {
 export class LogViewerPanel {
   private static context: vscode.ExtensionContext | undefined;
   private static panels = new Map<string, LogViewerPanel>();
-  static readonly viewType = 'electivus.apexLogViewer.logsView.logPanel';
 
   static initialize(context: vscode.ExtensionContext): void {
     this.context = context;
@@ -104,8 +104,8 @@ export class LogViewerPanel {
 
     const column = vscode.window.activeTextEditor?.viewColumn ?? vscode.ViewColumn.Active;
     const logDirectoryUri = vscode.Uri.file(path.dirname(this.filePath));
-    this.panel = vscode.window.createWebviewPanel(
-      LogViewerPanel.viewType,
+    this.panel = createEditorWebviewPanel(
+      'logViewer',
       this.buildTitle(),
       { viewColumn: column, preserveFocus: false },
       {

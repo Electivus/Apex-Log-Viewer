@@ -5,6 +5,7 @@ import { getErrorMessage } from '../host/utils/error';
 import { trimOldest } from '../host/utils/trimOldest';
 import { recordInboundMessage } from '../host/utils/responsiveness';
 import { buildWebviewHtml } from '../host/utils/webviewHtml';
+import { createEditorWebviewPanel } from '../host/utils/editorTabs';
 import { findCustomLogsProjectDir } from '../host/utils/workspace';
 import { openCustomLogDocument } from '../host/utils/customLogDocuments';
 import { LogService } from '../host/services/logService';
@@ -57,7 +58,6 @@ export class CustomLogViewerPanel {
   private static context: vscode.ExtensionContext | undefined;
   private static payloadColumns: PayloadColumnsStore | undefined;
   private static readonly panels = new Map<string, CustomLogViewerPanel>();
-  static readonly viewType = 'electivus.apexLogViewer.customLogs.viewerPanel';
 
   static initialize(context: vscode.ExtensionContext): void {
     this.context = context;
@@ -109,8 +109,8 @@ export class CustomLogViewerPanel {
     private readonly forget: () => void
   ) {
     this.title = localize('customLogs.viewer.title', 'Custom log');
-    this.panel = vscode.window.createWebviewPanel(
-      CustomLogViewerPanel.viewType,
+    this.panel = createEditorWebviewPanel(
+      'customLogViewer',
       this.title,
       { viewColumn: vscode.window.activeTextEditor?.viewColumn ?? vscode.ViewColumn.Active, preserveFocus: false },
       {

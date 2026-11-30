@@ -102,6 +102,7 @@ function load() {
     '../host/utils/logger': { logInfo: () => undefined, logWarn: () => undefined },
     '../host/utils/responsiveness': { recordInboundMessage: () => undefined },
     '../host/utils/webviewHtml': { buildWebviewHtml: () => '<html></html>' },
+    '../host/utils/editorTabs': proxyquireStrict('../../host/utils/editorTabs', { vscode: vscodeStub }),
     '../host/utils/workspace': { findCustomLogsProjectDir: async () => '/project' },
     '../host/utils/customLogDocuments': {
       openCustomLogDocument: async (document: { name: string; text: string; format: string }) =>
