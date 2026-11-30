@@ -2,6 +2,7 @@
 'use strict';
 
 const { execFile, spawn } = require('child_process');
+const crossSpawn = require('cross-spawn');
 const { existsSync } = require('fs');
 const path = require('path');
 const { XVFB_ARGS, shouldUseXvfb } = require('./e2e-display');
@@ -17,6 +18,8 @@ const requiredBuildArtifacts = [
   'apps/vscode-extension/media/debugFlags.js'
 ];
 const DEFAULT_PLAYWRIGHT_RETRIES = '2';
+// pnpm is a .cmd shim on Windows, so spawnAsync starts it through cross-spawn.
+const buildInvocation = { command: 'pnpm', args: ['run', 'build:vscode'] };
 
 function hasExplicitShardArg(args = []) {
   return args.some(arg => arg === '--shard' || String(arg).startsWith('--shard='));
@@ -73,25 +76,11 @@ function exitWithChildResult(code, signal) {
   process.exit(1);
 }
 
-function resolveBuildInvocation(targetPlatform = process.platform) {
-  if (targetPlatform === 'win32') {
-    return {
-      command: process.env.ComSpec || 'cmd.exe',
-      args: ['/d', '/s', '/c', 'pnpm.cmd', 'run', 'build:vscode']
-    };
-  }
-
-  return {
-    command: 'pnpm',
-    args: ['run', 'build:vscode']
-  };
-}
-
 function findMissingBuildArtifacts(repoRoot) {
   return requiredBuildArtifacts.filter(relativePath => !existsSync(path.join(repoRoot, relativePath)));
 }
 
-function spawnAsync(command, args, options = {}, spawnImpl = spawn) {
+function spawnAsync(command, args, options = {}, spawnImpl = crossSpawn) {
   return new Promise((resolve, reject) => {
     const child = spawnImpl(command, args, options);
     child.on('error', reject);
@@ -110,7 +99,6 @@ async function ensureBuildArtifacts(repoRoot, options = {}) {
       ? '[e2e] Building before Playwright with the prepared runtime environment...'
       : `[e2e] Missing build artifacts (${missingArtifacts.join(', ')}). Running pnpm run build:vscode before Playwright...`
   );
-  const buildInvocation = resolveBuildInvocation();
   const result = await spawnAsync(
     buildInvocation.command,
     buildInvocation.args,
@@ -221,8 +209,8 @@ if (require.main === module) {
 module.exports = {
   ensureBuildArtifacts,
   findMissingBuildArtifacts,
+  buildInvocation,
   requiredBuildArtifacts,
-  resolveBuildInvocation,
   resolvePlaywrightEnv,
   resolvePlaywrightShardArgs,
   resolvePlaywrightInvocation,

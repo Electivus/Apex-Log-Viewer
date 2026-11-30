@@ -43,15 +43,51 @@ test('ensureSfPluginBuildArtifacts runs pnpm run build:sf-plugin when the plugin
     });
 
     assert.ok(recordedCall, 'expected ensureSfPluginBuildArtifacts to invoke the plugin build command');
-    if (process.platform === 'win32') {
-      assert.equal(recordedCall.command, process.env.ComSpec || 'cmd.exe');
-      assert.deepEqual(recordedCall.args, ['/d', '/s', '/c', 'pnpm.cmd', 'run', 'build:sf-plugin']);
-    } else {
-      assert.equal(recordedCall.command, 'pnpm');
-      assert.deepEqual(recordedCall.args, ['run', 'build:sf-plugin']);
-    }
+    assert.equal(recordedCall.command, 'pnpm');
+    assert.deepEqual(recordedCall.args, ['run', 'build:sf-plugin']);
     assert.equal(recordedCall.options.cwd, repoRoot);
     assert.equal(recordedCall.options.stdio, 'inherit');
+  } finally {
+    cleanupTempRepo(repoRoot);
+  }
+});
+
+test('ensureSfPluginBuildArtifacts starts the Windows pnpm shim through cmd.exe with each argument escaped', () => {
+  const repoRoot = createTempRepo();
+  try {
+    const probe = `
+      const childProcess = require('node:child_process');
+      const { EventEmitter } = require('node:events');
+      const calls = [];
+      childProcess.spawn = (file, args, options) => {
+        calls.push({ file, args, verbatim: !!options.windowsVerbatimArguments });
+        const child = new EventEmitter();
+        process.nextTick(() => child.emit('exit', 0, null));
+        return child;
+      };
+      Object.defineProperty(process, 'platform', { value: 'win32' });
+      process.env.comspec = 'C:\\\\Windows\\\\System32\\\\cmd.exe';
+      console.log = () => {};
+      require(${JSON.stringify(path.join(__dirname, 'run-playwright-cli-e2e.js'))})
+        .ensureSfPluginBuildArtifacts(process.argv[1])
+        .catch(error => {
+          if (!/did not produce/.test(error.message)) throw error;
+        })
+        .then(() => process.stdout.write(JSON.stringify(calls)));
+    `;
+    const result = require('node:child_process').spawnSync(process.execPath, ['-e', probe, repoRoot], {
+      encoding: 'utf8',
+      env: { PATH: '' }
+    });
+    assert.equal(result.status, 0, result.stderr);
+
+    assert.deepEqual(JSON.parse(result.stdout), [
+      {
+        file: 'C:\\Windows\\System32\\cmd.exe',
+        args: ['/d', '/s', '/c', '"pnpm ^"run^" ^"build:sf-plugin^""'],
+        verbatim: true
+      }
+    ]);
   } finally {
     cleanupTempRepo(repoRoot);
   }
@@ -154,11 +190,8 @@ test('resolveSalesforceCliPath prefers sf.cmd over the bare Windows shim', () =>
         env: {},
         targetPlatform: 'win32',
         spawnSyncImpl(command, args) {
-          assert.equal(
-            path.basename(command).toLowerCase(),
-            path.basename(process.env.ComSpec || 'cmd.exe').toLowerCase()
-          );
-          assert.deepEqual(args, ['/d', '/s', '/c', 'where sf']);
+          assert.equal(command, 'where');
+          assert.deepEqual(args, ['sf']);
           return {
             status: 0,
             stdout: `${bareSfPath}\r\n${cmdSfPath}\r\n`
