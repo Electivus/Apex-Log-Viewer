@@ -7,6 +7,7 @@ const path = require('path');
 const spawn = require('cross-spawn');
 const { AsyncLocalStorage } = require('node:async_hooks');
 const { stripVTControlCharacters } = require('node:util');
+const { envFlag } = require('./env-flag');
 const { authenticateDevHub, resolveDevHubConfig, salesforceChildEnv, scratchSignupEnv,
   isUsableSfdxAuthUrl, safeSfFailureMessage } = require('./devhub-auth');
 
@@ -1215,7 +1216,7 @@ async function prewarmSlot(targetOrg, pool, slot) {
 }
 
 async function prewarmPool(targetOrg, poolKey, options = {}) {
-  if (!/^(1|true)$/i.test(String(process.env.CI || '').trim())) {
+  if (!envFlag('CI')) {
     throw new Error(
       "Prewarm creates scratch orgs, and only CI may create a slot's scratch org, because CI cannot delete one that another identity owns. " +
         'Run recovery with: gh workflow run slot-recovery.yml. See docs/SCRATCH_ORG_POOL.md#slot-ownership.'

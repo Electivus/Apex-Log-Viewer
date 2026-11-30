@@ -6,6 +6,7 @@ const { homedir } = require('node:os');
 const path = require('node:path');
 const { hasDevHubJwtConfig } = require('./devhub-auth');
 const { XVFB_ARGS, shouldUseXvfb } = require('./e2e-display');
+const { envFlag } = require('./env-flag');
 
 function assertSupportedNode(
   version = process.versions.node,
@@ -30,7 +31,7 @@ async function bootstrapLocalE2e(
   { entrypoint, args = [], gui = false },
   { env = process.env, platform = process.platform, home = homedir(), spawnImpl = spawn } = {}
 ) {
-  const ci = /^(1|true)$/i.test(String(env.CI || '').trim()) || String(env.GITHUB_ACTIONS || '').trim() === 'true';
+  const ci = envFlag('CI', env) || envFlag('GITHUB_ACTIONS', env);
   // The private platform configuration is an explicit local opt-in. CI and callers
   // supplying any credential input retain their existing validation contract: an
   // explicit SF_DEVHUB_ALIAS runs against that Dev Hub, while partial JWT and legacy

@@ -13,6 +13,7 @@ import {
   safeSfFailureMessage,
   type DevHubSession
 } from '../../../scripts/devhub-auth.js';
+import { envFlag } from '../../../scripts/env-flag.js';
 
 export type ScratchOrgStrategy = 'single' | 'pool';
 
@@ -117,13 +118,6 @@ type PoolConfigSummary = {
 
 function sleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
-}
-
-function envFlag(name: string): boolean {
-  const value = String(process.env[name] || '')
-    .trim()
-    .toLowerCase();
-  return value === '1' || value === 'true';
 }
 
 function readEnvValue(name: string): string | undefined {

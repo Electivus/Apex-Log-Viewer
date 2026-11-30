@@ -5,6 +5,7 @@ import { buildWebviewHtml } from '../host/utils/webviewHtml';
 import { logInfo, logWarn } from '../host/utils/logger';
 import { recordInboundMessage } from '../host/utils/responsiveness';
 import { getErrorMessage } from '../host/utils/error';
+import { localize } from '../host/utils/localize';
 import { summarizeLogFile } from '../host/services/logTriage';
 import { normalizeLogTriageSummary, type LogDiagnostic } from '../shared/logTriage';
 import {
@@ -42,7 +43,7 @@ export class LogViewerPanel {
       } catch (err) {
         const msg = getErrorMessage(err);
         logWarn('LogViewerPanel: fallback openTextDocument failed ->', msg);
-        void vscode.window.showErrorMessage(`Failed to open Apex log: ${msg}`);
+        void vscode.window.showErrorMessage(localize('logViewer.openFailed', 'Failed to open Apex log: {0}', msg));
       }
       return;
     }
@@ -60,7 +61,7 @@ export class LogViewerPanel {
       }
       const msg = getErrorMessage(err);
       logWarn('LogViewerPanel: failed reading log file ->', msg);
-      void vscode.window.showErrorMessage(`Failed to read Apex log: ${msg}`);
+      void vscode.window.showErrorMessage(localize('logViewer.readFailed', 'Failed to read Apex log: {0}', msg));
       return;
     }
 
@@ -174,7 +175,7 @@ export class LogViewerPanel {
     } catch (err) {
       const msg = getErrorMessage(err);
       logWarn('LogViewerPanel: viewRaw failed ->', msg);
-      void vscode.window.showErrorMessage(`Failed to open raw log: ${msg}`);
+      void vscode.window.showErrorMessage(localize('logViewer.rawFailed', 'Failed to open raw log: {0}', msg));
     }
   }
 

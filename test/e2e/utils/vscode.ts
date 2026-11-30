@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { downloadAndUnzipVSCode, resolveCliArgsFromVSCodeExecutablePath } from '@vscode/test-electron';
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
-import { envFlag } from './envFlag';
+import { envFlag } from '../../../scripts/env-flag.js';
 import { removePathBestEffort } from './fsCleanup';
 import { dismissAllNotifications } from './notifications';
 import { applyE2eNetworkEnvironment, resolveVsCodeProxyLaunchArgs, resolveVsCodeUserProxySettings } from './proxy';
@@ -315,7 +315,7 @@ export function shouldConcealVsCodeWindow(
   if (targetPlatform !== 'darwin' && targetPlatform !== 'win32') {
     return false;
   }
-  return !/^(1|true)$/i.test(String(env.ALV_E2E_SHOW_VSCODE || '').trim());
+  return !envFlag('ALV_E2E_SHOW_VSCODE', env);
 }
 
 type ConcealableWindow = {

@@ -5,7 +5,6 @@ const { spawn } = require('child_process');
 const path = require('path');
 
 const REPO_ROOT = path.join(__dirname, '..');
-const TEMPLATE_FILE = path.join(REPO_ROOT, 'infra', 'azure-monitor', 'main.bicep');
 
 function getArgValue(name) {
   const prefix = `--${name}=`;

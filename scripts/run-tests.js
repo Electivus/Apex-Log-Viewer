@@ -6,6 +6,7 @@ const { stripVTControlCharacters } = require('node:util');
 const { downloadAndUnzipVSCode, resolveCliArgsFromVSCodeExecutablePath } = require('@vscode/test-electron');
 const { build } = require('esbuild');
 const { cacheCleanRequested } = require('./clean-vscode-test.js');
+const { envFlag } = require('./env-flag');
 const {
   requiresScratchSetup,
   safeSfFailureMessage,
@@ -84,11 +85,6 @@ function addLocalBinToPath() {
 // Chromium's mock keychain keeps that key in memory.
 function macKeychainLaunchArgs(hostPlatform = process.platform) {
   return hostPlatform === 'darwin' ? ['--use-mock-keychain'] : [];
-}
-
-function readEnvValue(name) {
-  const value = String(process.env[name] || '').trim();
-  return value || undefined;
 }
 
 function parseJsonOutput(stdout) {
@@ -532,7 +528,7 @@ async function pretestSetup(scope = 'all', opts = {}, helpers = {}) {
     .trim()
     .toLowerCase();
   const scratchAlias = process.env.SF_SCRATCH_ALIAS || 'ALV_Test_Scratch';
-  const keepScratch = /^1|true$/i.test(String(process.env.SF_TEST_KEEP_ORG || ''));
+  const keepScratch = envFlag('SF_TEST_KEEP_ORG');
   const durationDays = Number(process.env.SF_SCRATCH_DURATION || 1);
   const shouldSetupScratch = requiresScratchSetup(normalizedScope, { smokeVsix });
   const devHubConfig = resolveRequiredDevHubConfig({ requireConfig: shouldSetupScratch });
@@ -598,7 +594,7 @@ async function pretestSetup(scope = 'all', opts = {}, helpers = {}) {
       const vsdir = joinFn(ws, '.vscode');
       mkdirSyncFn(vsdir, { recursive: true });
       const settings = {};
-      const wantTrace = /^1|true$/i.test(String(process.env.SF_LOG_TRACE || ''));
+      const wantTrace = envFlag('SF_LOG_TRACE');
       if (wantTrace) {
         settings['electivus.apexLogViewer.logging.trace'] = true;
       }
@@ -645,10 +641,10 @@ function parseArgs(argv) {
     else if (a.startsWith('--timeout=')) out.timeoutMs = Number(a.split('=')[1]) || undefined;
     else if (a === '--smoke-vsix') out.smokeVsix = true;
   }
-  if (/^1|true$/i.test(String(process.env.ALWAYS_SMOKE_VSIX || ''))) {
+  if (envFlag('ALWAYS_SMOKE_VSIX')) {
     out.smokeVsix = true;
   }
-  if (/^1|true$/i.test(String(process.env.VSCODE_TEST_FORCE_INSTALL_DEPS || ''))) {
+  if (envFlag('VSCODE_TEST_FORCE_INSTALL_DEPS')) {
     out.forceInstallDeps = true;
   }
   return out;
@@ -700,7 +696,7 @@ async function run() {
           env: { ...process.env, __ALV_XVFB_RAN: '1' }
         }
       );
-      re.on('exit', code => process.exit(code ?? 0));
+      re.on('exit', code => process.exit(code ?? 1));
       return;
     } catch {
       // no xvfb-run; continue and let Electron try (may fail)

@@ -1,3 +1,4 @@
+/* global MouseEvent -- jsdom provides it */
 require('@testing-library/jest-dom');
 
 // Ensure React Testing Library act warnings surface during async updates.

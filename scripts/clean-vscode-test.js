@@ -1,6 +1,7 @@
 const { rmSync } = require('fs');
 const { join } = require('path');
 const { tmpdir } = require('os');
+const { envFlag } = require('./env-flag');
 
 function parseArgs(argv = process.argv.slice(2)) {
   const out = { quiet: false, force: false };
@@ -23,10 +24,10 @@ function safeRm(p, { quiet } = {}) {
 
 function cacheCleanRequested() {
   const { env } = process;
-  const requestedCleanCache = /^1|true$/i.test(String(env.CLEAN_VSCODE_TEST_CACHE || env.CLEAN_VSCODE_CACHE || ''));
+  const requestedCleanCache = envFlag('CLEAN_VSCODE_TEST_CACHE', env) || envFlag('CLEAN_VSCODE_CACHE', env);
   // Backwards compatible: KEEP_* vars previously preserved cache. Cache is now
   // preserved by default; KEEP_* still overrides CLEAN_* (but not --force).
-  const explicitlyKeepCache = /^1|true$/i.test(String(env.KEEP_VSCODE_TEST_CACHE || env.KEEP_VSCODE_CACHE || ''));
+  const explicitlyKeepCache = envFlag('KEEP_VSCODE_TEST_CACHE', env) || envFlag('KEEP_VSCODE_CACHE', env);
   return !explicitlyKeepCache && requestedCleanCache;
 }
 

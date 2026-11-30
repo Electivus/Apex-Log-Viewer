@@ -1,6 +1,7 @@
 import * as path from 'path';
 import * as fs from 'fs';
 import { transformSync } from 'esbuild';
+import { envFlag } from '../../../../scripts/env-flag.js';
 import { installNetworkGuard } from './networkGuard';
 
 // Use CommonJS import to align with Mocha's programmatic API
@@ -68,8 +69,8 @@ export async function run(): Promise<void> {
 
   const timeout = Number(process.env.VSCODE_TEST_MOCHA_TIMEOUT_MS || 120000);
   const grep = process.env.VSCODE_TEST_GREP;
-  const invert = /^1|true$/i.test(String(process.env.VSCODE_TEST_INVERT || ''));
-  const fullTrace = /^1|true$/i.test(String(process.env.VSCODE_TEST_MOCHA_FULLTRACE || ''));
+  const invert = envFlag('VSCODE_TEST_INVERT');
+  const fullTrace = envFlag('VSCODE_TEST_MOCHA_FULLTRACE');
 
   const mocha = new Mocha({
     ui: 'tdd',

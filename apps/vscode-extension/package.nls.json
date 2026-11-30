@@ -16,6 +16,7 @@
   "command.customLogs.openEditor.title": "Open Custom Logs in Editor Area",
   "command.customLogs.configure.title": "Configure Custom Logs Sources",
   "command.openLogInViewer.title": "Open in Apex Log Viewer",
+  "command.showOutput.title": "Show Extension Output",
   "command.copyDiagnostics.title": "Copy Diagnostics Package",
   "configuration.title": "Electivus Apex Logs",
   "configuration.electivus.apexLogViewer.logs.pageSize.description": "Number of logs to fetch per page (effective maximum: 200). Higher values fetch more per request but may slow the UI or increase API load.",

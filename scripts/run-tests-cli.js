@@ -3,9 +3,10 @@
 const { mkdirSync } = require("node:fs");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
+const { envFlag } = require("./env-flag");
 
 function isCoverageEnabled(argv, env) {
-  return argv.includes("--coverage") || /^(1|true)$/i.test(String(env.ENABLE_COVERAGE || ""));
+  return argv.includes("--coverage") || envFlag("ENABLE_COVERAGE", env);
 }
 
 function createRunnerPlan({
@@ -68,7 +69,7 @@ function run(plan) {
       process.kill(process.pid, signal);
       return;
     }
-    process.exit(code ?? 0);
+    process.exit(code ?? 1);
   });
 
   child.on("error", (error) => {

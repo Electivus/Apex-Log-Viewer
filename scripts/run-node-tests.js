@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { transformSync } = require("esbuild");
 const Mocha = require("mocha");
+const { envFlag } = require("./env-flag");
 
 function collectTests(dir, acc = []) {
   if (!fs.existsSync(dir)) {
@@ -71,8 +72,8 @@ async function run() {
 
   const timeout = Number(process.env.NODE_TEST_MOCHA_TIMEOUT_MS || process.env.VSCODE_TEST_MOCHA_TIMEOUT_MS || 30000);
   const grep = process.env.NODE_TEST_GREP;
-  const invert = /^(1|true)$/i.test(String(process.env.NODE_TEST_INVERT || ""));
-  const fullTrace = /^(1|true)$/i.test(String(process.env.NODE_TEST_MOCHA_FULLTRACE || ""));
+  const invert = envFlag("NODE_TEST_INVERT");
+  const fullTrace = envFlag("NODE_TEST_MOCHA_FULLTRACE");
 
   const files = collectTests(testsRoot);
   if (files.length === 0) {

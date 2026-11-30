@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
-import { envFlag } from './envFlag';
+import { envFlag } from '../../../scripts/env-flag.js';
 import { removePathBestEffort } from './fsCleanup';
 import { timeE2eStep } from './timing';
 
