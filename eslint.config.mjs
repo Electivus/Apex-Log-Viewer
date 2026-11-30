@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import typescriptEslint from '@typescript-eslint/eslint-plugin';
 import tsParser from '@typescript-eslint/parser';
 import eslintConfigPrettier from 'eslint-config-prettier';
+import reactHooks from 'eslint-plugin-react-hooks';
 
 const tsconfigRootDir = path.dirname(fileURLToPath(import.meta.url));
 const untranslatedWebviewText =
@@ -95,6 +96,15 @@ export default [
       curly: 'warn',
       eqeqeq: 'warn',
       'no-throw-literal': 'warn'
+    }
+  },
+  {
+    // Only these two: the plugin's recommended preset also turns on the React Compiler rules.
+    files: ['packages/webview/src/**/*.{ts,tsx}'],
+    plugins: { 'react-hooks': reactHooks },
+    rules: {
+      'react-hooks/rules-of-hooks': 'error',
+      'react-hooks/exhaustive-deps': 'error'
     }
   },
   {
