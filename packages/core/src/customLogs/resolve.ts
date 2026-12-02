@@ -14,12 +14,8 @@ import {
   type DescribeFieldType,
   type DetailDefinition,
   type EntryDefinition,
-  type EventDefinition,
-  type EventPayloadDefinition,
   type FieldPath,
-  type PathRef,
   type PayloadDefinition,
-  type RecordShapeDefinition,
   type RoleSpec,
   type SourceDefinition,
   type TransactionDefinition
@@ -31,28 +27,25 @@ import {
   CREATED_DATE,
   assertNever,
   filterableField,
-  readablePayloadFields,
   type CatalogEntry,
   type CatalogHead,
   type EntryLevelPredicate,
   type HeaderLevelPredicate,
   type ResolvedDetail,
   type ResolvedEntryObject,
-  type ResolvedEventObject,
-  type ResolvedEventPayload,
   type ResolvedField,
   type ResolvedLongField,
   type ResolvedParent,
   type ResolvedPayload,
-  type ResolvedPayloadPath,
-  type ResolvedRecordShape,
+  type ResolvedShape,
   type ResolvedTimeField,
-  type ResolvedTransactionObject,
-  type RoleSource
+  type ResolvedTransactionObject
 } from './resolved.js';
 import { findField, referenceFor, type DescribedField, type ObjectDescribe, type SchemaReader } from './schema.js';
 
-function recordObjects(shape: RecordShapeDefinition, namespace: string): { transaction?: string; entry: string } {
+/** The object names a definition reads, qualified for `namespace`: header and entry, never relationship targets. */
+export function definitionObjects(definition: SourceDefinition, namespace: string): CustomLogSourceObjects {
+  const { shape } = definition;
   switch (shape.kind) {
     case 'transactions':
       return {
@@ -62,27 +55,12 @@ function recordObjects(shape: RecordShapeDefinition, namespace: string): { trans
     case 'entries':
       return { entry: qualifyPath(shape.entry.object, namespace) };
     default:
-      return assertNever(shape, 'record shape');
-  }
-}
-
-/** The object names a definition reads, qualified for `namespace`: header, entry or event, never relationship targets. */
-export function definitionObjects(definition: SourceDefinition, namespace: string): CustomLogSourceObjects {
-  const { shape } = definition;
-  switch (shape.kind) {
-    case 'transactions':
-    case 'entries':
-      return recordObjects(shape, namespace);
-    case 'events':
-      return { event: qualifyPath(shape.event.object, namespace) };
-    default:
       return assertNever(shape, 'source shape');
   }
 }
 
-/** The objects of `definitionObjects` as a list: the header first, then the entry; or the event alone. */
+/** The objects of `definitionObjects` as a list: the header first, then the entry. */
 export function objectNames(objects: CustomLogSourceObjects): string[] {
-  if ('event' in objects) return [objects.event];
   return [...(objects.transaction ? [objects.transaction] : []), objects.entry];
 }
 
@@ -111,9 +89,7 @@ class ObjectResolver {
   constructor(
     private readonly describe: ObjectDescribe,
     private readonly describes: ReadonlyMap<string, ObjectDescribe>,
-    private readonly namespace: string,
-    /** Rows are filtered and ordered in memory, not by SOQL, so no field is sortable or filterable. */
-    private readonly inMemory = false
+    private readonly namespace: string
   ) {}
 
   /** The API name Salesforce reports, qualified for the org. */
@@ -154,13 +130,12 @@ class ObjectResolver {
       });
     }
     return {
-      from: 'field',
       key: path,
       api,
       label: found.field.label,
       type: found.field.type as DescribeFieldType,
-      sortable: !this.inMemory && found.field.sortable,
-      filterable: !this.inMemory && found.field.filterable
+      sortable: found.field.sortable,
+      filterable: found.field.filterable
     };
   }
 
@@ -195,39 +170,21 @@ class ObjectResolver {
     return { ...field, relationshipPath: found.via ? `${found.via}.${relationshipName}` : relationshipName };
   }
 
-  /**
-   * Every mapped role. A required one missing or hidden fails the source; a hidden optional one is
-   * dropped. A `{ path }` role is never checked against describe: being mapped satisfies it.
-   */
+  /** Every mapped role. A required one missing or hidden fails the source; a hidden optional one is dropped. */
   roles<R extends Record<string, RoleSpec>>(
     specs: R,
     refs: Readonly<Partial<Record<string, string>>>,
     at: string
-  ): ByRole<R, ResolvedField>;
-  roles<R extends Record<string, RoleSpec>>(
-    specs: R,
-    refs: Readonly<Partial<Record<string, string | PathRef>>>,
-    at: string
-  ): ByRole<R, RoleSource>;
-  roles<R extends Record<string, RoleSpec>>(
-    specs: R,
-    refs: Readonly<Partial<Record<string, string | PathRef>>>,
-    at: string
-  ): ByRole<R, RoleSource> {
-    const resolved: Record<string, RoleSource> = {};
+  ): ByRole<R, ResolvedField> {
+    const resolved: Record<string, ResolvedField> = {};
     for (const [role, spec] of Object.entries(specs)) {
       const ref = refs[role];
       if (ref === undefined) continue;
       const what = `${at}.fields.${role}`;
-      const source =
-        typeof ref === 'string'
-          ? spec.required
-            ? this.required(ref, spec.types, what)
-            : this.optional(ref, spec.types, what)
-          : pathSource(ref);
-      if (source) resolved[role] = source;
+      const field = spec.required ? this.required(ref, spec.types, what) : this.optional(ref, spec.types, what);
+      if (field) resolved[role] = field;
     }
-    return resolved as ByRole<R, RoleSource>;
+    return resolved as ByRole<R, ResolvedField>;
   }
 
   columns(paths: readonly string[], at: string): ResolvedField[] {
@@ -244,9 +201,9 @@ class ObjectResolver {
       : { state: 'hidden', key: path, label: humanizeApiName(path) };
   }
 
-  details(details: readonly DetailDefinition<string>[], owner: 'entry' | 'event'): ResolvedDetail[] {
+  details(details: readonly DetailDefinition[]): ResolvedDetail[] {
     return details.map(detail => {
-      const at = `${owner}.details.${detail.field}`;
+      const at = `entry.details.${detail.field}`;
       const text = this.longField(detail.field, at);
       const presence = detail.presence ? this.optional(detail.presence, FLAG_TYPES, `${at}.presence`) : undefined;
       const truncated = detail.truncated ? this.optional(detail.truncated, FLAG_TYPES, `${at}.truncated`) : undefined;
@@ -254,30 +211,10 @@ class ObjectResolver {
     });
   }
 
-  payload(definition: PayloadDefinition<string> | undefined, at: string): ResolvedPayload | undefined {
+  payload(definition: PayloadDefinition | undefined, at: string): ResolvedPayload | undefined {
     return definition && { ...this.longField(definition.field, at), columns: definition.columns };
   }
-
-  /**
-   * An event's payload. Two `entries` names describe resolves to one field (`findField` compares
-   * case-insensitively, the parser exactly) collapse to the first, so no element is listed twice.
-   */
-  eventPayload(definition: EventPayloadDefinition, rolePaths: ReadonlySet<string>): ResolvedEventPayload {
-    const { columns } = definition;
-    if ('field' in definition) {
-      return { kind: 'document', field: this.longField(definition.field, 'event.payload'), columns, rolePaths };
-    }
-    const seen = new Set<string>();
-    const names = definition.entries.filter(name => {
-      const lower = name.toLowerCase();
-      return seen.has(lower) ? false : seen.add(lower);
-    });
-    const [first, ...rest] = names.map(name => this.longField(name, `event.payload.entries.${name}`));
-    return { kind: 'entries', fields: [first!, ...rest], columns, rolePaths };
-  }
 }
-
-const pathSource = ({ path }: PathRef): ResolvedPayloadPath => ({ from: 'path', key: path, path });
 
 function timeFieldOf(field: ResolvedField): ResolvedTimeField {
   return { ...field, encoding: field.type === 'datetime' ? 'datetime' : 'epochMillis' };
@@ -317,7 +254,7 @@ function resolveEntry(definition: EntryDefinition, resolver: ObjectResolver): Re
     timeFilter: time.filterable ? time : CREATED_DATE,
     sequence: [roles.order, time, CREATED_DATE].find(field => field?.sortable) ?? CREATED_DATE,
     columns: resolver.columns(definition.columns, 'entry'),
-    details: resolver.details(definition.details, 'entry'),
+    details: resolver.details(definition.details),
     ...(definition.payload ? { payload: resolver.payload(definition.payload, 'entry.payload') } : {}),
     levelPredicate: entryPredicateOf(roles.levelOrdinal, roles.level),
     ...(definition.systemMessagePrefix ? { systemMessagePrefix: definition.systemMessagePrefix } : {})
@@ -342,72 +279,9 @@ function resolveTransaction(
   };
 }
 
-/** A record mapping of an object SOQL cannot read. A platform event gets the mapping that fits it. */
-function notQueryable(described: ObjectDescribe, mapping: 'transaction' | 'entry'): ResolveFailure {
-  const detail = described.name.endsWith('__e')
-    ? `is a platform event. Map it under \`event\` instead of \`${mapping}\`.`
-    : 'cannot be read with SOQL.';
-  return { reason: 'notQueryable', message: `${described.name} ${detail}` };
-}
-
-/** An `event` mapping of an object that is not a platform event. A record object gets the mapping that fits it. */
-function notAnEvent(described: ObjectDescribe): ResolveFailure {
-  const detail = described.queryable
-    ? 'is a record object, not a platform event. Map it under `entry` instead of `event`.'
-    : 'is not a platform event.';
-  return { reason: 'notAnEvent', message: `${described.name} ${detail}` };
-}
-
-/**
- * When nothing can read the payload, a path role reads nothing: a required one fails the source,
- * an optional one is dropped and listed as hidden, like a field describe omits.
- */
-function dropUnreadablePathRoles(
-  roles: ByRole<typeof ENTRY_ROLES, RoleSource>,
-  payload: ResolvedEventPayload | undefined,
-  hidden: string[]
-): ByRole<typeof ENTRY_ROLES, RoleSource> {
-  if (payload && readablePayloadFields(payload).length > 0) return roles;
-  const kept: Record<string, RoleSource> = {};
-  for (const [role, spec] of Object.entries(ENTRY_ROLES)) {
-    const source = (roles as Partial<Record<string, RoleSource>>)[role];
-    if (!source) continue;
-    if (source.from === 'field') kept[role] = source;
-    else if (spec.required) {
-      throw new Fail({
-        reason: 'requiredFieldMissing',
-        message: `event.fields.${role} reads the payload path "${source.path}", but every payload field is missing or hidden from this user.`
-      });
-    } else hidden.push(`event.fields.${role}`);
-  }
-  return kept as ByRole<typeof ENTRY_ROLES, RoleSource>;
-}
-
-/**
- * One `event` mapping against the describe of its object, live or stored. Platform event custom
- * fields cannot be picklists, so the level table falls back to the aliases and the source's `levels`.
- */
-function resolveEventObject(
-  event: EventDefinition,
-  described: ObjectDescribe,
-  namespace: string
-): { object: ResolvedEventObject; hidden: string[] } {
-  if (!described.name.endsWith('__e') || described.queryable) throw new Fail(notAnEvent(described));
-  const resolver = new ObjectResolver(described, new Map([[described.name, described]]), namespace, true);
-  const mapped = resolver.roles(ENTRY_ROLES, event.fields, 'event');
-  const rolePaths = new Set(Object.values(mapped).flatMap(source => (source.from === 'path' ? [source.path] : [])));
-  const payload = event.payload && resolver.eventPayload(event.payload, rolePaths);
-  const roles = dropUnreadablePathRoles(mapped, payload, resolver.hidden);
-  const object: ResolvedEventObject = {
-    object: described.name,
-    channel: `/event/${described.name}`,
-    roles: { ...roles, time: roles.time.from === 'field' ? timeFieldOf(roles.time) : roles.time },
-    columns: resolver.columns(event.columns, 'event'),
-    details: resolver.details(event.details, 'event'),
-    ...(payload ? { payload } : {}),
-    ...(event.systemMessagePrefix ? { systemMessagePrefix: event.systemMessagePrefix } : {})
-  };
-  return { object, hidden: resolver.hidden };
+/** A mapping of an object SOQL cannot read, such as a platform event. */
+function notQueryable(described: ObjectDescribe): ResolveFailure {
+  return { reason: 'notQueryable', message: `${described.name} cannot be read with SOQL.` };
 }
 
 function headOf(definition: SourceDefinition, origin: CustomLogSourceOrigin, namespace: string): CatalogHead {
@@ -420,6 +294,12 @@ function headOf(definition: SourceDefinition, origin: CustomLogSourceOrigin, nam
     objects: definitionObjects(definition, namespace)
   };
 }
+
+const unavailableEntry = (head: CatalogHead, failure: ResolveFailure): CatalogEntry => ({
+  head,
+  state: 'unavailable',
+  ...failure
+});
 
 /**
  * Resolve one definition against describe results. Pure. `describes` is keyed by the object API
@@ -446,40 +326,7 @@ export function resolveDefinition(
 ): CatalogEntry {
   const head = headOf(definition, origin, namespace);
   const { shape } = definition;
-  switch (shape.kind) {
-    case 'transactions':
-    case 'entries':
-      return resolveRecordSource({ head, definition, shape, origin, namespace, describes });
-    case 'events':
-      return resolveEventSource({ head, definition, event: shape.event, origin, namespace, describes });
-    default:
-      return assertNever(shape, 'source shape');
-  }
-}
-
-type SourceResolution = {
-  head: CatalogHead;
-  definition: SourceDefinition;
-  origin: CustomLogSourceOrigin;
-  namespace: string;
-  describes: ReadonlyMap<string, ObjectDescribe>;
-};
-
-const unavailableEntry = (head: CatalogHead, failure: ResolveFailure): CatalogEntry => ({
-  head,
-  state: 'unavailable',
-  ...failure
-});
-
-function resolveRecordSource({
-  head,
-  definition,
-  shape,
-  origin,
-  namespace,
-  describes
-}: SourceResolution & { shape: RecordShapeDefinition }): CatalogEntry {
-  const objects = recordObjects(shape, namespace);
+  const { objects } = head;
   const entryDescribe = describes.get(objects.entry);
   const transactionDescribe = objects.transaction ? describes.get(objects.transaction) : undefined;
   if (!entryDescribe || (objects.transaction && !transactionDescribe)) {
@@ -490,17 +337,14 @@ function resolveRecordSource({
     });
   }
 
-  for (const [mapping, described] of [
-    ['transaction', transactionDescribe],
-    ['entry', entryDescribe]
-  ] as const) {
-    if (described && !described.queryable) return unavailableEntry(head, notQueryable(described, mapping));
+  for (const described of [transactionDescribe, entryDescribe]) {
+    if (described && !described.queryable) return unavailableEntry(head, notQueryable(described));
   }
 
   try {
     const entryResolver = new ObjectResolver(entryDescribe, describes, namespace);
     const entry = resolveEntry(shape.entry, entryResolver);
-    let resolvedShape: ResolvedRecordShape;
+    let resolvedShape: ResolvedShape;
     let hidden: string[];
     switch (shape.kind) {
       case 'transactions': {
@@ -520,7 +364,7 @@ function resolveRecordSource({
         hidden = entryResolver.hidden;
         break;
       default:
-        return assertNever(shape, 'record shape');
+        return assertNever(shape, 'source shape');
     }
     return {
       head,
@@ -533,48 +377,6 @@ function resolveRecordSource({
         digest: definition.digest,
         shape: resolvedShape,
         levels: buildLevelTable(definition.levels, picklistValuesOf(entryDescribe, entry.roles.level)),
-        hidden
-      }
-    };
-  } catch (error) {
-    if (error instanceof Fail) return unavailableEntry(head, error.failure);
-    throw error;
-  }
-}
-
-function resolveEventSource({
-  head,
-  definition,
-  event,
-  origin,
-  namespace,
-  describes
-}: SourceResolution & { event: EventDefinition }): CatalogEntry {
-  const name = qualifyPath(event.object, namespace);
-  const described = describes.get(name);
-  if (!described) {
-    return unavailableEntry(head, {
-      reason: 'objectNotReadable',
-      message: `${name} exists, but describe does not return it for this user.`
-    });
-  }
-
-  try {
-    const { object, hidden } = resolveEventObject(event, described, namespace);
-    return {
-      head,
-      state: 'ready',
-      source: {
-        id: definition.id,
-        label: definition.label,
-        origin,
-        ...(namespace ? { namespace } : {}),
-        digest: definition.digest,
-        shape: { kind: 'events', event: object },
-        levels: buildLevelTable(
-          definition.levels,
-          picklistValuesOf(described, object.roles.level?.from === 'field' ? object.roles.level : undefined)
-        ),
         hidden
       }
     };
@@ -604,27 +406,19 @@ async function describeAll(
     describes.set(name, describe);
   }
 
-  const { shape } = definition;
-  switch (shape.kind) {
-    case 'transactions':
-    case 'entries':
-      await describeRelationshipTargets(shape, namespace, reader, describes);
-      return describes;
-    case 'events':
-      return describes;
-    default:
-      return assertNever(shape, 'source shape');
-  }
+  await describeRelationshipTargets(definition, namespace, reader, describes);
+  return describes;
 }
 
 /** Adds the describe of every object a one-hop path of the mapping reaches. */
 async function describeRelationshipTargets(
-  shape: RecordShapeDefinition,
+  definition: SourceDefinition,
   namespace: string,
   reader: SchemaReader,
   describes: Map<string, ObjectDescribe>
 ): Promise<void> {
-  const objects = recordObjects(shape, namespace);
+  const { shape } = definition;
+  const objects = definitionObjects(definition, namespace);
   const paths: [ObjectDescribe, string][] = [];
   const addPaths = (name: string, list: readonly string[]) =>
     list.forEach(path => paths.push([describes.get(name)!, path]));
@@ -648,7 +442,7 @@ async function describeRelationshipTargets(
     case 'entries':
       break;
     default:
-      assertNever(shape, 'record shape');
+      assertNever(shape, 'source shape');
   }
   const targets = new Set<string>();
   for (const [describe, path] of paths) {
@@ -662,11 +456,6 @@ async function describeRelationshipTargets(
       if (describe) describes.set(target, describe);
     })
   );
-}
-
-/** The object a preset's fingerprint is read on: the entry object of a record source, the event of an event source. */
-function fingerprintObject(objects: CustomLogSourceObjects): string {
-  return 'event' in objects ? objects.event : objects.entry;
 }
 
 /** A definition to look for in the org: a project source as written, or a built-in preset in its namespace. */
@@ -715,7 +504,7 @@ export async function locateSource(
 
   if (candidate.origin === 'builtin') {
     const fingerprint = candidate.fingerprint.map(field => qualifyPath(field, namespace));
-    const found = await reader.existingFields(fingerprintObject(head.objects), fingerprint);
+    const found = await reader.existingFields(head.objects.entry, fingerprint);
     if (found === 'refused') return refused;
     if (!fingerprint.every(field => found.has(field.toLowerCase()))) {
       const mapped = wanted.some(name => configuredObjects.has(name.toLowerCase()));

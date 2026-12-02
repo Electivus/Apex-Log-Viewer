@@ -450,8 +450,7 @@ export function activate(context: vscode.ExtensionContext): ExtensionExports {
 }
 
 export async function deactivate() {
-  // Ends the capture runs while the logger and the telemetry reporter are open, so each flushes, saves its
-  // position and frees its lease.
+  // Disposes the core while the logger is open, so a failure is logged.
   try {
     await runtimeClient.dispose();
   } catch (error) {

@@ -1,9 +1,7 @@
 /**
  * Subject → DTO decoders. A `Subject` is one row as the decoders see it: a plain record read
  * through `ResolvedField.api`, its identity and CreatedDate fallback, and the row's decoded
- * payload. A role reads a field of the record or a path of the payload; `valueOf` is the one
- * place that switches on which. A SOQL record and an event entry with the same mapping decode
- * through one function and produce the same DTO, `CUSTOM_LOG_CELL_CHARS` clipping included.
+ * payload.
  */
 
 import { normalizeSoqlDateTimeLiteral } from '../soql.js';
@@ -19,15 +17,12 @@ import {
 } from './contracts.js';
 import { normalizeLevel, type LevelTable } from './levels.js';
 import { HIDDEN_DOC, docOfText, toLongValue, type PayloadDoc } from './payload.js';
-import {
-  assertNever,
-  type DecodableEntryObject,
-  type DecodableRoles,
-  type ResolvedField,
-  type ResolvedLongField,
-  type ResolvedTransactionObject,
-  type RoleSource,
-  type TimeSource
+import type {
+  ResolvedEntryObject,
+  ResolvedField,
+  ResolvedLongField,
+  ResolvedTimeField,
+  ResolvedTransactionObject
 } from './resolved.js';
 
 /** What a row is called and when it was created, as the record's own source knows them. */
@@ -40,20 +35,17 @@ export type Subject = {
   readonly payload: PayloadDoc | undefined;
 };
 
-const NONE: ReadonlySet<string> = new Set();
-
 /** A record's subject: its mapped payload field decoded once, hidden when describe hides it. */
 export function recordSubject(
   payload: ResolvedLongField | undefined,
   record: Readonly<Record<string, unknown>>,
-  identity: RowIdentity,
-  pick: ReadonlySet<string> = NONE
+  identity: RowIdentity
 ): Subject {
   const doc =
     payload === undefined
       ? undefined
       : payload.state === 'readable'
-        ? docOfText(read(record, payload.field.api), pick)
+        ? docOfText(read(record, payload.field.api))
         : HIDDEN_DOC;
   return { record, identity, payload: doc };
 }
@@ -67,18 +59,8 @@ export function read(record: Readonly<Record<string, unknown>>, api: string): un
   return value;
 }
 
-/** The single switch on where a role's value comes from. */
-function valueOf(subject: Subject, source: RoleSource | undefined): unknown {
-  switch (source?.from) {
-    case undefined:
-      return undefined;
-    case 'field':
-      return read(subject.record, source.api);
-    case 'path':
-      return subject.payload?.picked.get(source.path);
-    default:
-      return assertNever(source, 'role source');
-  }
+function valueOf(subject: Subject, field: ResolvedField | undefined): unknown {
+  return field === undefined ? undefined : read(subject.record, field.api);
 }
 
 export const text = (value: unknown): string | undefined =>
@@ -87,13 +69,13 @@ export const count = (value: unknown): number | undefined =>
   typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 
 /** A role's text, whole: a non-empty string, or a finite number as its decimal text. */
-export function roleText(subject: Subject, source: RoleSource | undefined): string | undefined {
-  const value = valueOf(subject, source);
+function roleText(subject: Subject, field: ResolvedField | undefined): string | undefined {
+  const value = valueOf(subject, field);
   return text(value) ?? (count(value) === undefined ? undefined : String(value));
 }
 
-export function roleNumber(subject: Subject, source: RoleSource | undefined): number | undefined {
-  return count(valueOf(subject, source));
+function roleNumber(subject: Subject, field: ResolvedField | undefined): number | undefined {
+  return count(valueOf(subject, field));
 }
 
 /** A string bound for a row or entry cell. Long text stays whole only in `entry` and the long values. */
@@ -108,36 +90,19 @@ const scalar = (value: unknown): CustomLogScalar =>
 const isEpochMillis = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= 8.64e15;
 
-/**
- * The display time as ISO: the mapped field by its encoding, or a path value by what it is (a
- * finite number is epoch milliseconds, a string a datetime literal), else the row's CreatedDate.
- */
-function displayTime(source: TimeSource, subject: Subject): string {
-  const value = valueOf(subject, source);
+/** The display time as ISO: the mapped field by its encoding, else the row's CreatedDate. */
+function displayTime(field: ResolvedTimeField, subject: Subject): string {
+  const value = valueOf(subject, field);
   const mapped =
-    source.from === 'path'
+    field.encoding === 'epochMillis'
       ? isEpochMillis(value)
         ? new Date(value).toISOString()
-        : normalizeSoqlDateTimeLiteral(value)
-      : source.encoding === 'epochMillis'
-        ? isEpochMillis(value)
-          ? new Date(value).toISOString()
-          : undefined
-        : normalizeSoqlDateTimeLiteral(value);
+        : undefined
+      : normalizeSoqlDateTimeLiteral(value);
   return mapped ?? subject.identity.createdDate;
 }
 
-/**
- * The message, whole. A path message that reads nothing on a parsed doc falls back to the doc's
- * compact JSON, so an element without the mapped key still shows what it holds.
- */
-function messageOf(roles: DecodableRoles, subject: Subject): string | undefined {
-  const mapped = roleText(subject, roles.message);
-  if (mapped !== undefined || roles.message.from !== 'path') return mapped;
-  return subject.payload?.compact();
-}
-
-export function levelOf(entry: DecodableEntryObject, levels: LevelTable, subject: Subject): CustomLogLevel | undefined {
+function levelOf(entry: ResolvedEntryObject, levels: LevelTable, subject: Subject): CustomLogLevel | undefined {
   const { roles } = entry;
   return normalizeLevel(levels, valueOf(subject, roles.level), valueOf(subject, roles.levelOrdinal)).level;
 }
@@ -168,13 +133,13 @@ function extras(
 }
 
 /** The logger's own bookkeeping: the whole message starts with the mapping's `systemMessagePrefix`. */
-function isSystemMessage(entry: DecodableEntryObject, message: string): boolean {
+function isSystemMessage(entry: ResolvedEntryObject, message: string): boolean {
   return entry.systemMessagePrefix !== undefined && message.startsWith(entry.systemMessagePrefix);
 }
 
-export function entryRow(entry: DecodableEntryObject, levels: LevelTable, subject: Subject): CustomLogRow {
+export function entryRow(entry: ResolvedEntryObject, levels: LevelTable, subject: Subject): CustomLogRow {
   const { roles } = entry;
-  const message = messageOf(roles, subject);
+  const message = roleText(subject, roles.message);
   return defined({
     id: subject.identity.id,
     time: displayTime(roles.time, subject),
@@ -217,14 +182,14 @@ export function transactionRow(
 }
 
 export function entryDto(
-  entry: DecodableEntryObject,
+  entry: ResolvedEntryObject,
   levels: LevelTable,
   subject: Subject,
   position: number,
   clip: boolean
 ): CustomLogEntry {
   const { roles } = entry;
-  const full = messageOf(roles, subject) ?? '';
+  const full = roleText(subject, roles.message) ?? '';
   const clipped = clip && full.length > CUSTOM_LOG_MESSAGE_PREVIEW_CHARS;
   const { level, rawLevel } = normalizeLevel(
     levels,
@@ -255,7 +220,7 @@ export function entryDto(
 }
 
 /** Every mapped detail with its state and its `truncated` flag, in definition order. */
-export function detailsOf(entry: DecodableEntryObject, subject: Subject): CustomLogDetail[] {
+export function detailsOf(entry: ResolvedEntryObject, subject: Subject): CustomLogDetail[] {
   return entry.details.map((detail): CustomLogDetail => {
     const label = detail.state === 'readable' ? detail.field.label : detail.label;
     const flag = valueOf(subject, detail.truncated);

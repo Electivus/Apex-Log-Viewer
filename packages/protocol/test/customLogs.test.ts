@@ -12,8 +12,6 @@ import {
 
 const LOG_ID = 'a015g00000Q2xYzAAB';
 const ENTRY_ID = 'a025g00000Hk1AbAAJ';
-const EVENT_ID = 'e-0r5jq8z3k-00000000a1-0a1b2c3d4e5f4a6b8c7d9e0f1a2b3c4d';
-const ENTRY_OF_EVENT_ID = `${EVENT_ID}-0001`;
 
 test('mergePayloadFields unions types in core order, sums rows and keeps first-seen path order', () => {
   const loaded: CustomLogPayloadField[] = [
@@ -76,25 +74,15 @@ test('list parser accepts each webview message and echoes the mount sequence', (
   });
 });
 
-test('a host accepts back a record id or an event id and nothing in between', () => {
-  const accepted = [LOG_ID, ENTRY_ID, 'a015g00000Q2xYz', EVENT_ID, ENTRY_OF_EVENT_ID, `${EVENT_ID}-zzzz`];
+test('a host accepts back a 15- or 18-character record id and nothing else', () => {
+  const accepted = [LOG_ID, ENTRY_ID, 'a015g00000Q2xYz'];
   const rejected = [
-    EVENT_ID.slice(1),
-    EVENT_ID.slice(0, -1),
-    `${EVENT_ID}0`,
-    EVENT_ID.toUpperCase(),
-    EVENT_ID.replace(/^e-/, 'x-'),
-    `${EVENT_ID}'`,
-    ' ' + EVENT_ID,
+    LOG_ID.slice(1),
+    `${LOG_ID}0`,
+    `${LOG_ID}'`,
+    ' ' + LOG_ID,
     'e-' + LOG_ID,
-    `${EVENT_ID}-0000`,
-    `${EVENT_ID}-001`,
-    `${EVENT_ID}-00001`,
-    `${EVENT_ID}-000A`,
-    `${EVENT_ID}-`,
-    `${ENTRY_OF_EVENT_ID}-0001`,
-    `${ENTRY_OF_EVENT_ID}0`,
-    `${ENTRY_OF_EVENT_ID}'`,
+    'e-0r5jq8z3k-00000000a1-0a1b2c3d4e5f4a6b8c7d9e0f1a2b3c4d',
     '',
     null,
     42
@@ -102,33 +90,6 @@ test('a host accepts back a record id or an event id and nothing in between', ()
 
   for (const id of accepted) assert.equal(parseCustomLogRowId(id), id);
   for (const id of rejected) assert.equal(parseCustomLogRowId(id), undefined, JSON.stringify(id));
-});
-
-test('every host message that names a row takes an event id', () => {
-  assert.deepEqual(parseCustomLogsFromWebviewMessage({ type: 'customLogsOpenLog', logId: EVENT_ID }), {
-    type: 'customLogsOpenLog',
-    logId: EVENT_ID
-  });
-  assert.deepEqual(parseCustomLogsFromWebviewMessage({ type: 'customLogsOpenLog', logId: ENTRY_OF_EVENT_ID }), {
-    type: 'customLogsOpenLog',
-    logId: ENTRY_OF_EVENT_ID
-  });
-  assert.deepEqual(parseCustomLogsFromWebviewMessage({ type: 'customLogsOpenPayload', logId: EVENT_ID }), {
-    type: 'customLogsOpenPayload',
-    logId: EVENT_ID
-  });
-  assert.deepEqual(parseCustomLogViewerFromWebviewMessage({ type: 'customLogViewerOpenEntry', entryId: EVENT_ID }), {
-    type: 'customLogViewerOpenEntry',
-    entryId: EVENT_ID
-  });
-  assert.deepEqual(
-    parseCustomLogViewerFromWebviewMessage({
-      type: 'customLogViewerOpenField',
-      target: { kind: 'entry', entryId: EVENT_ID, key: 'message' }
-    }),
-    { type: 'customLogViewerOpenField', target: { kind: 'entry', entryId: EVENT_ID, key: 'message' } }
-  );
-  assert.equal(parseCustomLogsFromWebviewMessage({ type: 'customLogsOpenLog', logId: EVENT_ID.slice(1) }), undefined);
 });
 
 test('list parser reads the server-side filter and drops anything else', () => {
@@ -188,62 +149,6 @@ test('list parser reads a source switch as the source alone, whatever filter tra
       { type: 'customLogsSelectSource', sourceId: 'app-log' }
     );
   }
-});
-
-test('capture messages carry a stop, or a start with the first-use choice when there is one', () => {
-  assert.deepEqual(parseCustomLogsFromWebviewMessage({ type: 'customLogsCapture', action: 'stop' }), {
-    type: 'customLogsCapture',
-    action: 'stop'
-  });
-  assert.deepEqual(parseCustomLogsFromWebviewMessage({ type: 'customLogsCapture', action: 'start' }), {
-    type: 'customLogsCapture',
-    action: 'start'
-  });
-  assert.deepEqual(
-    parseCustomLogsFromWebviewMessage({ type: 'customLogsCapture', action: 'start', initial: undefined }),
-    { type: 'customLogsCapture', action: 'start' }
-  );
-  for (const initial of ['retained', 'new'] as const) {
-    assert.deepEqual(parseCustomLogsFromWebviewMessage({ type: 'customLogsCapture', action: 'start', initial }), {
-      type: 'customLogsCapture',
-      action: 'start',
-      initial
-    });
-  }
-});
-
-test('capture messages drop every field outside the contract', () => {
-  assert.deepEqual(
-    parseCustomLogsFromWebviewMessage({
-      type: 'customLogsCapture',
-      action: 'start',
-      initial: 'new',
-      cursor: 'cometd:7'
-    }),
-    { type: 'customLogsCapture', action: 'start', initial: 'new' }
-  );
-  assert.deepEqual(parseCustomLogsFromWebviewMessage({ type: 'customLogsCapture', action: 'stop', force: true }), {
-    type: 'customLogsCapture',
-    action: 'stop'
-  });
-});
-
-test('capture messages reject an unknown action, a choice core reserves for the panel and a choice on stop', () => {
-  const rejected = [
-    { type: 'customLogsCapture' },
-    { type: 'customLogsCapture', action: 'pause' },
-    { type: 'customLogsCapture', action: 'START' },
-    { type: 'customLogsCapture', action: 7 },
-    { type: 'customLogsCapture', action: 'start', initial: 'none' },
-    { type: 'customLogsCapture', action: 'start', initial: 'Retained' },
-    { type: 'customLogsCapture', action: 'start', initial: null },
-    { type: 'customLogsCapture', action: 'start', initial: 1 },
-    { type: 'customLogsCapture', action: 'start', initial: ['new'] },
-    { type: 'customLogsCapture', action: 'stop', initial: 'new' },
-    { type: 'customLogsCapture', action: 'stop', initial: null }
-  ].map(parseCustomLogsFromWebviewMessage);
-
-  assert.deepEqual(rejected, Array(rejected.length).fill(undefined));
 });
 
 test('list parser rejects malformed ids, sources and orgs', () => {

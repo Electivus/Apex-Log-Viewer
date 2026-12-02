@@ -28,7 +28,7 @@ const SCANNED = [
 const EXEMPT = [path.join(CORE, 'config.ts'), path.join(CORE, 'resolved.ts')];
 
 const TEST_PATH = /(?:^|[\\/])(?:__tests__|node-test|test)(?:[\\/]|$)|\.test\.tsx?$/;
-const KIND_COMPARISON = /\b(?:kind|shape)\s*[!=]==?\s*'(?:transactions|entries|events)'/g;
+const KIND_COMPARISON = /\b(?:kind|shape)\s*[!=]==?\s*'(?:transactions|entries)'/g;
 
 /** Every kind comparison under `dirs` outside `exempt` and test sources, as `file:line: <comparison>`. */
 function kindComparisons(dirs: readonly string[], exempt: readonly string[]): string[] {
@@ -56,7 +56,7 @@ test('a seeded kind comparison is reported, a switch, a literal, an exempt file 
       fs.writeFileSync(path.join(dir, name), text);
     };
     write('ternary.ts', `\nconst listed = shape.kind === 'transactions' ? shape.transaction : shape.entry;`);
-    write('negated.tsx', `if (source.shape !== 'events') return;`);
+    write('negated.tsx', `if (source.shape !== 'entries') return;`);
     write(
       'switched.ts',
       `switch (shape.kind) {\n  case 'transactions':\n    return shape.transaction;\n  case 'entries':\n    return shape.entry;\n  default:\n    return assertNever(shape, 'source shape');\n}`
@@ -67,7 +67,7 @@ test('a seeded kind comparison is reported, a switch, a literal, an exempt file 
     write('seeded.test.ts', `const inTest = kind === 'entries';`);
 
     assert.deepEqual(kindComparisons([dir], [path.join(dir, 'config.ts')]).sort(), [
-      `negated.tsx:1: shape !== 'events'`,
+      `negated.tsx:1: shape !== 'entries'`,
       `ternary.ts:2: kind === 'transactions'`
     ]);
   } finally {

@@ -97,7 +97,6 @@ const INBOUND_MESSAGE_TYPES: ReadonlySet<string> = new Set(
     customLogsShowPayloadColumn: true,
     customLogsOpenConfig: true,
     customLogsOpenEditor: true,
-    customLogsCapture: true,
     customLogViewerReady: true,
     customLogViewerRefresh: true,
     customLogViewerLoadMoreEntries: true,

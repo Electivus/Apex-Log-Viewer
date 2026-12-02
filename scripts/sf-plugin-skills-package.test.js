@@ -158,7 +158,7 @@ require('node:module').syncBuiltinESMExports();
       assert.equal(installation.status, 'installed');
       await fs.access(path.join(installation.destination, 'agents/openai.yaml'));
     }
-    for (const command of ['capture', 'sources', 'list']) {
+    for (const command of ['sources', 'list']) {
       const help = run(
         process.execPath,
         ['--require', guard, path.join(extracted, 'bin/run.js'), 'electivus', 'custom-log', command, '--help'],
@@ -170,7 +170,6 @@ require('node:module').syncBuiltinESMExports();
       const named = /documented offline in (.+)[\\/]CUSTOM_LOGS\.md,/.exec(help);
       assert.ok(named, help);
       assert.doesNotMatch(named[1], /&#39;|&amp;/);
-      if (command === 'capture') assert.match(help, /5,000 deliveries[\s\S]*by one response/);
       assert.equal(await fs.realpath(named[1]), await fs.realpath(path.join(extracted, 'reference')));
       await fs.access(path.join(named[1], 'CUSTOM_LOGS.md'));
       await fs.access(path.join(named[1], 'sfdx-project.electivus.schema.json'));
