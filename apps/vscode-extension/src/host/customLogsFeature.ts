@@ -1,7 +1,6 @@
 import * as vscode from 'vscode';
 import { affectsConfiguration, getBooleanConfig } from './utils/config';
 import { CUSTOM_LOG_DOCUMENT_SCHEME, registerCustomLogDocuments } from './utils/customLogDocuments';
-import { registerCaptureStatusBar } from './customLogsStatusBar';
 import { openCustomLogsConfig } from './utils/customLogsConfig';
 import { getErrorMessage } from './utils/error';
 import { closeTabs, isEditorWebviewTab } from './utils/editorTabs';
@@ -49,19 +48,14 @@ export function registerCustomLogsFeature(
     // Any such tab is an earlier extension host's: VS Code hands it to no serializer of this one.
     closeTabs(isCustomLogWebviewTab);
     const focusCommand = `${CustomLogsViewProvider.viewType}.focus`;
-    const showPanel = async () => {
-      await vscode.commands.executeCommand(focusCommand);
-    };
-    const statusBar = registerCaptureStatusBar();
-    CustomLogsEditorPanel.initialize(context, tab => statusBar.track(tab, () => CustomLogsEditorPanel.show()));
+    CustomLogsEditorPanel.initialize(context);
     CustomLogViewerPanel.initialize(context);
-    const provider = new CustomLogsViewProvider(context, { trackCapture: view => statusBar.track(view, showPanel) });
+    const provider = new CustomLogsViewProvider(context);
     running = {
       provider,
       registrations: vscode.Disposable.from(
         registerCustomLogDocuments(),
         provider,
-        statusBar,
         vscode.window.registerWebviewViewProvider(CustomLogsViewProvider.viewType, provider, {
           webviewOptions: { retainContextWhenHidden: true }
         }),
