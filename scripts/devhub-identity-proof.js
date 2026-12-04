@@ -59,7 +59,7 @@ function fields(values) {
     .join(' ');
 }
 
-async function cleanupProof({ state, proof, sf, options, user, save }) {
+async function cleanupProof({ proof, sf, options, user, save }) {
   const beforeResources =
     (['initializing', 'login', 'pool-create'].includes(proof.phase) && proof.remoteResourcesAttempted === false) ||
     (proof.phase === 'login' && !Object.hasOwn(proof, 'remoteResourcesAttempted'));

@@ -192,15 +192,26 @@ export function CustomLogViewerApp({
     onShowColumn,
     buildColumns
   });
-  const { discovered, activeColumns, lockedColumns, columns, terms, showSystem } = workbench;
+  const {
+    discovered,
+    activeColumns,
+    lockedColumns,
+    columns,
+    terms,
+    showSystem,
+    search,
+    setSearch,
+    setShowSystem,
+    sortItems
+  } = workbench;
 
   useEffect(() => {
     vscode.setState(workbench.uiState);
   }, [vscode, workbench.uiState]);
 
   const visibleEntries = useMemo(
-    () => workbench.sortItems(filterEntries(entries, { levels, details, showSystem, search: terms }), entrySortValue),
-    [details, entries, levels, showSystem, terms, workbench.sortItems]
+    () => sortItems(filterEntries(entries, { levels, details, showSystem, search: terms }), entrySortValue),
+    [details, entries, levels, showSystem, terms, sortItems]
   );
 
   const selectedEntry = useMemo(
@@ -235,26 +246,16 @@ export function CustomLogViewerApp({
       return;
     }
     appliedFocusRef.current = focusRequest.generation;
-    const current = { levels, details, showSystem, search: parseSearch(workbench.search) };
+    const current = { levels, details, showSystem, search: parseSearch(search) };
     const revealed = revealEntry(current, entry);
     setLevels(revealed.levels);
     setDetails(revealed.details);
-    workbench.setShowSystem(revealed.showSystem);
+    setShowSystem(revealed.showSystem);
     if (revealed.search !== current.search) {
-      workbench.setSearch('');
+      setSearch('');
     }
     onSelectEntry(entry);
-  }, [
-    details,
-    entries,
-    focusRequest,
-    levels,
-    onSelectEntry,
-    showSystem,
-    workbench.search,
-    workbench.setSearch,
-    workbench.setShowSystem
-  ]);
+  }, [details, entries, focusRequest, levels, onSelectEntry, showSystem, search, setSearch, setShowSystem]);
   const reveal = useMemo<RevealRequest | undefined>(
     () =>
       focusRequest?.state === 'found' ? { id: focusRequest.entryId, generation: focusRequest.generation } : undefined,
@@ -315,8 +316,8 @@ export function CustomLogViewerApp({
       ))}
       <CustomLogViewerToolbar
         t={t}
-        search={workbench.search}
-        onSearchChange={workbench.setSearch}
+        search={search}
+        onSearchChange={setSearch}
         levels={levelCounts}
         selectedLevels={levels}
         onToggleLevel={level => setLevels(previous => toggled(previous, level))}
@@ -325,7 +326,7 @@ export function CustomLogViewerApp({
         onToggleDetail={key => setDetails(previous => toggled(previous, key))}
         systemCount={systemCount}
         showSystem={showSystem}
-        onShowSystemChange={workbench.setShowSystem}
+        onShowSystemChange={setShowSystem}
       />
       {focusNotice ? (
         <div

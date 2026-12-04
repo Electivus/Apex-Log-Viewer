@@ -132,6 +132,8 @@ for (const platform of ['darwin', 'linux', 'win32']) {
             };
           case 'esbuild':
             return { build: async () => {} };
+          case './env-flag':
+            return require('./env-flag');
           case './clean-vscode-test.js':
             return { cacheCleanRequested: () => false };
           case './devhub-auth.js':
@@ -518,6 +520,8 @@ function createCheckout({ cachedBuild = 'stable' } = {}) {
               run.builds += 1;
             }
           };
+        case './env-flag':
+          return require('./env-flag');
         case './clean-vscode-test.js': {
           const cleanModule = { exports: {} };
           runInNewContext(

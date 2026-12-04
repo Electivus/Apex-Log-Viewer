@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 'use strict';
 
-const { spawn, spawnSync } = require('child_process');
+const { spawn } = require('child_process');
+const crossSpawn = require('cross-spawn');
 const { existsSync, realpathSync } = require('fs');
 const path = require('path');
 const { bootstrapLocalE2e } = require('./local-e2e-bootstrap');
 const { resolvePlaywrightShuffleArgs } = require('./playwright-shuffle');
 
 const requiredSfPluginArtifacts = [resolveSfPluginCommandRelativePath()];
+// pnpm is a .cmd shim on Windows, so spawnAsync starts it through cross-spawn.
+const sfPluginBuildInvocation = { command: 'pnpm', args: ['run', 'build:sf-plugin'] };
 
 function listSfPathCandidates(stdout) {
   return String(stdout || '')
@@ -78,11 +81,9 @@ function resolveSalesforceCliPath(repoRoot, options = {}) {
     return explicitPath;
   }
 
-  const spawnSyncImpl = options.spawnSyncImpl || spawnSync;
+  const spawnSyncImpl = options.spawnSyncImpl || crossSpawn.sync;
   const command =
-    targetPlatform === 'win32'
-      ? { file: process.env.ComSpec || 'cmd.exe', args: ['/d', '/s', '/c', 'where sf'] }
-      : { file: 'bash', args: ['-lc', 'type -ap sf'] };
+    targetPlatform === 'win32' ? { file: 'where', args: ['sf'] } : { file: 'bash', args: ['-lc', 'type -ap sf'] };
   const result = spawnSyncImpl(command.file, command.args, {
     cwd: repoRoot,
     env,
@@ -107,20 +108,6 @@ function resolveSfPluginRunRelativePath() {
 
 function resolveSfPluginCommandRelativePath() {
   return path.join('packages', 'sf-plugin', 'lib', 'commands', 'electivus', 'doctor.js');
-}
-
-function resolveSfPluginBuildInvocation(targetPlatform = process.platform) {
-  if (targetPlatform === 'win32') {
-    return {
-      command: process.env.ComSpec || 'cmd.exe',
-      args: ['/d', '/s', '/c', 'pnpm.cmd', 'run', 'build:sf-plugin']
-    };
-  }
-
-  return {
-    command: 'pnpm',
-    args: ['run', 'build:sf-plugin']
-  };
 }
 
 function findMissingSfPluginBuildArtifacts(repoRoot) {
@@ -155,7 +142,7 @@ function resolvePlaywrightShardArgs(extraArgs = [], env = process.env) {
   return [`--shard=${current}/${total}`];
 }
 
-function spawnAsync(command, args, options = {}, spawnImpl = spawn) {
+function spawnAsync(command, args, options = {}, spawnImpl = crossSpawn) {
   return new Promise((resolve, reject) => {
     const child = spawnImpl(command, args, options);
     child.on('error', reject);
@@ -172,10 +159,9 @@ async function ensureSfPluginBuildArtifacts(repoRoot, options = {}) {
   console.log(
     `[e2e:cli] Missing sf plugin build artifacts (${missingArtifacts.join(', ')}). Running pnpm run build:sf-plugin before Playwright...`
   );
-  const buildInvocation = resolveSfPluginBuildInvocation();
   const result = await spawnAsync(
-    buildInvocation.command,
-    buildInvocation.args,
+    sfPluginBuildInvocation.command,
+    sfPluginBuildInvocation.args,
     { cwd: repoRoot, env: process.env, stdio: 'inherit' },
     options.spawnImpl
   );
@@ -290,8 +276,8 @@ module.exports = {
   ensureSfPluginBuildArtifacts,
   findMissingSfPluginBuildArtifacts,
   requiredSfPluginArtifacts,
+  sfPluginBuildInvocation,
   resolveCliSuiteRelativePath,
-  resolveSfPluginBuildInvocation,
   resolveSfPluginCommandRelativePath,
   resolveSfPluginRunRelativePath,
   resolvePlaywrightShardArgs,

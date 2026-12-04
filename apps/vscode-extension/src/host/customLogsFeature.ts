@@ -1,10 +1,9 @@
 import * as vscode from 'vscode';
 import { affectsConfiguration, getBooleanConfig } from './utils/config';
 import { CUSTOM_LOG_DOCUMENT_SCHEME, registerCustomLogDocuments } from './utils/customLogDocuments';
-import { registerCaptureStatusBar } from './customLogsStatusBar';
 import { openCustomLogsConfig } from './utils/customLogsConfig';
 import { getErrorMessage } from './utils/error';
-import { closeTabs, isWebviewTab } from './utils/editorTabs';
+import { closeTabs, isEditorWebviewTab } from './utils/editorTabs';
 import { logWarn } from './utils/logger';
 import { CustomLogsEditorPanel } from '../panel/CustomLogsEditorPanel';
 import { CustomLogViewerPanel } from '../panel/CustomLogViewerPanel';
@@ -14,10 +13,8 @@ import type { WebviewProviderDiagnosticState } from '../shared/webviewDiagnostic
 
 export const CUSTOM_LOGS_ENABLED_SETTING = 'electivus.apexLogViewer.customLogs.enabled';
 
-const customLogViewTypes = new Set([CustomLogsEditorPanel.viewType, CustomLogViewerPanel.viewType]);
-
 function isCustomLogWebviewTab(tab: vscode.Tab): boolean {
-  return isWebviewTab(tab, customLogViewTypes);
+  return isEditorWebviewTab(tab, 'customLogs');
 }
 
 function isCustomLogTab(tab: vscode.Tab): boolean {
@@ -51,19 +48,14 @@ export function registerCustomLogsFeature(
     // Any such tab is an earlier extension host's: VS Code hands it to no serializer of this one.
     closeTabs(isCustomLogWebviewTab);
     const focusCommand = `${CustomLogsViewProvider.viewType}.focus`;
-    const showPanel = async () => {
-      await vscode.commands.executeCommand(focusCommand);
-    };
-    const statusBar = registerCaptureStatusBar();
-    CustomLogsEditorPanel.initialize(context, tab => statusBar.track(tab, () => CustomLogsEditorPanel.show()));
+    CustomLogsEditorPanel.initialize(context);
     CustomLogViewerPanel.initialize(context);
-    const provider = new CustomLogsViewProvider(context, { trackCapture: view => statusBar.track(view, showPanel) });
+    const provider = new CustomLogsViewProvider(context);
     running = {
       provider,
       registrations: vscode.Disposable.from(
         registerCustomLogDocuments(),
         provider,
-        statusBar,
         vscode.window.registerWebviewViewProvider(CustomLogsViewProvider.viewType, provider, {
           webviewOptions: { retainContextWhenHidden: true }
         }),

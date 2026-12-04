@@ -3,7 +3,7 @@ import { localize } from '../host/utils/localize';
 import { createSessionEditorPanel } from './sessionEditorPanel';
 
 export const TailEditorPanel = createSessionEditorPanel({
-  viewType: 'electivus.apexLogViewer.tailView.editorPanel',
+  webview: 'tailEditor',
   title: () => localize('salesforce.tail.view.name', 'Apex Tail'),
   createController: context => new SfLogTailViewProvider(context)
 });

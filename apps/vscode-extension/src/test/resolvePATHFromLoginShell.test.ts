@@ -55,20 +55,18 @@ suite('resolvePATHFromLoginShell', () => {
 
     const originalPath = process.env.PATH;
     const originalPathCase = process.env.Path;
-    const originalComSpec = process.env.ComSpec;
     const currentPath = 'C:\\Users\\k2\\AppData\\Roaming\\fnm\\aliases\\default';
     const loginPath = 'C:\\Users\\k2\\AppData\\Roaming\\fnm\\current\\bin';
     const sfShim = `${loginPath}\\sf.cmd`;
     process.env.PATH = currentPath;
     process.env.Path = currentPath;
-    process.env.ComSpec = 'C:\\Windows\\System32\\cmd.exe';
 
     let calls = 0;
     __setExecFileImplForTests(((program: string, args: readonly string[] | undefined, opts: any, cb: any) => {
       calls++;
       if (calls === 1) {
-        assert.match(program.toLowerCase(), /cmd\.exe$/);
-        assert.deepEqual(args, ['/d', '/s', '/c', 'where sf']);
+        assert.equal(program, 'where');
+        assert.deepEqual(args, ['sf']);
         assert.equal(opts?.env?.PATH, currentPath);
         assert.equal(opts?.env?.Path, currentPath);
         cb(new Error('where failed'), '', '');
@@ -94,8 +92,8 @@ suite('resolvePATHFromLoginShell', () => {
         return undefined as any;
       }
 
-      assert.match(program.toLowerCase(), /cmd\.exe$/);
-      assert.deepEqual(args, ['/d', '/s', '/c', 'where sf']);
+      assert.equal(program, 'where');
+      assert.deepEqual(args, ['sf']);
       assert.equal(opts?.env?.PATH, loginPath);
       assert.equal(opts?.env?.Path, loginPath);
       cb(null, `${loginPath}\\sf\r\n${sfShim}`, '');
@@ -118,11 +116,6 @@ suite('resolvePATHFromLoginShell', () => {
         delete process.env.Path;
       } else {
         process.env.Path = originalPathCase;
-      }
-      if (originalComSpec === undefined) {
-        delete process.env.ComSpec;
-      } else {
-        process.env.ComSpec = originalComSpec;
       }
       __resetExecFileImplForTests();
     }
@@ -275,18 +268,16 @@ suite('resolvePATHFromLoginShell', () => {
 
     const originalPath = process.env.PATH;
     const originalPathCase = process.env.Path;
-    const originalComSpec = process.env.ComSpec;
     const currentPath = 'C:\\Users\\k2\\AppData\\Roaming\\fnm\\aliases\\default';
     const sfShim = `${currentPath}\\sf.cmd`;
     process.env.PATH = currentPath;
     process.env.Path = currentPath;
-    process.env.ComSpec = 'C:\\Windows\\System32\\cmd.exe';
 
     let calls = 0;
     __setExecFileImplForTests(((program: string, args: readonly string[] | undefined, opts: any, cb: any) => {
       calls++;
-      assert.match(program.toLowerCase(), /cmd\.exe$/);
-      assert.deepEqual(args, ['/d', '/s', '/c', 'where sf']);
+      assert.equal(program, 'where');
+      assert.deepEqual(args, ['sf']);
       assert.equal(opts?.env?.PATH, currentPath);
       assert.equal(opts?.env?.Path, currentPath);
       cb(null, `${currentPath}\\sf\r\n${sfShim}`, '');
@@ -309,11 +300,6 @@ suite('resolvePATHFromLoginShell', () => {
         delete process.env.Path;
       } else {
         process.env.Path = originalPathCase;
-      }
-      if (originalComSpec === undefined) {
-        delete process.env.ComSpec;
-      } else {
-        process.env.ComSpec = originalComSpec;
       }
       __resetExecFileImplForTests();
     }
@@ -339,8 +325,8 @@ suite('resolvePATHFromLoginShell', () => {
     __setExecFileImplForTests(((program: string, args: readonly string[] | undefined, opts: any, cb: any) => {
       calls++;
       if (calls === 1) {
-        assert.match(program.toLowerCase(), /cmd\.exe$/);
-        assert.deepEqual(args, ['/d', '/s', '/c', 'where sf']);
+        assert.equal(program, 'where');
+        assert.deepEqual(args, ['sf']);
         assert.equal(opts?.env?.PATH, currentPath);
         assert.equal(opts?.env?.Path, currentPath);
         cb(new Error('where failed'), '', '');
@@ -367,8 +353,8 @@ suite('resolvePATHFromLoginShell', () => {
       }
 
       if (calls === 4) {
-        assert.match(program.toLowerCase(), /cmd\.exe$/);
-        assert.deepEqual(args, ['/d', '/s', '/c', 'where sf']);
+        assert.equal(program, 'where');
+        assert.deepEqual(args, ['sf']);
         assert.equal(opts?.env?.PATH, currentPath);
         assert.equal(opts?.env?.Path, currentPath);
         cb(new Error('where failed'), '', '');

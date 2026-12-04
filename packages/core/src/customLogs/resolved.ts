@@ -1,7 +1,7 @@
 /**
  * The resolved model: a definition checked against this org and this user. A `ready`
  * `CatalogEntry` carries a `ResolvedSource` whose every field is known to exist, to be readable
- * by the running user, and to have a compatible type. Query builders take only `ResolvedRecordSource`,
+ * by the running user, and to have a compatible type. Query builders take a `ResolvedSource`,
  * so a SELECT can only name readable fields (the `LoggerEndUser` FLS gap cannot reach a query)
  * and a filter can only use a capability the source has. Internal; never crosses the package
  * boundary.
@@ -18,7 +18,6 @@ import type { LevelTable } from './levels.js';
 
 /** A field confirmed by describe. `api` is the qualified path to put in SOQL. */
 export type ResolvedField = {
-  readonly from: 'field';
   /** As written in the definition, unprefixed. Stable across namespaces; used as DTO key. */
   readonly key: string;
   readonly api: string;
@@ -33,7 +32,6 @@ export type ResolvedTimeField = ResolvedField & { readonly encoding: 'datetime' 
 
 /** `CreatedDate`: never null, always sortable and filterable. The list keyset and the time fallback. */
 export const CREATED_DATE: ResolvedTimeField = {
-  from: 'field',
   key: 'CreatedDate',
   api: 'CreatedDate',
   label: 'Created Date',
@@ -80,41 +78,6 @@ export type ResolvedDetail = ResolvedLongField & {
 
 export type ResolvedPayload = ResolvedLongField & { readonly columns: readonly PayloadPath[] };
 
-/** A role read from the row's payload at `path`. Never checked against describe: the value says what it is. `key` is the path, for DTO keys. */
-export type ResolvedPayloadPath = { readonly from: 'path'; readonly key: string; readonly path: PayloadPath };
-
-/** Where a role's value comes from. `decode.ts` switches on `from` in one place. */
-export type RoleSource = ResolvedField | ResolvedPayloadPath;
-/** A path time has no `encoding`: a number is epoch milliseconds, a string a datetime literal. */
-export type TimeSource = ResolvedTimeField | ResolvedPayloadPath;
-
-/** The roles the decoders read. Record roles are all fields; event roles may be paths. */
-export type DecodableRoles = ByRole<typeof ENTRY_ROLES, RoleSource> & { readonly time: TimeSource };
-
-/**
- * An event's payload. `document`: one JSON per event, as a record payload. `entries`: fields in
- * mapping order that each hold a JSON array whose elements are the rows; a hidden field stays
- * listed as hidden and contributes no row. `rolePaths` are the paths the roles read, picked whole.
- */
-export type ResolvedEventPayload = {
-  readonly columns: readonly PayloadPath[];
-  readonly rolePaths: ReadonlySet<string>;
-} & (
-  | { readonly kind: 'document'; readonly field: ResolvedLongField }
-  | { readonly kind: 'entries'; readonly fields: readonly [ResolvedLongField, ...ResolvedLongField[]] }
-);
-
-/** The fields of an event payload this user can read, in mapping order. */
-export function readablePayloadFields(payload: ResolvedEventPayload): ResolvedField[] {
-  const fields = payload.kind === 'document' ? [payload.field] : payload.fields;
-  return fields.flatMap(field => (field.state === 'readable' ? [field.field] : []));
-}
-
-/** The readable fields whose arrays expand into rows; undefined when the payload is one document. */
-export function expandedPayloadFields(payload: ResolvedEventPayload): ResolvedField[] | undefined {
-  return payload.kind === 'entries' ? readablePayloadFields(payload) : undefined;
-}
-
 /** Every mapped role describe returned. Required roles are always there; a hidden optional role is absent. */
 export type ResolvedEntryRoles = ByRole<typeof ENTRY_ROLES, ResolvedField> & { readonly time: ResolvedTimeField };
 
@@ -150,28 +113,6 @@ export type ResolvedTransactionObject = {
   readonly levelPredicate: HeaderLevelPredicate;
 };
 
-/** What the decoders (`decode.ts`) read from an entry object: the parts that do not describe a query. The payload belongs to the row (`Subject`). */
-export type DecodableEntryObject = {
-  readonly roles: DecodableRoles;
-  readonly columns: readonly ResolvedField[];
-  readonly details: readonly ResolvedDetail[];
-  readonly systemMessagePrefix?: string;
-};
-
-/**
- * A platform event resolved against a describe, live or stored. It has no `keyPrefix`,
- * `timeFilter`, `sequence` or `levelPredicate`: those are facts about a SOQL query, and the store
- * filters and orders in memory. Its field flags `sortable` and `filterable` are always false, so
- * nothing can mistake a field for one SOQL may filter on. `object` is the describe-cased name,
- * because the CometD channel is case-sensitive and core lower-cases EntityDefinition names.
- */
-export type ResolvedEventObject = DecodableEntryObject & {
-  readonly object: string;
-  /** `/event/<describe.name>`. The only place the channel string is built. */
-  readonly channel: string;
-  readonly payload?: ResolvedEventPayload;
-};
-
 /**
  * The entry's reference to its header, with the relationship path describe reports: `Log__r`, managed
  * `Nebula__Log__r`, or `Log__r.ParentLog__r` for a one-hop `Log__r.ParentLog__c`. It comes from
@@ -179,17 +120,13 @@ export type ResolvedEventObject = DecodableEntryObject & {
  */
 export type ResolvedParent = ResolvedField & { readonly relationshipPath: string };
 
-export type ResolvedRecordShape =
+export type ResolvedShape =
   | { readonly kind: 'entries'; readonly entry: ResolvedEntryObject }
   | {
       readonly kind: 'transactions';
       readonly transaction: ResolvedTransactionObject;
       readonly entry: ResolvedEntryObject & { readonly parent: ResolvedParent };
     };
-
-export type ResolvedEventShape = { readonly kind: 'events'; readonly event: ResolvedEventObject };
-
-export type ResolvedShape = ResolvedRecordShape | ResolvedEventShape;
 
 /**
  * Ends every switch over a shape kind, so a kind added to `ResolvedShape` fails `check-types` at
@@ -200,14 +137,14 @@ export function assertNever(value: never, what: string): never {
 }
 
 /** The object a list row shows: the header of a `transactions` source, else the entry object. */
-export function listedObject(shape: ResolvedRecordShape): ResolvedTransactionObject | ResolvedEntryObject {
+export function listedObject(shape: ResolvedShape): ResolvedTransactionObject | ResolvedEntryObject {
   switch (shape.kind) {
     case 'transactions':
       return shape.transaction;
     case 'entries':
       return shape.entry;
     default:
-      return assertNever(shape, 'record shape');
+      return assertNever(shape, 'source shape');
   }
 }
 
@@ -274,7 +211,7 @@ function withHeaderRoles(
   return { ...entry, roles: { ...entry.roles, ...Object.fromEntries(inherited) } };
 }
 
-export function listingOf(shape: ResolvedRecordShape, entries: boolean): ResolvedListing {
+export function listingOf(shape: ResolvedShape, entries: boolean): ResolvedListing {
   switch (shape.kind) {
     case 'transactions': {
       const header = shape.transaction;
@@ -293,43 +230,34 @@ export function listingOf(shape: ResolvedRecordShape, entries: boolean): Resolve
     case 'entries':
       return { rows: 'entries', cursorKind: 'list', entry: shape.entry, filters: entryFilters(shape.entry) };
     default:
-      return assertNever(shape, 'record shape');
+      return assertNever(shape, 'source shape');
   }
 }
 
 /** The header object of a `transactions` source; an `entries` source has none. */
-export function headerObject(shape: ResolvedRecordShape): ResolvedTransactionObject | undefined {
+export function headerObject(shape: ResolvedShape): ResolvedTransactionObject | undefined {
   switch (shape.kind) {
     case 'transactions':
       return shape.transaction;
     case 'entries':
       return undefined;
     default:
-      return assertNever(shape, 'record shape');
+      return assertNever(shape, 'source shape');
   }
 }
 
-type ResolvedSourceOf<S extends ResolvedShape> = {
+export type ResolvedSource = {
   readonly id: SourceId;
   readonly label: string;
   readonly origin: CustomLogSourceOrigin;
   readonly namespace?: string;
   /** `SourceDefinition.digest`. Cursors carry it. */
   readonly digest: string;
-  readonly shape: S;
+  readonly shape: ResolvedShape;
   readonly levels: LevelTable;
   /** Definition paths dropped because describe omits them (FLS or absent). */
   readonly hidden: readonly string[];
 };
-
-/** Query builders take only this, so an event source cannot reach a SOQL query. */
-export type ResolvedRecordSource = ResolvedSourceOf<ResolvedRecordShape>;
-export type ResolvedEventSource = ResolvedSourceOf<ResolvedEventShape>;
-export type ResolvedSource = ResolvedRecordSource | ResolvedEventSource;
-
-export function isEventSource(source: ResolvedSource): source is ResolvedEventSource {
-  return source.shape.kind === 'events';
-}
 
 /** What `sources` says of every source, ready or not: which objects it looks for, and in what shape. */
 export type CatalogHead = {

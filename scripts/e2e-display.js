@@ -1,5 +1,7 @@
 'use strict';
 
+const { envFlag } = require('./env-flag');
+
 // Playwright E2E keeps VS Code out of sight unless ALV_E2E_SHOW_VSCODE=1 (or true).
 // Linux runs it on a private Xvfb display. macOS and Windows have no virtual display,
 // so test/e2e/utils/vscode.ts makes the native window transparent instead.
@@ -7,7 +9,7 @@ const SHOW_VSCODE_ENV = 'ALV_E2E_SHOW_VSCODE';
 const XVFB_ARGS = ['-a', '-s', '-screen 0 1280x1024x24'];
 
 function shouldShowVsCode(env = process.env) {
-  return /^(1|true)$/i.test(String(env[SHOW_VSCODE_ENV] || '').trim());
+  return envFlag(SHOW_VSCODE_ENV, env);
 }
 
 // Linux only. A run already under xvfb-run sets __ALV_XVFB_RAN so it is not wrapped twice.

@@ -38,6 +38,7 @@ function panelIn(translations: Record<string, string>) {
     '../host/utils/logger': { logInfo: () => undefined, logWarn: () => undefined },
     '../host/utils/responsiveness': { recordInboundMessage: () => undefined },
     '../host/utils/webviewHtml': { buildWebviewHtml: () => '' },
+    '../host/utils/editorTabs': {},
     '../shared/telemetry': { safeSendEvent: () => undefined },
     '../runtime/runtimeClient': {
       runtimeClient: {

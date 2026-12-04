@@ -14,7 +14,6 @@ import {
 } from '@alv/core';
 import type * as core from '@alv/core/contracts';
 import type {
-  CustomLogCaptureParams,
   CustomLogEntryParams,
   CustomLogEntryResult,
   CustomLogGetParams,
@@ -115,8 +114,7 @@ const TELEMETRY_METHOD_NAMES: Record<string, string> = {
   'customLog.sources': 'custom_log_sources',
   'customLog.list': 'custom_log_list',
   'customLog.get': 'custom_log_get',
-  'customLog.entry': 'custom_log_entry',
-  'customLog.capture.callback': 'custom_log_capture_callback'
+  'customLog.entry': 'custom_log_entry'
 };
 
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
@@ -145,48 +143,8 @@ export type CustomLogDtoProof = [
   AssignsTo<ui.CustomLogEntry, core.CustomLogEntry>,
   AssignsTo<ui.CustomLogPayloadField, core.CustomLogPayloadField>,
   AssignsTo<ui.CustomLogSourceRef, core.CustomLogSourceRef>,
-  AssignsTo<ui.CustomLogApexLogLink, core.CustomLogApexLogLink>,
-  Holds<Same<ui.CustomLogStoreView, core.CustomLogStoreInfo>>,
-  Holds<Same<ui.CustomLogStoreGapView, core.CustomLogStoreGap>>,
-  Holds<Same<ui.CustomLogCaptureOutcomeView, core.CustomLogCaptureOutcome>>,
-  Holds<Same<ui.CustomLogCaptureAllowanceView, core.CustomLogCaptureAllowance>>,
-  Holds<Same<ui.CustomLogLeaseHolderView, core.CustomLogLeaseHolder>>,
-  // The view's `failed.code` is a plain string, so the other states are pinned both ways and `failed` one way.
-  AssignsTo<ui.CustomLogCaptureStateView, core.CustomLogCaptureState>,
-  Holds<
-    Same<
-      Exclude<ui.CustomLogCaptureStateView, { state: 'failed' }>,
-      Exclude<core.CustomLogCaptureState, { state: 'failed' }>
-    >
-  >,
-  AssignsTo<
-    ui.CustomLogCaptureView,
-    Pick<core.CustomLogCaptureUpdate, 'capture' | 'store' | 'allowance'> & { wanted: boolean }
-  >,
-  AssignsTo<ui.CustomLogLiveRowsView, Pick<core.CustomLogCaptureUpdate, 'rows' | 'payloadFields'>>,
-  AssignsTo<CustomLogCaptureUpdateView, core.CustomLogCaptureUpdate>,
-  AssignsTo<CustomLogCaptureResultView, core.CustomLogCaptureResult>
+  AssignsTo<ui.CustomLogApexLogLink, core.CustomLogApexLogLink>
 ];
-
-/** What one `onUpdate` of a capture carries, as the panel posts it. */
-export type CustomLogCaptureUpdateView = {
-  capture: ui.CustomLogCaptureStateView;
-  store: ui.CustomLogStoreView;
-  rows: ui.CustomLogRow[];
-  payloadFields: ui.CustomLogPayloadField[];
-  allowance?: ui.CustomLogCaptureAllowanceView;
-};
-
-export type CustomLogCaptureResultView = {
-  outcome: ui.CustomLogCaptureOutcomeView;
-  store: ui.CustomLogStoreView;
-};
-
-export type CustomLogCaptureCallOptions = {
-  signal?: AbortSignal;
-  onUpdate?: (update: CustomLogCaptureUpdateView) => void;
-};
-
 export type CustomLogSourcesView = {
   defaultSourceId?: string;
   sources: ui.CustomLogSourceView[];
@@ -200,7 +158,6 @@ export type CustomLogListView = {
   rows: ui.CustomLogRow[];
   payloadFields: ui.CustomLogPayloadField[];
   nextCursor: string | null;
-  store?: ui.CustomLogStoreView;
 };
 
 /** `logPayload` is host-only: the panel keeps its text to open as a document, and the webview gets its state. */
@@ -213,34 +170,7 @@ export type CustomLogGetView = {
   payloadFields: ui.CustomLogPayloadField[];
   nextCursor: string | null;
   apexLog: ui.CustomLogApexLogLink;
-  store?: ui.CustomLogStoreView;
 };
-
-/**
- * One `start` and one `end` per capture run, whatever number of panels watch it. Bounded fields only: no
- * payload, id, cursor or org value.
- */
-function reportCaptureRun(event: Parameters<NonNullable<CoreInstrumentation['onCapture']>>[0]): void {
-  switch (event.type) {
-    case 'start':
-      safeSendEvent('customLogs.capture.start', { outcome: 'started', from: event.from });
-      return;
-    case 'end':
-      safeSendEvent(
-        'customLogs.capture.end',
-        { outcome: event.outcome, ...(event.code ? { code: event.code } : {}) },
-        {
-          durationMs: event.durationMs,
-          delivered: event.delivered,
-          stored: event.stored,
-          gaps: event.gaps,
-          reconnects: event.reconnects,
-          dropped: event.dropped
-        }
-      );
-      return;
-  }
-}
 
 function createAbortError(): Error {
   const error = new Error('aborted');
@@ -271,7 +201,6 @@ export class CoreClient {
     this.core =
       options.core ??
       createApexLogViewerCore({
-        surface: 'vscode',
         auth,
         instrumentation: {
           onCall: event => {
@@ -281,8 +210,7 @@ export class CoreClient {
             };
             if (event.error) properties.code = getTelemetryErrorCode(event.error);
             safeSendEvent('core.request', properties, { durationMs: event.durationMs });
-          },
-          onCapture: reportCaptureRun
+          }
         }
       });
   }
@@ -522,14 +450,6 @@ export class CoreClient {
   /** Host-only: the panel keeps the long values to open as documents and posts `CustomLogLongFieldView`s. */
   public customLogEntry(params: CustomLogEntryParams, signal?: AbortSignal): Promise<CustomLogEntryResult> {
     return this.call(signal, () => this.core.customLog.entry(params, { signal }));
-  }
-
-  /** Not timed as a `core.request`: a follow lasts as long as the panel shows the source. `reportCaptureRun` reports it. */
-  public customLogCapture(
-    params: CustomLogCaptureParams,
-    options: CustomLogCaptureCallOptions = {}
-  ): Promise<CustomLogCaptureResultView> {
-    return this.call(options.signal, () => this.core.customLog.capture(params, options));
   }
 
   public dispose(): Promise<void> {

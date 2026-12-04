@@ -126,7 +126,7 @@ export function fetchMarketplaceVersions(
   if (result.error) {
     throw result.error;
   }
-  if ((result.status ?? 0) !== 0) {
+  if (result.status !== 0) {
     throw new Error(
       formatSpawnError(
         `vsce show failed for ${extensionId} with exit code ${result.status ?? 'null'}`,
@@ -216,7 +216,7 @@ export function fetchGitTagVersions({ spawnSyncImpl = spawnSync, cwd = process.c
   if (result.error) {
     throw result.error;
   }
-  if ((result.status ?? 0) !== 0) {
+  if (result.status !== 0) {
     throw new Error(
       formatSpawnError(`git tag --list failed with exit code ${result.status ?? 'null'}`, result)
     );

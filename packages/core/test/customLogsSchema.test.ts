@@ -7,22 +7,14 @@ import Ajv from 'ajv';
 
 import {
   CONFIG_KEYS,
-  CONFIG_POINTER,
   DETAIL_KEYS,
   ENTRY_KEYS,
   ENTRY_ROLES,
-  EVENT_KEYS,
-  EVENT_OBJECT_PATTERN,
-  EVENT_PAYLOAD_KEYS,
-  FIELD_NAME_PATTERN,
   FIELD_PATH_PATTERN,
-  MAX_ENTRY_FIELDS,
-  MAX_EVENT_RETENTION_DAYS,
-  MIN_EVENT_RETENTION_DAYS,
   OBJECT_NAME_PATTERN,
   PAYLOAD_KEYS,
-  ROLE_PATH_KEYS,
   SOURCE_ID_PATTERN,
+  PLATFORM_EVENT_KEYS,
   SOURCE_KEYS,
   TRANSACTION_KEYS,
   TRANSACTION_ROLES,
@@ -35,13 +27,8 @@ import {
 } from '../src/customLogs/contracts.ts';
 import { NEBULA_PRESET } from '../src/customLogs/presets.ts';
 import {
-  appEntriesSource,
-  appEventSource,
   appLogSource,
-  entriesRole,
-  entriesSource,
   entrySource,
-  eventSource,
   headerFields,
   headerSource,
   projectWith,
@@ -97,82 +84,14 @@ const fixtures: [CustomLogConfigIssueCode, string, Json][] = [
     'payload column that is not a string',
     entrySource({ payload: { field: 'Payload__c', columns: [42] } })
   ],
-  ['unknownKey', 'unknown key on event', eventSource(unknown)],
-  [
-    'unknownKey',
-    'unknown key on event.fields',
-    eventSource({ fields: { ...((appEventSource.event as Json).fields as Json), ...unknown } })
-  ],
-  ['unknownKey', 'parent under event', eventSource({ parent: 'Log__c' })],
-  [
-    'unknownKey',
-    'unknown key on an event payload object',
-    eventSource({ payload: { field: 'Payload__c', ...unknown } })
-  ],
-  ['missingRequired', 'neither entry nor event', { id: 'empty' }],
-  ['missingRequired', 'event without the message role', eventSource({ fields: { time: 'Logged_At__c' } })],
-  ['missingRequired', 'event payload object without field', eventSource({ payload: { columns: ['a'] } })],
-  ['invalidValue', 'event beside entry', { ...appLogSource, event: appEventSource.event }],
-  [
-    'invalidValue',
-    'event beside transaction',
-    { id: 'x', transaction: headerSource({}).transaction, event: appEventSource.event }
-  ],
-  ['invalidValue', 'event object that is not a platform event', eventSource({ object: 'App_Log__c' })],
-  [
-    'invalidValue',
-    'relationship path in an event role',
-    eventSource({ fields: { time: 'Logged_At__c', message: 'Message__c', user: 'CreatedBy.Username' } })
-  ],
-  ['invalidValue', 'relationship path in an event column', eventSource({ columns: ['CreatedBy.Name'] })],
-  ['invalidValue', 'relationship path in an event detail', eventSource({ details: ['Owner.Name'] })],
-  ['invalidValue', 'relationship path in an event payload', eventSource({ payload: 'Owner.Json' })],
-  ['unknownKey', 'role object with an extra key', entriesRole('level', { path: 'level', ...unknown })],
-  ['missingRequired', 'role object without path', entriesRole('level', { paht: 'level' })],
-  ['invalidValue', 'path that is not a string', entriesRole('level', { path: 7 })],
-  ['invalidValue', 'empty path', entriesRole('level', { path: '' })],
-  ['invalidValue', 'path over 255 characters', entriesRole('level', { path: 'x'.repeat(256) })],
-  ['invalidValue', 'role that is a number', entriesRole('level', 7)],
-  ['invalidValue', 'role that is an array', entriesRole('level', ['Level__c'])],
-  ['invalidValue', 'role string with a bracket', entriesRole('level', 'levels[0]')],
-  [
-    'missingRequired',
-    'path role without a payload',
-    eventSource({ fields: { time: 'Logged_At__c', message: { path: 'msg' } }, payload: undefined })
-  ],
-  [
-    'invalidValue',
-    'field and entries together',
-    entriesSource({ payload: { field: 'Payload__c', entries: ['Payload__c'] } })
-  ],
-  ['missingRequired', 'payload object with neither field nor entries', entriesSource({ payload: { columns: ['a'] } })],
-  ['invalidValue', 'entries that is a string', entriesSource({ payload: { entries: 'Payload__c' } })],
-  ['invalidValue', 'empty entries', entriesSource({ payload: { entries: [] } })],
-  [
-    'invalidValue',
-    'entries past the limit',
-    entriesSource({ payload: { entries: Array.from({ length: MAX_ENTRY_FIELDS + 1 }, (_, i) => `F${i}__c`) } })
-  ],
-  ['invalidValue', 'entries item that is not a field name', entriesSource({ payload: { entries: ['Owner.Json'] } })],
-  ['invalidValue', 'entries item that is a number', entriesSource({ payload: { entries: [1] } })],
-  [
-    'invalidValue',
-    'the same entries field twice',
-    entriesSource({ payload: { entries: ['Payload__c', 'Payload__c'] } })
-  ],
-  [
-    'unknownKey',
-    'unknown key on an entries payload',
-    entriesSource({ payload: { entries: ['Payload__c'], ...unknown } })
-  ],
+  ['missingRequired', 'a source without entry', { id: 'empty' }],
+  ['missingRequired', 'payload object with entries instead of field', entrySource({ payload: { entries: ['P__c'] } })],
   [
     'invalidValue',
     'path role on a record entry',
     entrySource({ fields: { time: 'CreatedDate', message: { path: 'msg' } } })
   ],
-  ['invalidValue', 'path role on a record header', headerSource({ fields: { startTime: { path: 'start' } } })],
-  ['invalidValue', 'entries payload on a record entry', entrySource({ payload: { entries: ['Payload__c'] } })],
-  ['invalidValue', 'entries payload on a record header', headerSource({ payload: { entries: ['Body__c'] } })]
+  ['invalidValue', 'path role on a record header', headerSource({ fields: { startTime: { path: 'start' } } })]
 ];
 
 const valid: [string, Json][] = [
@@ -190,25 +109,6 @@ const valid: [string, Json][] = [
     entrySource({
       details: ['Stack_Trace__c', { field: 'Body__c', presence: 'Has_Body__c', truncated: 'Body_Truncated__c' }]
     })
-  ],
-  ['the event usage example', appEventSource],
-  ['a bare event payload', eventSource({ payload: 'Payload__c' })],
-  ['an event payload object with columns', eventSource({ payload: { field: 'Payload__c', columns: ['orderId'] } })],
-  ['an event with only the required roles', eventSource({ fields: { time: 'Logged_At__c', message: 'Message__c' } })],
-  ['an event source with levels', { ...appEventSource, levels: { Critical: 'ERROR' } }],
-  ['the entries mapping of issue #1240', appEntriesSource],
-  ['a bare entries payload', entriesSource({ payload: { entries: ['Payload__c'] } })],
-  [
-    'entries at the limit',
-    entriesSource({ payload: { entries: Array.from({ length: MAX_ENTRY_FIELDS }, (_, i) => `F${i}__c`) } })
-  ],
-  [
-    'path roles over a document payload',
-    eventSource({ fields: { time: 'Logged_At__c', message: { path: 'msg' }, messageTruncated: { path: 'cut' } } })
-  ],
-  [
-    'an entries field spelled twice in two cases',
-    entriesSource({ payload: { entries: ['Payload__c', 'payload__c'] } })
   ],
   ['a source that replaces a built-in id', { ...appLogSource, id: 'nebula' }],
   ['the nebula preset', NEBULA_PRESET.raw as Json],
@@ -277,7 +177,15 @@ test('every issue code has a fixture or a stated reason the schema cannot see it
 
 test('the parser knows exactly the keys and name patterns the schema declares', () => {
   const { definitions } = schema;
-  const keys = (definition: any) => Object.keys(definition.properties).sort();
+  const keys = (definition: any) =>
+    Object.entries(definition.properties)
+      .filter(([, property]: [string, any]) => !property.deprecated)
+      .map(([key]) => key)
+      .sort();
+  const deprecated = (definition: any) =>
+    Object.entries(definition.properties)
+      .filter(([, property]: [string, any]) => property.deprecated)
+      .map(([key]) => key);
   const objectForm = (definition: any) => definition.oneOf.find((member: any) => member.type === 'object');
 
   assert.deepEqual(
@@ -285,30 +193,25 @@ test('the parser knows exactly the keys and name patterns the schema declares', 
     [...CONFIG_KEYS].sort()
   );
   assert.deepEqual(keys(definitions.source), [...SOURCE_KEYS].sort());
+  assert.deepEqual(
+    [
+      ...deprecated((schema as any).properties.plugins.properties.electivus.properties.customLogs),
+      ...deprecated(definitions.source)
+    ].sort(),
+    [...PLATFORM_EVENT_KEYS].sort()
+  );
   assert.deepEqual(keys(definitions.source.properties.transaction), [...TRANSACTION_KEYS].sort());
   assert.deepEqual(keys(definitions.source.properties.entry), [...ENTRY_KEYS].sort());
-  assert.deepEqual(keys(definitions.source.properties.event), [...EVENT_KEYS].sort());
-  assert.deepEqual(keys(objectForm(definitions.eventDetail)), [...DETAIL_KEYS].sort());
-  const objectForms = (definition: any) => definition.oneOf.filter((member: any) => member.type === 'object');
-  assert.deepEqual(
-    [...new Set(objectForms(definitions.eventPayload).flatMap(keys))].sort(),
-    [...EVENT_PAYLOAD_KEYS].sort()
-  );
-  assert.equal(objectForms(definitions.eventPayload).at(-1).properties.entries.maxItems, MAX_ENTRY_FIELDS);
-  assert.deepEqual(keys(objectForm(definitions.eventRole)), [...ROLE_PATH_KEYS].sort());
   assert.deepEqual(keys(objectForm(definitions.detail)), [...DETAIL_KEYS].sort());
   assert.deepEqual(keys(objectForm(definitions.payload)), [...PAYLOAD_KEYS].sort());
   assert.equal(definitions.source.properties.id.pattern, SOURCE_ID_PATTERN.source);
   assert.equal(definitions.fieldPath.pattern, FIELD_PATH_PATTERN.source);
   assert.equal(definitions.objectName.pattern, OBJECT_NAME_PATTERN.source);
-  assert.equal(definitions.eventObjectName.pattern, EVENT_OBJECT_PATTERN.source);
-  assert.equal(definitions.fieldName.pattern, FIELD_NAME_PATTERN.source);
 });
 
 test('the schema lists exactly the roles of the roles tables and the canonical levels', () => {
   const roleKeys = (definition: any) => Object.keys(definition.properties.fields.properties).sort();
   assert.deepEqual(roleKeys(schema.definitions.source.properties.entry), Object.keys(ENTRY_ROLES).sort());
-  assert.deepEqual(roleKeys(schema.definitions.source.properties.event), Object.keys(ENTRY_ROLES).sort());
   assert.deepEqual(roleKeys(schema.definitions.source.properties.transaction), Object.keys(TRANSACTION_ROLES).sort());
   assert.deepEqual(schema.definitions.level.enum, [...CUSTOM_LOG_LEVELS]);
 
@@ -319,44 +222,28 @@ test('the schema lists exactly the roles of the roles tables and the canonical l
       .map(([role]) => role)
       .sort();
   assert.deepEqual(required(schema.definitions.source.properties.entry), requiredRoles(ENTRY_ROLES));
-  assert.deepEqual(required(schema.definitions.source.properties.event), requiredRoles(ENTRY_ROLES));
   assert.deepEqual(required(schema.definitions.source.properties.transaction), requiredRoles(TRANSACTION_ROLES));
-
-  const event = schema.definitions.source.properties.event;
-  for (const role of Object.keys(ENTRY_ROLES)) {
-    assert.deepEqual(event.properties.fields.properties[role], { $ref: '#/definitions/eventRole' }, role);
-  }
-  const pathRoles = event.if.properties.fields.anyOf.map((member: any) => member.required[0]).sort();
-  assert.deepEqual(pathRoles, Object.keys(ENTRY_ROLES).sort(), 'a path in any role requires a payload');
-  assert.deepEqual(event.then, { required: ['payload'] });
 });
 
-test('the schema and the parser give the same verdict on eventRetentionDays', () => {
-  const section = (eventRetentionDays: unknown) => ({ plugins: { electivus: { customLogs: { eventRetentionDays } } } });
-  const parserRejects = (days: unknown) =>
-    parseCustomLogsConfig({ eventRetentionDays: days }).issues.some(
-      issue => issue.severity === 'error' && issue.pointer === `${CONFIG_POINTER}/eventRetentionDays`
-    );
-  const accepted = [MIN_EVENT_RETENTION_DAYS, 30, MAX_EVENT_RETENTION_DAYS];
-  const rejected = [0, MIN_EVENT_RETENTION_DAYS - 1, MAX_EVENT_RETENTION_DAYS + 1, 1.5, '30', null];
+test('a mapping of an earlier release with platform event sources only warns, in the editor and the parser', () => {
+  const oldEvent = { object: 'App_Log__e', fields: { time: 'Logged_At__c', message: { path: 'msg' } } };
+  const section = { eventRetentionDays: 14, sources: [{ id: 'app-events', event: oldEvent }, appLogSource] };
+  const parsed = parseCustomLogsConfig(JSON.parse(JSON.stringify(section)));
 
-  for (const days of accepted) {
-    assert.equal(schemaAccepts(section(days)), true, String(days));
-    assert.equal(parserRejects(days), false, String(days));
-  }
-  for (const days of rejected) {
-    assert.equal(schemaAccepts(section(days)), false, String(days));
-    assert.equal(parserRejects(days), true, String(days));
-  }
-  assert.equal(schemaAccepts({ plugins: { electivus: { customLogs: {} } } }), true);
-});
-
-test('a source with both entry and event, or neither, is rejected by the schema', () => {
-  const both = { ...appLogSource, event: appEventSource.event };
-  const neither = { id: 'empty' };
-
-  assert.equal(schemaAccepts(projectWith(both)), false);
-  assert.equal(schemaAccepts(projectWith(neither)), false);
-  assert.equal(schemaAccepts(projectWith(appEventSource)), true);
-  assert.equal(schemaAccepts(projectWith(appLogSource)), true);
+  assert.equal(
+    schemaAccepts({ plugins: { electivus: { customLogs: section } } }),
+    true,
+    JSON.stringify(validate.errors)
+  );
+  assert.deepEqual(
+    parsed.issues.map(issue => [issue.code, issue.severity]),
+    [
+      ['unknownKey', 'warning'],
+      ['unknownKey', 'warning']
+    ]
+  );
+  assert.deepEqual(
+    parsed.sources.map(source => source.id),
+    ['app-log']
+  );
 });

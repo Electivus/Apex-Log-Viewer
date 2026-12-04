@@ -32,6 +32,7 @@ import { getErrorMessage } from '../host/utils/error';
 import { logInfo, logWarn } from '../host/utils/logger';
 import { recordInboundMessage } from '../host/utils/responsiveness';
 import { buildWebviewHtml } from '../host/utils/webviewHtml';
+import { createEditorWebviewPanel } from '../host/utils/editorTabs';
 import { runtimeClient } from '../runtime/runtimeClient';
 
 interface ShowOptions {
@@ -42,7 +43,6 @@ interface ShowOptions {
 export class DebugFlagsPanel {
   private static context: vscode.ExtensionContext | undefined;
   private static instance: DebugFlagsPanel | undefined;
-  static readonly viewType = 'electivus.apexLogViewer.logsView.debugFlagsPanel';
 
   static initialize(context: vscode.ExtensionContext): void {
     this.context = context;
@@ -86,8 +86,8 @@ export class DebugFlagsPanel {
     this.selectedOrg = typeof options?.selectedOrg === 'string' ? options.selectedOrg.trim() || undefined : undefined;
     this.lastSourceView = options?.sourceView ?? 'unknown';
 
-    this.panel = vscode.window.createWebviewPanel(
-      DebugFlagsPanel.viewType,
+    this.panel = createEditorWebviewPanel(
+      'debugFlags',
       localize('debugFlags.panel.title', 'Apex Debug Flags'),
       { viewColumn: vscode.ViewColumn.Active, preserveFocus: false },
       {

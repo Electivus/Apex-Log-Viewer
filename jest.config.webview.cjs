@@ -1,8 +1,7 @@
+const { envFlag } = require('./scripts/env-flag');
+
 /** @type {import('jest').Config} */
-const wantCoverage =
-  /^1|true$/i.test(String(process.env.JEST_COVERAGE || '')) ||
-  /^1|true$/i.test(String(process.env.ENABLE_COVERAGE || '')) ||
-  /^1|true$/i.test(String(process.env.CI || ''));
+const wantCoverage = envFlag('JEST_COVERAGE') || envFlag('ENABLE_COVERAGE') || envFlag('CI');
 
 module.exports = {
   displayName: 'webview',

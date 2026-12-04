@@ -10,7 +10,6 @@ export default class CustomLogList extends AlvCommand<PrintsAsJson<CustomLogList
   public static override readonly summary =
     'List application log records (for example Nebula Logger logs), newest first.';
   public static override readonly description =
-    'A row of an events source is one stored event. ' +
     'With --entries, a source with a transaction header, such as Nebula Logger, lists one row per entry record instead, ' +
     'and each row carries the transaction it belongs to in its log field, with the header columns named in logColumns; ' +
     'pass log.id to "custom-log get --log-id" to read that transaction. --min-level then filters the entry level. ' +

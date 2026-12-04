@@ -48,26 +48,8 @@ const ptBrByLegacyKey = {
   'customLogs.payload.empty': 'Este registro não tem payload.',
   'customLogs.payload.hidden': 'Você não tem permissão para ler este payload.',
   'customLogs.payload.unmapped': 'Esta fonte não mapeia um payload.',
-  'customLogs.status.text': '$(broadcast) Logs Personalizados: {0} · {1}',
-  'customLogs.status.action': 'Clique para mostrar o painel ou parar a captura.',
-  'customLogs.status.many': '$(broadcast) Logs Personalizados: {0} capturas',
-  'customLogs.status.many.action': 'Clique para mostrar o painel ou parar todas as capturas desta janela.',
-  'customLogs.status.connecting': 'Conectando',
-  'customLogs.status.connecting.detail': 'Conectando a {0} para capturar seus eventos.',
-  'customLogs.status.standby': 'Em espera',
-  'customLogs.status.standby.detail':
-    'Outra janela do VS Code ou comando sf está capturando {0}; os novos eventos aparecem aqui.',
-  'customLogs.status.catchingUp': 'Recuperando',
-  'customLogs.status.catchingUp.detail': 'Carregando eventos de {0} publicados antes.',
-  'customLogs.status.live': 'Ao vivo',
-  'customLogs.status.live.detail':
-    'Capturando {0}. Cada novo evento conta na cota diária de entregas de eventos da org.',
-  'customLogs.status.reconnecting': 'Reconectando',
-  'customLogs.status.reconnecting.detail': 'Reconectando a {0} (tentativa {1}).',
-  'customLogs.status.reveal': 'Mostrar Logs Personalizados',
   'logsStatus.tooltip': 'Abra o painel Apex Logs para navegar, buscar e depurar logs do Apex.',
   'logsStatus.tooltip.org': 'Abra o painel Apex Logs para navegar, buscar e depurar os logs do Apex de {0}.',
-  'customLogs.status.stop': 'Parar captura',
   'customLogs.configure.noWorkspace': 'Abra um projeto Salesforce para configurar os Logs Personalizados.',
   'customLogs.configure.noProjectFile':
     'Os Logs Personalizados leem suas fontes de plugins.electivus.customLogs no sfdx-project.json, que este workspace não tem.',
@@ -144,7 +126,9 @@ const ptBrByLegacyKey = {
   downloadAllLogsSummaryPartial: 'Download em massa concluído com sucesso parcial. Sucesso: {0}, falhas: {1}.',
   downloadAllLogsSummarySuccess:
     'Download em massa concluído. {0} logs estão disponíveis localmente ({1} baixados, {2} já em cache).',
-  downloadAllLogsFailed: 'Falha ao baixar todos os logs da org: {0}'
+  downloadAllLogsFailed: 'Falha ao baixar todos os logs da org: {0}',
+  'logViewer.readFailed': 'Falha ao ler o log Apex: {0}',
+  'logViewer.rawFailed': 'Falha ao abrir o log bruto: {0}'
 };
 
 /** Runtime messages that read the same in pt-BR (product names), so the pt-BR bundle leaves them out. */

@@ -5,6 +5,7 @@ const { createHash, randomUUID } = require('crypto');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const { envFlag } = require('./env-flag');
 
 const {
   azJson,
@@ -156,11 +157,6 @@ function readEnv(env, name) {
   return String(env[name] || '').trim();
 }
 
-function envFlag(env, name) {
-  const normalized = String(env[name] || '').trim().toLowerCase();
-  return normalized === '1' || normalized === 'true' || normalized === 'yes' || normalized === 'on';
-}
-
 function formatUuidFromBytes(bytes) {
   const copy = Buffer.from(bytes.subarray(0, 16));
   copy[6] = (copy[6] & 0x0f) | 0x40;
@@ -199,7 +195,7 @@ function resolveTelemetryRunId(env = process.env, randomUUIDImpl = randomUUID, o
 }
 
 function resolvePlaywrightChildInvocation(extraArgs, env = process.env, repoRoot = REPO_ROOT) {
-  if (envFlag(env, 'ALV_E2E_TELEMETRY_PROXY_LAB')) {
+  if (envFlag('ALV_E2E_TELEMETRY_PROXY_LAB', env)) {
     return {
       command: process.execPath,
       args: [

@@ -1,3 +1,4 @@
+/* global window -- the evaluate callbacks run in the webview */
 // Negative control for h.openDebugFlagsFromTail(): with every click on Tail's Debug Flags button intercepted,
 // the helper must fail instead of returning an editor that was already open. It then opens normally again.
 export default async function ({ h, expect }) {

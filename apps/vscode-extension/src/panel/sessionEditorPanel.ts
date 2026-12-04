@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { createEditorWebviewPanel, type EditorWebview } from '../host/utils/editorTabs';
 import type { WebviewProviderDiagnosticState } from '../shared/webviewDiagnostics';
 import { disposeAll } from './disposeAll';
 
@@ -12,7 +13,7 @@ export interface SessionEditorController {
 }
 
 export interface SessionEditorPanelConfig {
-  viewType: string;
+  webview: EditorWebview;
   /** Localized when the panel is created. */
   title: () => string;
   createController(context: vscode.ExtensionContext): SessionEditorController;
@@ -66,8 +67,8 @@ export function createSessionEditorPanel(config: SessionEditorPanelConfig) {
     }
 
     private createPanel(): vscode.WebviewPanel {
-      const panel = vscode.window.createWebviewPanel(
-        config.viewType,
+      const panel = createEditorWebviewPanel(
+        config.webview,
         config.title(),
         { viewColumn: vscode.ViewColumn.Active, preserveFocus: false },
         {
@@ -120,8 +121,6 @@ export function createSessionEditorPanel(config: SessionEditorPanelConfig) {
   }
 
   return {
-    viewType: config.viewType,
-
     initialize(extensionContext: vscode.ExtensionContext): void {
       context = extensionContext;
     },

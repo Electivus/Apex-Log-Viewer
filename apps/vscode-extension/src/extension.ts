@@ -23,7 +23,7 @@ import { LogViewerPanel } from './panel/LogViewerPanel';
 import { DebugFlagsPanel } from './panel/DebugFlagsPanel';
 import { LogsEditorPanel } from './panel/LogsEditorPanel';
 import { TailEditorPanel } from './panel/TailEditorPanel';
-import { closeTabs, isWebviewTab } from './host/utils/editorTabs';
+import { closeTabs, isEditorWebviewTab } from './host/utils/editorTabs';
 import { registerCustomLogsFeature } from './host/customLogsFeature';
 import { registerLogsStatusBar } from './host/logsStatusBar';
 import { runtimeClient } from './runtime/runtimeClient';
@@ -122,13 +122,7 @@ export interface ExtensionExports {
  */
 export function activate(context: vscode.ExtensionContext): ExtensionExports {
   const activationStart = Date.now();
-  const webviewTypes = new Set([
-    LogViewerPanel.viewType,
-    DebugFlagsPanel.viewType,
-    LogsEditorPanel.viewType,
-    TailEditorPanel.viewType
-  ]);
-  closeTabs(tab => isWebviewTab(tab, webviewTypes));
+  closeTabs(tab => isEditorWebviewTab(tab, 'activation'));
   LogViewerPanel.initialize(context);
   DebugFlagsPanel.initialize(context);
   LogsEditorPanel.initialize(context);
@@ -456,8 +450,7 @@ export function activate(context: vscode.ExtensionContext): ExtensionExports {
 }
 
 export async function deactivate() {
-  // Ends the capture runs while the logger and the telemetry reporter are open, so each flushes, saves its
-  // position and frees its lease.
+  // Disposes the core while the logger is open, so a failure is logged.
   try {
     await runtimeClient.dispose();
   } catch (error) {

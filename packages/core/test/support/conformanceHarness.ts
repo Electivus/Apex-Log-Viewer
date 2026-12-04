@@ -7,7 +7,6 @@ import { isDeepStrictEqual } from 'node:util';
 import Ajv2020 from 'ajv/dist/2020.js';
 
 import { AlvError, ApexLogLifecycleError, createApexLogViewerCore } from '../../src/index.ts';
-import type { CustomLogEntryParams, CustomLogGetParams, CustomLogListParams } from '../../src/customLogs/contracts.ts';
 import type { ApexLogRemote } from '../../src/logLifecycle.ts';
 import { authSourceDouble } from './salesforceDouble.ts';
 
@@ -300,15 +299,6 @@ async function executeScenario(scenario: ConformanceScenario, workspaceRoot: str
             workspaceRoot: string;
           }
         );
-        break;
-      case 'customLog.list':
-        result = await core.customLog.list(request as unknown as CustomLogListParams);
-        break;
-      case 'customLog.get':
-        result = await core.customLog.get(request as unknown as CustomLogGetParams);
-        break;
-      case 'customLog.entry':
-        result = await core.customLog.entry(request as unknown as CustomLogEntryParams);
         break;
       default:
         assert.fail(`unsupported TypeScript conformance operation: ${scenario.operation}`);

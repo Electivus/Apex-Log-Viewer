@@ -70,10 +70,11 @@ function load(panels: FakePanel[]) {
     Uri: { joinPath: (...parts: unknown[]) => parts }
   };
   const { createSessionEditorPanel } = proxyquireStrict('../../panel/sessionEditorPanel', {
-    vscode: vscodeStub
+    vscode: vscodeStub,
+    '../host/utils/editorTabs': proxyquireStrict('../../host/utils/editorTabs', { vscode: vscodeStub })
   }) as typeof import('../../panel/sessionEditorPanel');
   const editor = createSessionEditorPanel({
-    viewType: 'test.editorPanel',
+    webview: 'customLogsEditor',
     title: () => 'Test Title',
     createController: () => {
       const controller = new FakeController();
@@ -89,10 +90,11 @@ suite('Session editor panel', () => {
   test('does nothing before the extension context is known', async () => {
     const { editor, controllers } = load([createPanel()]);
     const bare = proxyquireStrict('../../panel/sessionEditorPanel', {
-      vscode: { window: {}, ViewColumn: {}, Uri: {} }
+      vscode: { window: {}, ViewColumn: {}, Uri: {} },
+      '../host/utils/editorTabs': {}
     }) as typeof import('../../panel/sessionEditorPanel');
     const uninitialized = bare.createSessionEditorPanel({
-      viewType: 'x',
+      webview: 'customLogsEditor',
       title: () => 'x',
       createController: () => ({}) as never
     });
@@ -116,7 +118,7 @@ suite('Session editor panel', () => {
     assert.deepEqual(controllers[0]?.syncedOrgs, ['second@example.com']);
     assert.equal(controllers[0]?.resolvedPanels.length, 1);
     assert.equal(panel.revealCount, 1);
-    assert.equal(created[0]?.viewType, 'test.editorPanel');
+    assert.equal(created[0]?.viewType, 'electivus.apexLogViewer.customLogsView.editorPanel');
     assert.equal(created[0]?.title, 'Test Title');
     assert.equal(created[0]?.options.retainContextWhenHidden, true);
     assert.deepEqual(editor.getDiagnosticState(), { surface: 'customLogs' });
