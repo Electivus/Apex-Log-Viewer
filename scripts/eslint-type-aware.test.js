@@ -54,24 +54,20 @@ test("lint reports a name a script calls without importing it", async () => {
   );
 });
 
-test("lint reports an object written as text in TypeScript outside the src folders", async () => {
+test("lint applies no-base-to-string to every tracked TypeScript file", async () => {
   const { ESLint } = require("eslint");
+  const { trackedCodeFiles } = await import("./lint.mjs");
   const eslint = new ESLint({ cwd: repoRoot });
-  for (const file of [
-    "test/e2e/utils/tooling.ts",
-    "test/e2e/utils/__tests__/tooling.test.ts",
-    "packages/core/test/core.test.ts",
-    ".agents/skills/verify-apex-log-viewer/scripts/session.ts",
-    "playwright.config.ts",
-  ]) {
-    const [result] = await eslint.lintText("export const text = String({ id: 1 });\n", {
-      filePath: path.join(repoRoot, file),
-    });
-
-    assert.deepEqual(
-      result.messages.map(({ ruleId }) => ruleId),
-      ["@typescript-eslint/no-base-to-string"],
-      file,
-    );
+  const off = [];
+  for (const file of trackedCodeFiles(repoRoot)) {
+    if (/\.(?:[cm]?ts|tsx)$/.test(file)) {
+      // undefined: ESLint ignores the file.
+      const config = await eslint.calculateConfigForFile(file);
+      if (config && config.rules?.["@typescript-eslint/no-base-to-string"]?.[0] !== 2) {
+        off.push(file);
+      }
+    }
   }
+
+  assert.deepEqual(off, []);
 });
