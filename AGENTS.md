@@ -64,7 +64,7 @@ Each rule here comes from a mistake agents made more than once. When a reviewer 
 - Install deps with `pnpm install --frozen-lockfile`.
 - Clean generated outputs with `pnpm run clean`.
 - Type-check only with `pnpm run check-types`. `scripts/check-types.mjs` holds the one list of projects it checks, and it fails when a tracked `.ts` or `.tsx` file is in none of them.
-- Lint with `pnpm run lint`. `scripts/lint.mjs` lints every tracked JavaScript and TypeScript file; type-aware rules apply to the `src` folders. It first runs `scripts/check-test-timing.mjs`, which fails when a test file gains a fixed sleep or an elapsed-time assertion over `scripts/test-timing-baseline.json`.
+- Lint with `pnpm run lint`. `scripts/lint.mjs` lints every tracked JavaScript and TypeScript file, with the types of the projects `scripts/check-types.mjs` lists. `@typescript-eslint/no-base-to-string` applies to every TypeScript file; the other type-aware rules apply to the `src` folders. It first runs `scripts/check-test-timing.mjs`, which fails when a test file gains a fixed sleep or an elapsed-time assertion over `scripts/test-timing-baseline.json`.
 - Format with `pnpm run format`.
 - Lint + the same TypeScript validation with `pnpm run compile`.
 - Build with `pnpm run build`.
