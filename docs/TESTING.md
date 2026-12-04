@@ -192,6 +192,8 @@ Useful env vars:
 - Docker named volumes persist dependencies, the pnpm store, `.vscode-test`, npm cache and the lab CA. Salesforce auth caches are no longer mounted or reused. Older auth volumes may still exist and are not deleted automatically; inspect ownership before intentionally resetting any shared volume.
 - For an upstream corporate TLS inspector, the host mounts `ALV_E2E_PROXY_LAB_UPSTREAM_CA_FILE` (or the existing `SSL_CERT_FILE`) read-only into the proxy. Its approved roots extend the image's system trust without disabling upstream verification.
 
+`node scripts/run-e2e-proxy-lab.js --help` (or `pnpm run test:e2e:proxy-lab -- --help`) prints the lab's options and the environment variables it reads, without starting Docker. A flag the lab does not know, in the place where the command should start, fails with the same text.
+
 By default the lab runs `pnpm run test:e2e`. To run another E2E command inside the same proxy-only network:
 
 ```powershell
