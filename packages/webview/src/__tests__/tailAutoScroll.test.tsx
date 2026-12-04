@@ -166,6 +166,16 @@ const list = () => screen.getByRole('list');
 const distanceFromEnd = () => list().scrollHeight - list().clientHeight - list().scrollTop;
 const autoScroll = () => screen.getByRole('switch', { name: 'Auto-scroll' });
 
+/** Where a line sits in the list's viewport: 0 at its top edge, undefined while its row is not rendered. */
+function topInView(line: string) {
+  const row = screen.queryByText(line)?.closest<HTMLElement>('[role="row"]');
+  return row ? parseFloat(row.style.transform.replace('translateY(', '')) - list().scrollTop : undefined;
+}
+const inView = (line: string) => {
+  const top = topInView(line);
+  return top !== undefined && top >= 0 && top + ROW <= VIEWPORT;
+};
+
 function frames(count: number) {
   for (let frame = 0; frame < count; frame++) {
     act(() => {
@@ -174,11 +184,21 @@ function frames(count: number) {
   }
 }
 
-function openTail({ autoScroll: follow, bufferSize }: { autoScroll: boolean; bufferSize?: number }) {
+function openTail({
+  autoScroll: follow,
+  bufferSize,
+  selectedSeq
+}: {
+  autoScroll: boolean;
+  bufferSize?: number;
+  /** The line a previous mount of the view had selected. */
+  selectedSeq?: number;
+}) {
   const bus = new EventTarget();
+  const selection = selectedSeq === undefined ? undefined : { streamId: 'test-stream', seq: selectedSeq };
   const vscode: VsCodeWebviewApi<WebviewToExtensionMessage> = {
     postMessage: () => {},
-    getState: () => ({ autoScroll: follow }) as any,
+    getState: () => ({ autoScroll: follow, selection }) as any,
     setState: () => {}
   };
   render(<TailApp vscode={vscode} messageBus={bus} />);
@@ -290,5 +310,68 @@ describe('Tail Auto-scroll over the real virtual list', () => {
 
     expect(list().scrollTop).toBe(before);
     expect(autoScroll()).not.toBeChecked();
+  });
+
+  it('keeps a paused view in place when new lines arrive after the user scrolled away from the selected line', () => {
+    const receive = openTail({ autoScroll: false });
+    fireEvent.click(screen.getByText('Line 1'));
+    frames(30);
+    act(() => {
+      list().scrollTop = 600;
+    });
+    frames(10);
+    const before = topInView('Line 20');
+    expect(inView('Line 20')).toBe(true);
+
+    receive(40, 20);
+    frames(30);
+
+    expect(topInView('Line 20')).toBe(before);
+    expect(autoScroll()).not.toBeChecked();
+  });
+
+  it('keeps the line being read in place when new lines push the oldest out of a full buffer', () => {
+    const BUFFER = 1000;
+    const receive = openTail({ autoScroll: false, bufferSize: BUFFER });
+    fireEvent.click(screen.getByText('Line 3'));
+    frames(30);
+    act(() => {
+      list().scrollTop = 600;
+    });
+    frames(10);
+    const before = topInView('Line 20');
+    expect(inView('Line 20')).toBe(true);
+
+    // Lines 0 and 1 leave. The selected Line 3 stays in the buffer, two rows nearer its start.
+    receive(BUFFER, 2);
+    frames(30);
+
+    expect(screen.queryByText('Line 1')).toBeNull();
+    expect(topInView('Line 20')).toBe(before);
+  });
+
+  it('reveals the line a previous mount had selected when the first snapshot brings it back', () => {
+    openTail({ autoScroll: false, selectedSeq: 30 });
+    frames(30);
+
+    expect(inView('Line 30')).toBe(true);
+    expect(autoScroll()).not.toBeChecked();
+  });
+
+  // Parity control: passes before and after the change that stopped new lines from revealing the selection.
+  it('reveals the selected line again when the search changes which lines are listed', () => {
+    openTail({ autoScroll: false });
+    fireEvent.click(screen.getByText('Line 3'));
+    frames(30);
+    act(() => {
+      list().scrollTop = 600;
+    });
+    frames(10);
+    expect(inView('Line 3')).toBe(false);
+
+    fireEvent.change(screen.getByLabelText('Search live logs…'), { target: { value: 'Line' } });
+    frames(30);
+
+    expect(inView('Line 3')).toBe(true);
   });
 });
