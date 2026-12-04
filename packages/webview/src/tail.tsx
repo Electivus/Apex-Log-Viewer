@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import type { ListImperativeAPI } from 'react-window';
 import { createRoot } from 'react-dom/client';
 import { getMessages } from './i18n';
@@ -67,15 +67,6 @@ function nextSeq(batch: TailLineBatch): number {
   return batch.firstSeq + batch.lines.length;
 }
 
-function sameLines(a: TailLineBatch, b: TailLineBatch | undefined): boolean {
-  return (
-    !!b &&
-    a.firstSeq === b.firstSeq &&
-    a.lines.length === b.lines.length &&
-    a.lines.every((line, index) => line === b.lines[index])
-  );
-}
-
 function updateBuffer(state: TailContent, batch: TailLineBatch, source: 'snapshot' | 'partial'): TailContent {
   const end = nextSeq(batch);
   const snapshotFirstSeq = source === 'snapshot' ? batch.firstSeq : state.snapshotFirstSeq;
@@ -102,14 +93,7 @@ function receiveLines(state: TailContent, { type, streamId, firstSeq, lines }: T
     if (firstSeq < state.snapshotFirstSeq || nextSeq(batch) < end) {
       return state;
     }
-    const next = updateBuffer(state, batch, 'snapshot');
-    if (!current || !sameLines(current, next.buffer)) {
-      return next;
-    }
-    // A replay of the rows already shown keeps their array, so a paused view is not scrolled back to its selection.
-    return next.selection === state.selection && next.snapshotFirstSeq === state.snapshotFirstSeq
-      ? state
-      : { ...next, buffer: current };
+    return updateBuffer(state, batch, 'snapshot');
   }
   if (lines.length === 0 || firstSeq < end) {
     return state;
@@ -152,6 +136,7 @@ export function TailApp({
   const [loading, setLoading] = useState(false);
   const t = getMessages(locale) as any;
   const listRef = useRef<ListImperativeAPI | null>(null);
+  const [listElement, setListElement] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!messageBus) {
@@ -253,12 +238,19 @@ export function TailApp({
     [filteredIndexMap]
   );
 
-  useEffect(() => {
-    if (selectedIndex === undefined) {
-      return;
+  const revealSelection = useEffectEvent(() => {
+    if (selectedIndex !== undefined) {
+      scrollToIndex(selectedIndex, 'auto');
     }
-    scrollToIndex(selectedIndex, 'auto');
-  }, [selectedIndex, query, lines.length, scrollToIndex]);
+  });
+
+  // The selected line comes into view when the selection or the filter changes, and when the list mounts with a
+  // selection a previous mount saved. Lines that arrive or leave change none of these, so they do not move the view.
+  useEffect(() => {
+    if (listElement) {
+      revealSelection();
+    }
+  }, [listElement, selection, query, onlyUserDebug]);
 
   const orgKey = selectedOrg ?? '';
   const rememberedDebugLevel = debugLevelByOrg[orgKey];
@@ -365,6 +357,7 @@ export function TailApp({
         colorize={colorize}
         running={running}
         listRef={listRef}
+        onListElementChange={setListElement}
         follow={autoScroll}
         t={t}
         onAtBottomChange={atBottom => {

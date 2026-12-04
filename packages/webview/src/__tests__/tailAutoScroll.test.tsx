@@ -245,11 +245,9 @@ describe('Tail Auto-scroll over the real virtual list', () => {
 
   // Regression test for b9397f86, fixed in b2a99d27: it fails there and passes on main, which never had the bug.
   it('stays at the end when Auto-scroll is turned on while the list still reveals the selected line', () => {
-    const receive = openTail({ autoScroll: false });
+    openTail({ autoScroll: false });
+    // Selecting a line makes the list reveal it over the next frames.
     fireEvent.click(screen.getByText('Line 1'));
-    frames(30);
-    // A new batch makes the list reveal the selected line again, over the next frames.
-    receive(40, 1);
     frames(1);
 
     fireEvent.click(autoScroll());
