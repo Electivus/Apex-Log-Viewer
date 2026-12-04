@@ -51,6 +51,21 @@ type ConformanceScenario = {
 const workspaceToken = '<workspace>';
 const corpusRoot = path.resolve(__dirname, '../../../../test/conformance/v1');
 
+// A string as it is, a number, bigint or boolean as String writes it, and '' for anything else.
+// String(value) writes an object as '[object Object]' and null as 'null'.
+function textOf(value: unknown): string {
+  switch (typeof value) {
+    case 'string':
+      return value;
+    case 'number':
+    case 'bigint':
+    case 'boolean':
+      return String(value);
+    default:
+      return '';
+  }
+}
+
 function replaceWorkspaceToken(value: unknown, workspaceRoot: string): unknown {
   if (Array.isArray(value)) return value.map(item => replaceWorkspaceToken(item, workspaceRoot));
   if (value && typeof value === 'object') {
@@ -190,10 +205,10 @@ function strictRemote(
       assert.equal(envelope.status, 0, 'sf org display returned a failure envelope');
       assert.ok(result, 'sf org display omitted its result');
       connection = {
-        username: String(result.username || ''),
-        instanceUrl: String(result.instanceUrl || '').replace(/\/+$/, ''),
-        accessToken: String(result.accessToken || ''),
-        apiVersion: String(result.apiVersion || '63.0')
+        username: textOf(result.username || ''),
+        instanceUrl: textOf(result.instanceUrl || '').replace(/\/+$/, ''),
+        accessToken: textOf(result.accessToken || ''),
+        apiVersion: textOf(result.apiVersion || '63.0')
       };
       assert.ok(connection.username, 'sf org display omitted username');
       assert.ok(connection.instanceUrl, 'sf org display omitted instanceUrl');
@@ -217,14 +232,14 @@ function strictRemote(
       const body = typeof response.body === 'string' ? JSON.parse(response.body) : response.body;
       const records = (body as { records?: Array<Record<string, unknown>> } | undefined)?.records ?? [];
       return records.map(record => ({
-        logId: String(record.Id || ''),
-        ...(record.StartTime === undefined ? {} : { startTime: String(record.StartTime) }),
-        ...(record.Operation === undefined ? {} : { operation: String(record.Operation) }),
-        ...(record.Application === undefined ? {} : { application: String(record.Application) }),
-        ...(record.Status === undefined ? {} : { status: String(record.Status) }),
+        logId: textOf(record.Id || ''),
+        ...(record.StartTime === undefined ? {} : { startTime: textOf(record.StartTime) }),
+        ...(record.Operation === undefined ? {} : { operation: textOf(record.Operation) }),
+        ...(record.Application === undefined ? {} : { application: textOf(record.Application) }),
+        ...(record.Status === undefined ? {} : { status: textOf(record.Status) }),
         ...(record.LogLength === undefined ? {} : { logLength: Number(record.LogLength) }),
         ...(record.LogUser && typeof record.LogUser === 'object'
-          ? { logUser: { name: String((record.LogUser as Record<string, unknown>).Name || '') } }
+          ? { logUser: { name: textOf((record.LogUser as Record<string, unknown>).Name || '') } }
           : {})
       }));
     },
