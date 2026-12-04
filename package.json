@@ -13,7 +13,7 @@
     "vscode:prepublish": "pnpm run build && pnpm run l10n:write",
     "check-types": "pnpm run build:shared && pnpm run check-types:all",
     "check-types:all": "node scripts/check-types.mjs",
-    "compile": "pnpm run build:shared && pnpm run lint && pnpm run check-types:all",
+    "compile": "pnpm run build:shared && pnpm run lint && pnpm run format:check && pnpm run check-types:all",
     "watch": "pnpm run build:shared && pnpm run build:ripgrep-runtime && pnpm run build:package-metadata && pnpm -r --parallel --stream --if-present run watch",
     "watch:extension": "node apps/vscode-extension/esbuild.extension.mjs --watch",
     "watch:tsc": "node node_modules/typescript7/bin/tsc -p tsconfig.extension.json --watch --noEmit",

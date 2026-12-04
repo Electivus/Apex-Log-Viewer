@@ -9,7 +9,7 @@ Thanks for taking the time to contribute! This guide covers local setup, coding 
 - Build once: `pnpm run build`
 - Dev mode: `pnpm run watch` then press `F5` in VS Code to launch the Extension Development Host.
 - Tests: `pnpm test` (runs type-check, lint, and VS Code tests).
-- Lint/format: `pnpm run lint` and `pnpm run format`.
+- Lint/format: `pnpm run lint` and `pnpm run format`. `pnpm run compile`, which CI runs, fails on a file that differs from Prettier's output (`pnpm run format:check`).
 
 Helpful scripts:
 
