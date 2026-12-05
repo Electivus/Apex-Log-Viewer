@@ -29,10 +29,12 @@ test('azJson quotes az arguments with spaces and cmd.exe metacharacters for cmd.
       file: 'C:\\Windows\\System32\\cmd.exe',
       args: [
         '/d',
+        '/e:on',
+        '/v:off',
         '/s',
         '/c',
-        '"az ^"monitor^" ^"log-analytics^" ^"workspace^" ^"show^" ^"--ids^" ' +
-          '^"/subscriptions/x/resourceGroups/R^&D^ 100^%^ ^^^!/providers/w^" ^"-o^" ^"json^""'
+        '""az" ^"monitor^" ^"log-analytics^" ^"workspace^" ^"show^" ^"--ids^" ' +
+          '^"/subscriptions/x/resourceGroups/R^&D^ 100%%cd:~,%^ ^^^!/providers/w^" ^"-o^" ^"json^""'
       ],
       verbatim: true
     }
