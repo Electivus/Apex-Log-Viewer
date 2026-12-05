@@ -1,6 +1,6 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { chromium, expect as playwrightExpect, type Browser, type Page } from '@playwright/test';
+import { chromium, expect as playwrightExpect, type Browser, type Locator, type Page } from '@playwright/test';
 import { waitForDebugFlagsFrame, waitForLogsDebugFlagsButton } from '../../specs/debugFlagsPanel.shared';
 import { expectWebviewWithout, shownWebview, systemClock, webviewWith, type LookupClock } from '../webviews';
 
@@ -57,6 +57,17 @@ window.promote = () => {
   next.style.visibility = 'visible';
 };
 window.dropActive = () => document.getElementById('active-frame').remove();
+// Makes the next click on the content land in this document instead, as a click sent too early lands in the workbench.
+// The iframe stops taking pointer events only when the pointer reaches it, after Playwright has checked what the point
+// hits, so click() still resolves.
+window.loseNextClick = () => {
+  const frame = document.getElementById('active-frame');
+  frame.contentWindow.addEventListener('pointermove', () => { frame.style.pointerEvents = 'none'; }, { once: true });
+  addEventListener('click', () => {
+    frame.style.pointerEvents = '';
+    document.body.dataset.lostClicks = '1';
+  }, { once: true });
+};
 </script></body>`;
 }
 
@@ -137,6 +148,25 @@ function clickedMessages(page: Page): Promise<string[]> {
   return page.evaluate(() => (window as unknown as { clicked: string[] }).clicked);
 }
 
+/**
+ * Clicks `button`, an element inside a webview, and clicks again while the document of the button has received no
+ * click.
+ *
+ * Chromium routes a click to an out-of-process iframe by the hit-test data of the last frame it drew, not by the
+ * current DOM. Until that data includes the webview's iframe, a click on the button lands in the workbench document,
+ * on the iframe element. Playwright's `click()` resolves all the same, because it only checks the events that reach
+ * the document of the button. The content counts the clicks it receives, so a click it did not count is safe to send
+ * again.
+ */
+async function clickUntilReceived(button: Locator): Promise<void> {
+  await playwrightExpect
+    .poll(async () => {
+      await button.click({ timeout: 5_000 });
+      return await button.evaluate(element => element.ownerDocument.body.dataset.clickCount);
+    })
+    .toBe('1');
+}
+
 beforeAll(async () => {
   server = http.createServer(serve);
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -172,7 +202,7 @@ describe('the Logs lookup that opens Debug Flags', () => {
     });
 
     const logs = await waitForLogsDebugFlagsButton(page, 5_000);
-    await logs.locator(TOOLBAR).first().click({ timeout: 5_000 });
+    await clickUntilReceived(logs.locator(TOOLBAR).first());
 
     await playwrightExpect.poll(() => clickedMessages(page)).toEqual(['editor-v1']);
   });
@@ -189,7 +219,7 @@ describe('the Logs lookup that opens Debug Flags', () => {
     const editorHost = host(page, 'editor');
     await editorHost.evaluate(() => (window as unknown as { loadPending: () => Promise<void> }).loadPending());
     await editorHost.evaluate(() => (window as unknown as { promote: () => void }).promote());
-    await logs.locator(TOOLBAR).first().click({ timeout: 5_000 });
+    await clickUntilReceived(logs.locator(TOOLBAR).first());
 
     await playwrightExpect.poll(() => clickedMessages(page)).toEqual(['editor-v2']);
   });
@@ -217,8 +247,24 @@ describe('the Logs lookup that opens Debug Flags', () => {
 
     await editorHost.evaluate(() => (window as unknown as { promote: () => void }).promote());
     const logs = await lookup;
-    await logs.locator(TOOLBAR).first().click({ timeout: 5_000 });
+    await clickUntilReceived(logs.locator(TOOLBAR).first());
     await playwrightExpect.poll(() => clickedMessages(page)).toEqual(['editor-v2']);
+  });
+});
+
+describe('a click that lands in another document', () => {
+  test('reaches the button on a later click, once', async () => {
+    await openWorkbench(page, 'lost-click', {
+      webviews: [{ name: 'editor-webview', copy: 'editor', active: logsContent }]
+    });
+    const logs = await waitForLogsDebugFlagsButton(page, 5_000);
+    const editorHost = host(page, 'editor');
+    await editorHost.evaluate(() => (window as unknown as { loseNextClick: () => void }).loseNextClick());
+
+    await clickUntilReceived(logs.locator(TOOLBAR).first());
+
+    await playwrightExpect.poll(() => clickedMessages(page)).toEqual(['editor-v1']);
+    expect(await editorHost.locator('body').getAttribute('data-lost-clicks')).toBe('1');
   });
 });
 
