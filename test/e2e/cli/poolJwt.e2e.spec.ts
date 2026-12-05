@@ -8,6 +8,7 @@ import { runSfJson } from '../utils/sfCli';
 import { getOrgAuth } from '../utils/tooling';
 import { completePoolSmokeQuery, verifyPoolSmokeCleanup } from '../utils/poolSmokeCleanup';
 import { authenticateDevHub, resolveDevHubConfig, safeSfFailureMessage } from '../../../scripts/devhub-auth.js';
+import { fetchUrl } from '../utils/text';
 
 const { execFileAsync } = require('../../../scripts/scratch-pool-admin.js');
 const repoRoot = path.resolve(__dirname, '../../..');
@@ -409,7 +410,7 @@ test('independent pool runner imports, queries, renews and releases its lease', 
   });
   let timeout: NodeJS.Timeout | undefined;
   globalThis.fetch = async (input, options) => {
-    const isHeartbeat = String(input).endsWith('/scratch-pool/v1/heartbeat');
+    const isHeartbeat = fetchUrl(input).endsWith('/scratch-pool/v1/heartbeat');
     if (isHeartbeat && !expired) {
       expired = true;
       const headers = new Headers(options?.headers);

@@ -4,6 +4,7 @@ import { assertToolingReady, getOrgAuth, primeOrgAuthCache } from '../tooling';
 import { generateKeyPairSync } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { fetchUrl, textOf } from '../text';
 
 jest.mock('../sfCli', () => ({
   runSfJson: jest.fn()
@@ -547,7 +548,7 @@ describe('ensureScratchOrg', () => {
     );
 
     fetchSpy.mockImplementation(async input => {
-      const url = String(input);
+      const url = fetchUrl(input);
       if (isPoolConfigQuery(url)) {
         return createPoolConfigResponse();
       }
@@ -635,10 +636,10 @@ describe('ensureScratchOrg', () => {
     await scratch.cleanup();
 
     const releaseCall = fetchSpy.mock.calls.find(([input]) =>
-      String(input).endsWith('/services/apexrest/alv/scratch-pool/v1/release')
+      fetchUrl(input).endsWith('/services/apexrest/alv/scratch-pool/v1/release')
     );
     expect(releaseCall).toBeDefined();
-    const releaseBody = JSON.parse(String(releaseCall?.[1]?.body || '{}'));
+    const releaseBody = JSON.parse(textOf(releaseCall?.[1]?.body || '{}'));
     expect(releaseBody.scratchAuthUrl).toBe('force://PlatformCLI::slot01-auth-updated@scratch.example.com');
   });
 
@@ -647,7 +648,7 @@ describe('ensureScratchOrg', () => {
     process.env.SF_SCRATCH_POOL_NAME = 'alv-e2e';
 
     fetchSpy.mockImplementation(async (input, init) => {
-      const url = String(input);
+      const url = fetchUrl(input);
       if (isPoolConfigQuery(url)) {
         return createPoolConfigResponse({ DefinitionHash__c: 'pool-hash-123' });
       }
@@ -708,17 +709,17 @@ describe('ensureScratchOrg', () => {
     await scratch.cleanup();
 
     const acquireCall = fetchSpy.mock.calls.find(([input]) =>
-      String(input).endsWith('/services/apexrest/alv/scratch-pool/v1/acquire')
+      fetchUrl(input).endsWith('/services/apexrest/alv/scratch-pool/v1/acquire')
     );
     expect(acquireCall).toBeDefined();
-    const acquireBody = JSON.parse(String(acquireCall?.[1]?.body || '{}'));
+    const acquireBody = JSON.parse(textOf(acquireCall?.[1]?.body || '{}'));
     expect(acquireBody.definitionHash).toBe('pool-hash-123');
 
     const finalizeCall = fetchSpy.mock.calls.find(([input]) =>
-      String(input).endsWith('/services/apexrest/alv/scratch-pool/v1/finalize')
+      fetchUrl(input).endsWith('/services/apexrest/alv/scratch-pool/v1/finalize')
     );
     expect(finalizeCall).toBeDefined();
-    const finalizeBody = JSON.parse(String(finalizeCall?.[1]?.body || '{}'));
+    const finalizeBody = JSON.parse(textOf(finalizeCall?.[1]?.body || '{}'));
     expect(finalizeBody.definitionHash).toBe('pool-hash-123');
   });
 
@@ -738,7 +739,7 @@ describe('ensureScratchOrg', () => {
     const storedAuthUrl = 'force://PlatformCLI::slot04-auth@scratch.example.com';
     let released: Record<string, unknown> | undefined;
     fetchSpy.mockImplementation(async (input, options) => {
-      const url = String(input);
+      const url = fetchUrl(input);
       if (isPoolConfigQuery(url)) return createPoolConfigResponse();
       if (url.endsWith('/services/apexrest/alv/scratch-pool/v1/acquire')) {
         return createJsonResponse({
@@ -754,7 +755,7 @@ describe('ensureScratchOrg', () => {
         });
       }
       if (url.endsWith('/services/apexrest/alv/scratch-pool/v1/release')) {
-        released = JSON.parse(String(options?.body));
+        released = JSON.parse(textOf(options?.body));
         return createJsonResponse({ ok: true });
       }
       throw new Error(`Unexpected ${options?.method ?? 'GET'} ${url}`);
@@ -787,7 +788,7 @@ describe('ensureScratchOrg', () => {
     process.env.SF_SCRATCH_POOL_NAME = 'alv-e2e';
 
     fetchSpy.mockImplementation(async input => {
-      const url = String(input);
+      const url = fetchUrl(input);
       if (isPoolConfigQuery(url)) {
         return createPoolConfigResponse();
       }
@@ -884,18 +885,18 @@ describe('ensureScratchOrg', () => {
     );
 
     const acquireCall = fetchSpy.mock.calls.find(([input]) =>
-      String(input).endsWith('/services/apexrest/alv/scratch-pool/v1/acquire')
+      fetchUrl(input).endsWith('/services/apexrest/alv/scratch-pool/v1/acquire')
     );
     expect(acquireCall).toBeDefined();
-    const acquireBody = JSON.parse(String(acquireCall?.[1]?.body || '{}'));
+    const acquireBody = JSON.parse(textOf(acquireCall?.[1]?.body || '{}'));
     expect(acquireBody.poolKey).toBe('alv-e2e');
     expect(acquireBody.seedVersion).toBe('alv-e2e-baseline-v1');
 
     const finalizeCall = fetchSpy.mock.calls.find(([input]) =>
-      String(input).endsWith('/services/apexrest/alv/scratch-pool/v1/finalize')
+      fetchUrl(input).endsWith('/services/apexrest/alv/scratch-pool/v1/finalize')
     );
     expect(finalizeCall).toBeDefined();
-    const finalizeBody = JSON.parse(String(finalizeCall?.[1]?.body || '{}'));
+    const finalizeBody = JSON.parse(textOf(finalizeCall?.[1]?.body || '{}'));
     expect(finalizeBody.created).toBe(true);
     expect(finalizeBody.scratchAuthUrl).toBe('force://PlatformCLI::slot02-auth@scratch.example.com');
 
@@ -908,7 +909,7 @@ describe('ensureScratchOrg', () => {
     process.env.SF_SCRATCH_POOL_NAME = 'alv-e2e';
 
     fetchSpy.mockImplementation(async input => {
-      const url = String(input);
+      const url = fetchUrl(input);
       if (isPoolConfigQuery(url)) {
         return createPoolConfigResponse();
       }
@@ -1012,10 +1013,10 @@ describe('ensureScratchOrg', () => {
     expect(runSfJsonMock).toHaveBeenCalledWith(['alias', 'unset', 'ALV_E2E_POOL_03']);
 
     const finalizeCall = fetchSpy.mock.calls.find(([input]) =>
-      String(input).endsWith('/services/apexrest/alv/scratch-pool/v1/finalize')
+      fetchUrl(input).endsWith('/services/apexrest/alv/scratch-pool/v1/finalize')
     );
     expect(finalizeCall).toBeDefined();
-    const finalizeBody = JSON.parse(String(finalizeCall?.[1]?.body || '{}'));
+    const finalizeBody = JSON.parse(textOf(finalizeCall?.[1]?.body || '{}'));
     expect(finalizeBody.created).toBe(true);
     expect(finalizeBody.scratchAuthUrl).toBe('force://PlatformCLI::slot03-fresh-auth@scratch.example.com');
 
@@ -1030,7 +1031,7 @@ describe('ensureScratchOrg', () => {
     let finalizeAttempts = 0;
 
     fetchSpy.mockImplementation(async input => {
-      const url = String(input);
+      const url = fetchUrl(input);
       if (isPoolConfigQuery(url)) {
         return createPoolConfigResponse();
       }
@@ -1151,10 +1152,10 @@ describe('ensureScratchOrg', () => {
     );
 
     const finalizeCalls = fetchSpy.mock.calls.filter(([input]) =>
-      String(input).endsWith('/services/apexrest/alv/scratch-pool/v1/finalize')
+      fetchUrl(input).endsWith('/services/apexrest/alv/scratch-pool/v1/finalize')
     );
     expect(finalizeCalls).toHaveLength(2);
-    const recreateFinalizeBody = JSON.parse(String(finalizeCalls[1]?.[1]?.body || '{}'));
+    const recreateFinalizeBody = JSON.parse(textOf(finalizeCalls[1]?.[1]?.body || '{}'));
     expect(recreateFinalizeBody.created).toBe(true);
     expect(recreateFinalizeBody.scratchAuthUrl).toBe('force://PlatformCLI::slot03-fresh-auth@scratch.example.com');
 
@@ -1166,7 +1167,7 @@ describe('ensureScratchOrg', () => {
     process.env.SF_SCRATCH_POOL_NAME = 'alv-e2e';
 
     fetchSpy.mockImplementation(async input => {
-      const url = String(input);
+      const url = fetchUrl(input);
       if (isPoolConfigQuery(url)) {
         return createPoolConfigResponse();
       }
@@ -1245,7 +1246,7 @@ describe('ensureScratchOrg', () => {
     process.env.SF_SCRATCH_POOL_NAME = 'alv-e2e';
 
     fetchSpy.mockImplementation(async input => {
-      const url = String(input);
+      const url = fetchUrl(input);
       if (isPoolConfigQuery(url)) {
         return createPoolConfigResponse();
       }
@@ -1279,10 +1280,10 @@ describe('ensureScratchOrg', () => {
     await expect(ensureScratchOrg()).rejects.toThrow('Scratch-org pool acquire response was missing scratchAlias.');
 
     const releaseCall = fetchSpy.mock.calls.find(([input]) =>
-      String(input).endsWith('/services/apexrest/alv/scratch-pool/v1/release')
+      fetchUrl(input).endsWith('/services/apexrest/alv/scratch-pool/v1/release')
     );
     expect(releaseCall).toBeDefined();
-    const releaseBody = JSON.parse(String(releaseCall?.[1]?.body || '{}'));
+    const releaseBody = JSON.parse(textOf(releaseCall?.[1]?.body || '{}'));
     expect(releaseBody.slotKey).toBe('slot-04');
     expect(releaseBody.leaseToken).toBe('lease-incomplete');
     expect(releaseBody.success).toBe(false);
@@ -1294,7 +1295,7 @@ describe('ensureScratchOrg', () => {
     process.env.SF_SCRATCH_POOL_NAME = 'alv-e2e';
 
     fetchSpy.mockImplementation(async input => {
-      const url = String(input);
+      const url = fetchUrl(input);
       if (isPoolConfigQuery(url)) {
         return createPoolConfigResponse();
       }
@@ -1345,7 +1346,7 @@ describe('ensureScratchOrg', () => {
     const clearIntervalSpy = jest.spyOn(global, 'clearInterval').mockImplementation(() => undefined);
 
     fetchSpy.mockImplementation(async input => {
-      const url = String(input);
+      const url = fetchUrl(input);
       if (isPoolConfigQuery(url)) {
         return createPoolConfigResponse();
       }
@@ -1418,7 +1419,7 @@ describe('ensureScratchOrg', () => {
     process.env.SF_SCRATCH_POOL_NAME = 'alv-e2e';
 
     fetchSpy.mockImplementation(async input => {
-      const url = String(input);
+      const url = fetchUrl(input);
       if (isPoolConfigQuery(url)) {
         return createPoolConfigResponse();
       }
@@ -1478,10 +1479,10 @@ describe('ensureScratchOrg', () => {
     });
 
     const releaseCall = fetchSpy.mock.calls.find(([input]) =>
-      String(input).endsWith('/services/apexrest/alv/scratch-pool/v1/release')
+      fetchUrl(input).endsWith('/services/apexrest/alv/scratch-pool/v1/release')
     );
     expect(releaseCall).toBeDefined();
-    const releaseBody = JSON.parse(String(releaseCall?.[1]?.body || '{}'));
+    const releaseBody = JSON.parse(textOf(releaseCall?.[1]?.body || '{}'));
     expect(releaseBody.success).toBe(false);
     expect(releaseBody.needsRecreate).toBe(true);
     expect(releaseBody.lastRunResult).toBe('failed');
@@ -1495,7 +1496,7 @@ describe('ensureScratchOrg', () => {
     let simulateCleanupAuthUrlMissing = false;
 
     fetchSpy.mockImplementation(async input => {
-      const url = String(input);
+      const url = fetchUrl(input);
       if (isPoolConfigQuery(url)) {
         return createPoolConfigResponse();
       }
@@ -1564,10 +1565,10 @@ describe('ensureScratchOrg', () => {
     await scratch.cleanup();
 
     const releaseCall = fetchSpy.mock.calls.find(([input]) =>
-      String(input).endsWith('/services/apexrest/alv/scratch-pool/v1/release')
+      fetchUrl(input).endsWith('/services/apexrest/alv/scratch-pool/v1/release')
     );
     expect(releaseCall).toBeDefined();
-    const releaseBody = JSON.parse(String(releaseCall?.[1]?.body || '{}'));
+    const releaseBody = JSON.parse(textOf(releaseCall?.[1]?.body || '{}'));
     expect(releaseBody.success).toBe(true);
     expect(releaseBody.needsRecreate).toBe(true);
     expect(Object.prototype.hasOwnProperty.call(releaseBody, 'scratchAuthUrl')).toBe(false);
@@ -1598,7 +1599,7 @@ describe('ensureScratchOrg', () => {
     const dateNowSpy = jest.spyOn(Date, 'now').mockImplementation(() => nowValue);
 
     fetchSpy.mockImplementation(async input => {
-      const url = String(input);
+      const url = fetchUrl(input);
       if (isPoolConfigQuery(url)) {
         return createPoolConfigResponse();
       }
@@ -1670,10 +1671,10 @@ describe('ensureScratchOrg', () => {
 
       await scratch.cleanup();
       const releaseCall = fetchSpy.mock.calls.find(([input]) =>
-        String(input).endsWith('/services/apexrest/alv/scratch-pool/v1/release')
+        fetchUrl(input).endsWith('/services/apexrest/alv/scratch-pool/v1/release')
       );
       expect(releaseCall).toBeDefined();
-      const releaseBody = JSON.parse(String(releaseCall?.[1]?.body || '{}'));
+      const releaseBody = JSON.parse(textOf(releaseCall?.[1]?.body || '{}'));
       expect(releaseBody.success).toBe(false);
       expect(releaseBody.needsRecreate).toBe(true);
       expect(releaseBody.lastRunResult).toBe('lease-lost');
