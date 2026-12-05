@@ -359,6 +359,29 @@ describe('Tail webview App', () => {
     expect(screen.getByRole('button', { name: 'Open Log' })).toBeDisabled();
   });
 
+  it('drops the rows of a missed Clear at the replay after a contiguous live batch, and keeps a plain append', () => {
+    const { vscode } = createVsCodeMock({ autoScroll: false });
+    const bus = new EventTarget();
+    render(<TailApp vscode={vscode} messageBus={bus} />);
+    const cleared = ['=== ApexLog 07L000001 | cleared', 'cleared body'];
+    const appended = ['=== ApexLog 07L000002 | appended', 'appended body'];
+    sendLines(bus, 0, cleared);
+    fireEvent.click(screen.getByText('cleared body'));
+    expect(screen.getByRole('button', { name: 'Open Log' })).toBeEnabled();
+
+    sendLines(bus, 2, appended);
+    expect(selectedTexts()).toEqual(['cleared body']);
+    expect(screen.getByRole('button', { name: 'Open Log' })).toBeEnabled();
+
+    sendSnapshot(bus, appended, 2);
+    expect(visibleLines()).toEqual([
+      [2, appended[0]],
+      [3, 'appended body']
+    ]);
+    expect(selectedTexts()).toEqual([]);
+    expect(screen.getByRole('button', { name: 'Open Log' })).toBeDisabled();
+  });
+
   describe('escaped pipes', () => {
     const lines = [
       '10:22:43.0 (959762)|USER_DEBUG|[1]|DEBUG|order=42&#124;status=FAILED',

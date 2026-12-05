@@ -9,6 +9,7 @@
 
 ### Fixes
 
+- Tail: when **Clear** and the three attempts to bring the view up to date all fail to reach it, the view no longer shows new lines on top of the cleared ones. Until the whole current state reaches the view, new lines are held back and sent with it, and each later update makes one more attempt to send it. The cleared lines used to stay, with the selected line and an enabled **Open Log**, until the view was hidden and shown again; now they stay only until the next update after delivery recovers. A replay that repeats the lines a paused Tail already shows no longer scrolls it back to the selected line. Logs and Custom Logs use the same recovery (#1599).
 - Log Viewer: the errors shown when a log cannot be opened, read or shown as raw text are now translated, so a Portuguese (Brazil) VS Code shows them in Portuguese.
 - Command Palette: **Show Extension Output** is translated too (**Mostrar Saída da Extensão** in Portuguese (Brazil)).
 - Tail: pressing **End** in a paused list no longer leaves the viewport blank while the browser scrolls to the last rows (#1580).

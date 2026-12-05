@@ -57,6 +57,8 @@ The host adapters expose capabilities instead of identities: a sidebar can prepa
 
 The Logs and Tail providers continue to own presentation HTML, authoritative replay snapshots, bootstrap and refresh policy, validated interactions, workflow errors, and surface diagnostics. They explicitly classify deliveries and supply the latest replay batch on request; Webview Session does not retain a generic journal or know either surface's snapshot schema.
 
+While a view still needs a replay, Webview Session posts no replayable delivery to it. The delivery reaches the view inside the next snapshot the surface supplies, so an incremental message never lands on state the view missed, such as a Tail **Clear**. After the retries run out, each later replayable delivery makes one more replay attempt.
+
 Commands, view ids, and settings use the `electivus.apexLogViewer.*` namespace. Old `sfLogs.*` and `electivus.apexLogs.*` aliases are intentionally not registered.
 
 ## Salesforce CLI plugin

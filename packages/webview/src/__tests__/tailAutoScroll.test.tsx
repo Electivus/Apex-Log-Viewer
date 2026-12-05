@@ -270,4 +270,25 @@ describe('Tail Auto-scroll over the real virtual list', () => {
       expect(reads).toBeLessThanOrEqual(BUFFER);
     }
   });
+
+  it.each([
+    ['away from the selected line', 600],
+    ['at the end, where End leaves it', Number.MAX_SAFE_INTEGER]
+  ])('keeps a paused view %s when the host replays the buffer it already shows', (_where, top) => {
+    const receive = openTail({ autoScroll: false });
+    fireEvent.click(screen.getByText('Line 1'));
+    frames(30);
+    act(() => {
+      list().scrollTop = top;
+    });
+    frames(10);
+    const before = list().scrollTop;
+    expect(before).toBeGreaterThan(ROW * 4);
+
+    receive(0, 40);
+    frames(30);
+
+    expect(list().scrollTop).toBe(before);
+    expect(autoScroll()).not.toBeChecked();
+  });
 });
