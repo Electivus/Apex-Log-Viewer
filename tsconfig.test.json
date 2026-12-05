@@ -11,21 +11,11 @@
     "moduleResolution": "Bundler",
     "types": ["node", "mocha"],
     "paths": {
-      "@alv/core": [
-        "./packages/core/src/index.ts"
-      ],
-      "@alv/core/*": [
-        "./packages/core/src/*"
-      ],
-      "@alv/protocol": [
-        "./packages/protocol/src/index.ts"
-      ],
-      "@alv/protocol/*": [
-        "./packages/protocol/src/*"
-      ],
-      "react-window": [
-        "./apps/vscode-extension/src/test/stubs/react-window"
-      ]
+      "@alv/core": ["./packages/core/src/index.ts"],
+      "@alv/core/*": ["./packages/core/src/*"],
+      "@alv/protocol": ["./packages/protocol/src/index.ts"],
+      "@alv/protocol/*": ["./packages/protocol/src/*"],
+      "react-window": ["./apps/vscode-extension/src/test/stubs/react-window"]
     }
   },
   "include": [

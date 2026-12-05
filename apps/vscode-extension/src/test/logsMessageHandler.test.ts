@@ -47,7 +47,8 @@ suite('LogsMessageHandler telemetry', () => {
   }
 
   test('emits zero-duration logs.search telemetry when the search is cleared', async () => {
-    const events: Array<{ name: string; properties?: Record<string, string>; measurements?: Record<string, number> }> = [];
+    const events: Array<{ name: string; properties?: Record<string, string>; measurements?: Record<string, number> }> =
+      [];
     const handler = createHandler(events);
 
     await handler.handle({ type: 'trackLogsSearch', outcome: 'cleared' } as any);
@@ -62,7 +63,8 @@ suite('LogsMessageHandler telemetry', () => {
   });
 
   test('does not emit searched logs.search telemetry from the message handler', async () => {
-    const events: Array<{ name: string; properties?: Record<string, string>; measurements?: Record<string, number> }> = [];
+    const events: Array<{ name: string; properties?: Record<string, string>; measurements?: Record<string, number> }> =
+      [];
     const handler = createHandler(events);
 
     await handler.handle({ type: 'trackLogsSearch', outcome: 'searched', queryLength: '4-10' } as any);
@@ -71,7 +73,8 @@ suite('LogsMessageHandler telemetry', () => {
   });
 
   test('emits logs.filter for sanitized filter telemetry messages', async () => {
-    const events: Array<{ name: string; properties?: Record<string, string>; measurements?: Record<string, number> }> = [];
+    const events: Array<{ name: string; properties?: Record<string, string>; measurements?: Record<string, number> }> =
+      [];
     const handler = createHandler(events);
 
     await handler.handle({
@@ -102,7 +105,8 @@ suite('LogsMessageHandler telemetry', () => {
   });
 
   test('ignores malformed openLog payloads before invoking callbacks', async () => {
-    const events: Array<{ name: string; properties?: Record<string, string>; measurements?: Record<string, number> }> = [];
+    const events: Array<{ name: string; properties?: Record<string, string>; measurements?: Record<string, number> }> =
+      [];
     const opened: string[] = [];
     const handler = createHandler(events, {
       openLog: async (logId: string) => {

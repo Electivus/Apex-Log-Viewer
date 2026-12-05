@@ -371,8 +371,12 @@ describe('Log Viewer App', () => {
 
     const diagnosticsPanel = screen.getByText('Diagnostics').closest('aside');
     expect(diagnosticsPanel).not.toBeNull();
-    const firstDiagnostic = await within(diagnosticsPanel as HTMLElement).findByRole('button', { name: /Debug row has issue/ });
-    const secondDiagnostic = await within(diagnosticsPanel as HTMLElement).findByRole('button', { name: /Error row \| C/ });
+    const firstDiagnostic = await within(diagnosticsPanel as HTMLElement).findByRole('button', {
+      name: /Debug row has issue/
+    });
+    const secondDiagnostic = await within(diagnosticsPanel as HTMLElement).findByRole('button', {
+      name: /Error row \| C/
+    });
     expect(firstDiagnostic).toBeInTheDocument();
     expect(secondDiagnostic).toBeInTheDocument();
     expect(listScrollCalls).toHaveLength(0);
@@ -438,7 +442,9 @@ describe('Log Viewer App', () => {
     const diagnosticsPanel = screen.getByText('Diagnostics').closest('aside');
     expect(diagnosticsPanel).not.toBeNull();
 
-    const diagnosticButton = await within(diagnosticsPanel as HTMLElement).findByRole('button', { name: /Insert failed/ });
+    const diagnosticButton = await within(diagnosticsPanel as HTMLElement).findByRole('button', {
+      name: /Insert failed/
+    });
     fireEvent.click(diagnosticButton);
 
     await waitFor(() => {
@@ -456,10 +462,7 @@ describe('Log Viewer App', () => {
       logId: 'severity-filter-log',
       locale: 'en-US',
       fileName: 'severity-filter.log',
-      lines: [
-        '12:00:00.000 (1)|USER_DEBUG|[1]|Alpha|A',
-        '12:00:01.000 (2)|EXCEPTION|[2]|Error row|B'
-      ]
+      lines: ['12:00:00.000 (1)|USER_DEBUG|[1]|Alpha|A', '12:00:01.000 (2)|EXCEPTION|[2]|Error row|B']
     });
 
     send(bus, {
@@ -483,7 +486,9 @@ describe('Log Viewer App', () => {
     const diagnosticsPanel = screen.getByText('Diagnostics').closest('aside');
     expect(diagnosticsPanel).not.toBeNull();
 
-    const warningDiagnostic = await within(diagnosticsPanel as HTMLElement).findByRole('button', { name: /Debug row warning/ });
+    const warningDiagnostic = await within(diagnosticsPanel as HTMLElement).findByRole('button', {
+      name: /Debug row warning/
+    });
     fireEvent.click(warningDiagnostic);
 
     await waitFor(() => {
@@ -495,7 +500,9 @@ describe('Log Viewer App', () => {
     await waitFor(() => {
       expect(screen.queryByText(/Alpha \| A/)).toBeNull();
       expect(entryList().getByText(/Error row \| B/)).toBeInTheDocument();
-      expect(within(diagnosticsPanel as HTMLElement).queryByRole('button', { name: /Debug row warning/ })).not.toBeInTheDocument();
+      expect(
+        within(diagnosticsPanel as HTMLElement).queryByRole('button', { name: /Debug row warning/ })
+      ).not.toBeInTheDocument();
     });
   });
 
@@ -526,7 +533,9 @@ describe('Log Viewer App', () => {
     await within(diagnosticsPanel as HTMLElement).findByRole('button', { name: /Initial warning/ });
 
     fireEvent.click(within(diagnosticsPanel as HTMLElement).getByRole('button', { name: 'Warnings' }));
-    expect(within(diagnosticsPanel as HTMLElement).queryByRole('button', { name: /Initial warning/ })).toBeInTheDocument();
+    expect(
+      within(diagnosticsPanel as HTMLElement).queryByRole('button', { name: /Initial warning/ })
+    ).toBeInTheDocument();
 
     send(bus, {
       type: 'logViewerInit',
@@ -546,7 +555,9 @@ describe('Log Viewer App', () => {
     });
 
     await waitFor(() => {
-      expect(within(diagnosticsPanel as HTMLElement).queryByRole('button', { name: /Initial warning/ })).not.toBeInTheDocument();
+      expect(
+        within(diagnosticsPanel as HTMLElement).queryByRole('button', { name: /Initial warning/ })
+      ).not.toBeInTheDocument();
       expect(within(diagnosticsPanel as HTMLElement).getByRole('button', { name: /Beta \| B/ })).toBeInTheDocument();
     });
   });
@@ -648,10 +659,7 @@ describe('Log Viewer App', () => {
       logId: 'error-reset-log',
       locale: 'en-US',
       fileName: 'error-reset.log',
-      lines: [
-        '12:00:00.000 (1)|USER_DEBUG|[1]|Alpha|A',
-        '12:00:01.000 (2)|EXCEPTION|[2]|Error row|B'
-      ]
+      lines: ['12:00:00.000 (1)|USER_DEBUG|[1]|Alpha|A', '12:00:01.000 (2)|EXCEPTION|[2]|Error row|B']
     });
 
     send(bus, {
@@ -671,7 +679,9 @@ describe('Log Viewer App', () => {
 
     await screen.findByText('Falha específica');
     await waitFor(() => {
-      expect(within(diagnosticsPanel as HTMLElement).queryByRole('button', { name: /Error row \| B/ })).not.toBeInTheDocument();
+      expect(
+        within(diagnosticsPanel as HTMLElement).queryByRole('button', { name: /Error row \| B/ })
+      ).not.toBeInTheDocument();
       expect(within(diagnosticsPanel as HTMLElement).getByText('No diagnostics found.')).toBeInTheDocument();
     });
   });
@@ -704,7 +714,9 @@ describe('Log Viewer App', () => {
 
     await waitFor(
       () => {
-        expect(within(diagnosticsPanel as HTMLElement).queryByRole('button', { name: /Ignored issue/ })).not.toBeInTheDocument();
+        expect(
+          within(diagnosticsPanel as HTMLElement).queryByRole('button', { name: /Ignored issue/ })
+        ).not.toBeInTheDocument();
       },
       { timeout: 1200 }
     );
@@ -746,7 +758,9 @@ describe('Log Viewer App', () => {
       }
     });
 
-    const diagnosticsButton = await within(diagnosticsPanel as HTMLElement).findByRole('button', { name: /Unmapped issue/ });
+    const diagnosticsButton = await within(diagnosticsPanel as HTMLElement).findByRole('button', {
+      name: /Unmapped issue/
+    });
     expect(diagnosticsButton).toBeInTheDocument();
     resetListScrollCalls();
 
@@ -761,9 +775,13 @@ describe('Log Viewer App', () => {
     fireEvent.change(searchInput, { target: { value: 'no-match-at-all' } });
     expect(screen.getByText(/Unmapped issue/)).toBeInTheDocument();
     await waitFor(() => {
-      expect(within(diagnosticsPanel as HTMLElement).getByRole('button', { name: /Unmapped issue/ })).toBeInTheDocument();
+      expect(
+        within(diagnosticsPanel as HTMLElement).getByRole('button', { name: /Unmapped issue/ })
+      ).toBeInTheDocument();
     });
-    const unmappedButton = await within(diagnosticsPanel as HTMLElement).findByRole('button', { name: /Unmapped issue/ });
+    const unmappedButton = await within(diagnosticsPanel as HTMLElement).findByRole('button', {
+      name: /Unmapped issue/
+    });
     expect(unmappedButton.className).toContain('log-selected');
     expect(listScrollCalls).toHaveLength(0);
   });
@@ -799,7 +817,9 @@ describe('Log Viewer App', () => {
 
     const diagnosticsPanel = screen.getByText('Diagnostics').closest('aside');
     expect(diagnosticsPanel).not.toBeNull();
-    const firstDiagnostic = await within(diagnosticsPanel as HTMLElement).findByRole('button', { name: /Debug row has issue/ });
+    const firstDiagnostic = await within(diagnosticsPanel as HTMLElement).findByRole('button', {
+      name: /Debug row has issue/
+    });
     await within(diagnosticsPanel as HTMLElement).findByRole('button', { name: /Error row \| C/ });
 
     fireEvent.click(firstDiagnostic);
@@ -820,8 +840,12 @@ describe('Log Viewer App', () => {
 
     expect(screen.queryByText(/Alpha/)).toBeNull();
     await waitFor(() => {
-      expect(within(diagnosticsPanel as HTMLElement).queryByRole('button', { name: /Debug row has issue/ })).not.toBeInTheDocument();
-      expect(within(diagnosticsPanel as HTMLElement).queryByRole('button', { name: /Error row \| C/ })).not.toBeInTheDocument();
+      expect(
+        within(diagnosticsPanel as HTMLElement).queryByRole('button', { name: /Debug row has issue/ })
+      ).not.toBeInTheDocument();
+      expect(
+        within(diagnosticsPanel as HTMLElement).queryByRole('button', { name: /Error row \| C/ })
+      ).not.toBeInTheDocument();
     });
   });
 
@@ -885,7 +909,15 @@ describe('Log Viewer App', () => {
         logId: 'banner-log',
         triage: {
           hasErrors: true,
-          reasons: [{ code: 'fatal_exception', severity: 'error', summary: 'Fatal exception', line: 1, eventType: 'EXCEPTION_THROWN' }]
+          reasons: [
+            {
+              code: 'fatal_exception',
+              severity: 'error',
+              summary: 'Fatal exception',
+              line: 1,
+              eventType: 'EXCEPTION_THROWN'
+            }
+          ]
         }
       });
 

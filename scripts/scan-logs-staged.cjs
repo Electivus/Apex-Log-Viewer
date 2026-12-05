@@ -10,7 +10,7 @@ const MAX_LINES = 2000;
 
 function getStagedFiles() {
   const out = execSync('git diff --cached --name-only --diff-filter=ACM', {
-    encoding: 'utf8',
+    encoding: 'utf8'
   }).trim();
   if (!out) return [];
   return out.split('\n').filter(Boolean);
@@ -38,7 +38,8 @@ const reTimestampStart = new RegExp(
   String.raw`^(?:\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:Z|[+-]\d{2}:?\d{2})?|\d{2}:\d{2}:\d{2}(?:[.,]\d+)?|\d{4}/\d{2}/\d{2}[ T]\d{2}:\d{2}:\d{2})`
 );
 const reLevel = /\b(INFO|WARN|WARNING|ERROR|DEBUG|TRACE|FATAL)\b/; // common levels
-const reApex = /(^|\|)(USER_DEBUG|EXECUTION_(?:STARTED|FINISHED)|CODE_UNIT_(?:STARTED|FINISHED)|SOQL_EXECUTE_(?:BEGIN|END)|DML_(?:BEGIN|END)|LIMIT_USAGE_FOR_NS|CUMULATIVE_LIMIT_USAGE|FATAL_ERROR|EXCEPTION_THROWN)(\||$)/;
+const reApex =
+  /(^|\|)(USER_DEBUG|EXECUTION_(?:STARTED|FINISHED)|CODE_UNIT_(?:STARTED|FINISHED)|SOQL_EXECUTE_(?:BEGIN|END)|DML_(?:BEGIN|END)|LIMIT_USAGE_FOR_NS|CUMULATIVE_LIMIT_USAGE|FATAL_ERROR|EXCEPTION_THROWN)(\||$)/;
 
 function looksLikeLog(content) {
   const text = content.toString('utf8');
@@ -86,7 +87,7 @@ function main() {
   }
 
   if (flagged.length > 0) {
-    const list = flagged.map((p) => `  - ${p}`).join('\n');
+    const list = flagged.map(p => `  - ${p}`).join('\n');
     console.error(
       `\n❌ Bloqueado: conteúdo com aparência de LOG detectado (sem depender da extensão).\n\nArquivos:\n${list}\n\nDica:\n- Mantenha logs fora do VCS (ex.: 'apexlogs/' já no .gitignore).\n- Desfaça a inclusão: git restore --staged <arquivo>\n- Se não for log, renomeie/ajuste conteúdo para evitar falso-positivo.\n`
     );

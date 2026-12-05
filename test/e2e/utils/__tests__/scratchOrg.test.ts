@@ -26,8 +26,10 @@ const primeOrgAuthCacheMock = jest.mocked(primeOrgAuthCache);
 // 1 s on a Windows runner and has passed Jest's default 5 s on a loaded one, so they get 30 s.
 jest.setTimeout(30_000);
 
-const fixturePrivateKey = generateKeyPairSync('rsa', { modulusLength: 2048,
-  privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' }
+const fixturePrivateKey = generateKeyPairSync('rsa', {
+  modulusLength: 2048,
+  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+  publicKeyEncoding: { type: 'spki', format: 'pem' }
 }).privateKey;
 
 const FALLBACK_DEV_HUB_ALIASES = ['DevHubElectivus', 'DevHub', 'ElectivusDevHub', 'InsuranceOrgTrialCreme6DevHub'];
@@ -41,8 +43,11 @@ function mockScratchSf(handler: Parameters<typeof runSfJsonMock.mockImplementati
       return { status: 0, result: { sfdxAuthUrl: 'force://PlatformCLI::fixture-refresh@scratch.example.com' } };
     }
     const inputFile = args[args.indexOf('--sfdx-url-file') + 1];
-    if (args.slice(0, 3).join(' ') === 'org login sfdx-url' && inputFile &&
-        path.basename(path.dirname(inputFile)).startsWith('alv-devhub-jwt-')) {
+    if (
+      args.slice(0, 3).join(' ') === 'org login sfdx-url' &&
+      inputFile &&
+      path.basename(path.dirname(inputFile)).startsWith('alv-devhub-jwt-')
+    ) {
       return { status: 0, result: { username: `${args[args.indexOf('--alias') + 1]}@example.com` } };
     }
     if (args.slice(0, 2).join(' ') === 'org logout' && args.some(value => value.endsWith('@example.com'))) {
@@ -471,18 +476,25 @@ describe('ensureScratchOrg', () => {
   });
 
   // A local run with no JWT input at all uses SF_DEVHUB_ALIAS; see the alias tests above.
-  test.each(['single', 'pool'].flatMap(strategy => ['true', 'false'].flatMap(ci =>
-    ['missing', 'partial', 'malformed'].filter(input => ci === 'true' || input !== 'missing')
-      .map(input => ({strategy, ci, input})))))(
+  test.each(
+    ['single', 'pool'].flatMap(strategy =>
+      ['true', 'false'].flatMap(ci =>
+        ['missing', 'partial', 'malformed']
+          .filter(input => ci === 'true' || input !== 'missing')
+          .map(input => ({ strategy, ci, input }))
+      )
+    )
+  )(
     'fails before $strategy mutations with $input JWT (CI=$ci) despite cached alias and legacy URL',
-    async ({strategy, ci, input}) => {
+    async ({ strategy, ci, input }) => {
       process.env.CI = ci;
       process.env.GITHUB_ACTIONS = ci;
       process.env.SF_SCRATCH_STRATEGY = strategy;
       process.env.SF_DEVHUB_AUTH_URL = 'force://PlatformCLI::legacy-secret@scratch.example.com';
       if (input === 'malformed') process.env.SF_DEVHUB_PRIVATE_KEY = 'invalid-private-fixture';
       else {
-        for (const field of ['USERNAME', 'LOGIN_URL', 'PRIVATE_KEY', 'PRIVATE_KEY_FILE']) delete process.env[`SF_DEVHUB_${field}`];
+        for (const field of ['USERNAME', 'LOGIN_URL', 'PRIVATE_KEY', 'PRIVATE_KEY_FILE'])
+          delete process.env[`SF_DEVHUB_${field}`];
         if (input === 'missing') delete process.env.SF_DEVHUB_CLIENT_ID;
       }
       await expect(ensureScratchOrg()).rejects.toThrow(/JWT configuration|Invalid SF_DEVHUB_PRIVATE_KEY/);
@@ -843,7 +855,11 @@ describe('ensureScratchOrg', () => {
         return { status: 0, result: {} };
       }
 
-      if (args[0] === 'org' && (args[1] === 'display' || args[2] === 'show-sfdx-auth-url') && args.includes('ALV_E2E_POOL_02')) {
+      if (
+        args[0] === 'org' &&
+        (args[1] === 'display' || args[2] === 'show-sfdx-auth-url') &&
+        args.includes('ALV_E2E_POOL_02')
+      ) {
         return {
           status: 0,
           result: {
@@ -983,7 +999,11 @@ describe('ensureScratchOrg', () => {
         return { status: 0, result: {} };
       }
 
-      if (args[0] === 'org' && (args[1] === 'display' || args[2] === 'show-sfdx-auth-url') && args.includes('ALV_E2E_POOL_03')) {
+      if (
+        args[0] === 'org' &&
+        (args[1] === 'display' || args[2] === 'show-sfdx-auth-url') &&
+        args.includes('ALV_E2E_POOL_03')
+      ) {
         return {
           status: 0,
           result: {
@@ -1109,7 +1129,11 @@ describe('ensureScratchOrg', () => {
         return { status: 0, result: {} };
       }
 
-      if (args[0] === 'org' && (args[1] === 'display' || args[2] === 'show-sfdx-auth-url') && args.includes('ALV_E2E_POOL_03')) {
+      if (
+        args[0] === 'org' &&
+        (args[1] === 'display' || args[2] === 'show-sfdx-auth-url') &&
+        args.includes('ALV_E2E_POOL_03')
+      ) {
         return {
           status: 0,
           result: {
@@ -1188,10 +1212,16 @@ describe('ensureScratchOrg', () => {
         });
       }
       if (url.endsWith('/services/apexrest/alv/scratch-pool/v1/finalize')) {
-        return createJsonResponse({ message: 'Scratch-org pool slot slot-01 is no longer leased by this caller.' }, 409);
+        return createJsonResponse(
+          { message: 'Scratch-org pool slot slot-01 is no longer leased by this caller.' },
+          409
+        );
       }
       if (url.endsWith('/services/apexrest/alv/scratch-pool/v1/release')) {
-        return createJsonResponse({ message: 'Scratch-org pool slot slot-01 is no longer leased by this caller.' }, 409);
+        return createJsonResponse(
+          { message: 'Scratch-org pool slot slot-01 is no longer leased by this caller.' },
+          409
+        );
       }
       throw new Error(`Unexpected fetch url: ${url}`);
     });

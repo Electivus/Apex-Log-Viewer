@@ -40,7 +40,9 @@ async function locked(directory, action) {
 }
 
 async function observe({ values, inventory, query, sf, directory, lifecycle, fingerprints }) {
-  const users = inventory.users.filter(item => item.Email === CONTACT && OWNER_MARKER.test(item.FederationIdentifier || ''));
+  const users = inventory.users.filter(
+    item => item.Email === CONTACT && OWNER_MARKER.test(item.FederationIdentifier || '')
+  );
   const user = users[0];
   const owner = OWNER_MARKER.exec(user?.FederationIdentifier || '')?.[1];
   const candidate = inventory.candidates.integration;
@@ -156,14 +158,21 @@ async function preparationDirectory(input, request) {
       const marker = await privateFile(directory, path.join(directory, 'recovery-preparation.json'));
       recorded = JSON.parse(await fs.readFile(marker, 'utf8'));
     } catch {
-      throw new Error('Existing directory is not a recognized preparation root; preserve it and select a new dedicated leaf.');
+      throw new Error(
+        'Existing directory is not a recognized preparation root; preserve it and select a new dedicated leaf.'
+      );
     }
     if (JSON.stringify(recorded) !== JSON.stringify(request))
-      throw new Error('Existing preparation root belongs to another request; preserve it and reconcile before retrying.');
+      throw new Error(
+        'Existing preparation root belongs to another request; preserve it and reconcile before retrying.'
+      );
   }
   await secureDirectory(directory);
   if (created)
-    await fs.writeFile(path.join(directory, 'recovery-preparation.json'), JSON.stringify(request), { mode: 0o600, flag: 'wx' });
+    await fs.writeFile(path.join(directory, 'recovery-preparation.json'), JSON.stringify(request), {
+      mode: 0o600,
+      flag: 'wx'
+    });
   return directory;
 }
 
@@ -269,7 +278,8 @@ async function apply(context) {
   if (!/^[a-f0-9]{64}$/.test(values['approved-plan-sha256'] || '') || !values['policy-reference']?.trim())
     throw new Error('An approved plan SHA-256 and explicit active-operation policy reference are required.');
   const directory = await durablePath(values['state-dir']);
-  const readPlan = async () => fs.readFile(await privateFile(directory, path.join(directory, 'recovery-plan.json')), 'utf8');
+  const readPlan = async () =>
+    fs.readFile(await privateFile(directory, path.join(directory, 'recovery-plan.json')), 'utf8');
   const body = await readPlan();
   if (digest(body) !== values['approved-plan-sha256'])
     throw new Error('Recovery plan differs from the approved plan SHA-256; no active write is allowed.');

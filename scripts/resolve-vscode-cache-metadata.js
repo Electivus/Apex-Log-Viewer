@@ -24,9 +24,7 @@ async function fetchStableMetadata(options = {}) {
     throw new Error('fetch is unavailable');
   }
 
-  const response = await fetchImpl(
-    `https://update.code.visualstudio.com/api/update/${options.platform}/stable/latest`
-  );
+  const response = await fetchImpl(`https://update.code.visualstudio.com/api/update/${options.platform}/stable/latest`);
   if (!response || response.ok === false) {
     const status = response && typeof response.status !== 'undefined' ? `status ${response.status}` : 'request failed';
     throw new Error(`VS Code metadata lookup failed (${status})`);
@@ -98,10 +96,7 @@ async function main(options = {}) {
 
 if (require.main === module) {
   main().catch(error => {
-    console.error(
-      '[ci] Failed to resolve VS Code cache metadata:',
-      error && error.message ? error.message : error
-    );
+    console.error('[ci] Failed to resolve VS Code cache metadata:', error && error.message ? error.message : error);
     process.exit(1);
   });
 }

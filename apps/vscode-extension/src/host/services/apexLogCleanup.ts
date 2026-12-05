@@ -42,7 +42,10 @@ export async function clearApexLogs(
       if (signal?.aborted || !isRuntimeCleanupCapabilityUnavailable(error)) {
         throw error;
       }
-      logWarn('ApexLog cleanup runtime capability unavailable; falling back to TypeScript path ->', getErrorMessage(error));
+      logWarn(
+        'ApexLog cleanup runtime capability unavailable; falling back to TypeScript path ->',
+        getErrorMessage(error)
+      );
     }
   }
 

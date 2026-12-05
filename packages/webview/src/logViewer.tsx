@@ -205,7 +205,10 @@ export function LogViewerApp({
     };
   }, [entries]);
 
-  const mappedDiagnostics = useMemo(() => mapDiagnosticsToEntries(entries, triage?.reasons ?? []), [entries, triage?.reasons]);
+  const mappedDiagnostics = useMemo(
+    () => mapDiagnosticsToEntries(entries, triage?.reasons ?? []),
+    [entries, triage?.reasons]
+  );
   const primaryReason = useMemo(() => {
     const summary = triage?.primaryReason?.trim();
     return summary ? summary : undefined;
@@ -222,7 +225,10 @@ export function LogViewerApp({
   }, [mappedDiagnostics.mappedEntries]);
 
   const orderedDiagnosticsWithMapping = useMemo(
-    () => mappedDiagnostics.orderedDiagnostics.map(diagnostic => mappedDiagnosticById.get(diagnostic.originalIndex) ?? diagnostic),
+    () =>
+      mappedDiagnostics.orderedDiagnostics.map(
+        diagnostic => mappedDiagnosticById.get(diagnostic.originalIndex) ?? diagnostic
+      ),
     [mappedDiagnostics.orderedDiagnostics, mappedDiagnosticById]
   );
 
@@ -472,7 +478,11 @@ export function LogViewerApp({
 
 export function mountLogViewerApp(
   container: HTMLElement,
-  options: { vscode?: VsCodeWebviewApi<LogViewerFromWebviewMessage>; messageBus?: MessageBus; fetchImpl?: typeof fetch } = {}
+  options: {
+    vscode?: VsCodeWebviewApi<LogViewerFromWebviewMessage>;
+    messageBus?: MessageBus;
+    fetchImpl?: typeof fetch;
+  } = {}
 ) {
   const root = createRoot(container);
   root.render(

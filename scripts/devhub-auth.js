@@ -246,7 +246,8 @@ async function authenticateDevHub(config, runJson, files = fs) {
       ],
       { env }
     );
-    loginDiagnostic = `response=${Array.isArray(response) ? 'array' : typeof response}, ` +
+    loginDiagnostic =
+      `response=${Array.isArray(response) ? 'array' : typeof response}, ` +
       `status=${typeof response?.status === 'number' ? response.status : 'absent'}, ` +
       `resultIdentity=${response?.result?.username === config.username}, ` +
       `topLevelIdentity=${response?.username === config.username}`;
@@ -257,7 +258,7 @@ async function authenticateDevHub(config, runJson, files = fs) {
     await cleanup();
     throw new Error(
       'Dev Hub JWT login failed. Check SF_DEVHUB_CLIENT_ID, SF_DEVHUB_USERNAME, SF_DEVHUB_LOGIN_URL, SF_DEVHUB_PRIVATE_KEY or SF_DEVHUB_PRIVATE_KEY_FILE, the certificate and ECA preauthorization. No alias or authorization URL fallback was attempted. ' +
-      `Diagnostic: ${loginDiagnostic}.`
+        `Diagnostic: ${loginDiagnostic}.`
     );
   }
   const publishedScratchUsers = new Map();

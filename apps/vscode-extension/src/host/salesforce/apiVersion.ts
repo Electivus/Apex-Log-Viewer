@@ -13,7 +13,9 @@ function normalizeOrgKey(auth: OrgAuth): string {
   if (instance) {
     return instance;
   }
-  return String(auth.username || '').trim().toLowerCase();
+  return String(auth.username || '')
+    .trim()
+    .toLowerCase();
 }
 
 export function parseApiVersion(value: string | undefined): number | undefined {

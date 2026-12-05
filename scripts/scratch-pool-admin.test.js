@@ -21,26 +21,37 @@ const {
   toSfValuesArgument
 } = require('./scratch-pool-admin');
 
-for (const ci of ['true', 'false']) test(`pool commands reject missing JWT before pool access (CI=${ci})`, async t => {
-  t.mock.property(process, 'env', {
-    ...process.env,
-    CI: ci,
-    GITHUB_ACTIONS: ci,
-    SF_DEVHUB_ALIAS: 'CachedDevHub',
-    SF_DEVHUB_AUTH_URL: 'force://legacy-credential'
+for (const ci of ['true', 'false'])
+  test(`pool commands reject missing JWT before pool access (CI=${ci})`, async t => {
+    t.mock.property(process, 'env', {
+      ...process.env,
+      CI: ci,
+      GITHUB_ACTIONS: ci,
+      SF_DEVHUB_ALIAS: 'CachedDevHub',
+      SF_DEVHUB_AUTH_URL: 'force://legacy-credential'
+    });
+    for (const name of [
+      'SF_DEVHUB_CLIENT_ID',
+      'SF_DEVHUB_USERNAME',
+      'SF_DEVHUB_LOGIN_URL',
+      'SF_DEVHUB_PRIVATE_KEY',
+      'SF_DEVHUB_PRIVATE_KEY_FILE'
+    ])
+      delete process.env[name];
+    for (const command of ['bootstrap', 'list', 'reconcile', 'prewarm', 'disable-slot', 'reset-slot']) {
+      await assert.rejects(
+        main([command, '--pool-key', 'isolated', '--slot-key', 'slot-01', '--target-org', 'CachedDevHub'], {
+          spawnImpl: () => {
+            throw new Error('Must not invoke Salesforce before configuration is valid');
+          },
+          fetchImpl: () => {
+            throw new Error('Must not access the pool before configuration is valid');
+          }
+        }),
+        /requires complete Dev Hub JWT configuration/
+      );
+    }
   });
-  for (const name of ['SF_DEVHUB_CLIENT_ID', 'SF_DEVHUB_USERNAME', 'SF_DEVHUB_LOGIN_URL',
-    'SF_DEVHUB_PRIVATE_KEY', 'SF_DEVHUB_PRIVATE_KEY_FILE']) delete process.env[name];
-  for (const command of ['bootstrap', 'list', 'reconcile', 'prewarm', 'disable-slot', 'reset-slot']) {
-    await assert.rejects(
-      main([command, '--pool-key', 'isolated', '--slot-key', 'slot-01', '--target-org', 'CachedDevHub'], {
-        spawnImpl: () => { throw new Error('Must not invoke Salesforce before configuration is valid'); },
-        fetchImpl: () => { throw new Error('Must not access the pool before configuration is valid'); }
-      }),
-      /requires complete Dev Hub JWT configuration/
-    );
-  }
-});
 
 function poolSalesforce(t) {
   const privateKey = generateKeyPairSync('rsa', {
@@ -49,21 +60,49 @@ function poolSalesforce(t) {
     publicKeyEncoding: { type: 'spki', format: 'pem' }
   }).privateKey;
   t.mock.property(process, 'env', {
-    ...process.env, CI: 'true', SF_DEVHUB_CLIENT_ID: 'fixture-client',
-    SF_DEVHUB_USERNAME: 'operator@example.com', SF_DEVHUB_LOGIN_URL: 'https://login.salesforce.com',
-    SF_DEVHUB_PRIVATE_KEY: privateKey, SF_CLI_BIN_PATH: 'C:/fixture path/sf.cmd',
+    ...process.env,
+    CI: 'true',
+    SF_DEVHUB_CLIENT_ID: 'fixture-client',
+    SF_DEVHUB_USERNAME: 'operator@example.com',
+    SF_DEVHUB_LOGIN_URL: 'https://login.salesforce.com',
+    SF_DEVHUB_PRIVATE_KEY: privateKey,
+    SF_CLI_BIN_PATH: 'C:/fixture path/sf.cmd',
     NODE_EXTRA_CA_CERTS: 'C:/approved-corporate-ca.pem'
   });
   delete process.env.SF_DEVHUB_PRIVATE_KEY_FILE;
   t.mock.method(console, 'log', () => {});
-  const pool = { Id: 'pool-id', PoolKey__c: 'isolated', TargetSize__c: 1,
-    ScratchDurationDays__c: 1, SeedVersion__c: 'seed-v1' };
-  const slot = { Id: 'slot-id', SlotKey__c: 'slot-01', ScratchAlias__c: 'ISOLATED_01',
-    Pool__c: pool.Id, Pool__r: pool, LeaseState__c: 'available', HealthState__c: 'needs_recreate',
-    LastModifiedDate: '2026-09-01T00:00:00.000Z' };
+  const pool = {
+    Id: 'pool-id',
+    PoolKey__c: 'isolated',
+    TargetSize__c: 1,
+    ScratchDurationDays__c: 1,
+    SeedVersion__c: 'seed-v1'
+  };
+  const slot = {
+    Id: 'slot-id',
+    SlotKey__c: 'slot-01',
+    ScratchAlias__c: 'ISOLATED_01',
+    Pool__c: pool.Id,
+    Pool__r: pool,
+    LeaseState__c: 'available',
+    HealthState__c: 'needs_recreate',
+    LastModifiedDate: '2026-09-01T00:00:00.000Z'
+  };
   const authUrl = 'force://PlatformCLI::fixture-refresh@scratch.example.com';
-  const state = { pool, slot, slots: [slot], authUrl, created: false, imported: false, deleted: false,
-    keyFiles: [], cliCalls: [], requests: [], failures: [], homes: new Map() };
+  const state = {
+    pool,
+    slot,
+    slots: [slot],
+    authUrl,
+    created: false,
+    imported: false,
+    deleted: false,
+    keyFiles: [],
+    cliCalls: [],
+    requests: [],
+    failures: [],
+    homes: new Map()
+  };
   t.after(() => {
     for (const key of state.keyFiles) {
       const directory = path.resolve(path.dirname(key));
@@ -74,7 +113,12 @@ function poolSalesforce(t) {
   });
   const homeField = process.platform === 'win32' ? 'USERPROFILE' : 'HOME';
   const check = action => {
-    try { return action(); } catch (error) { state.failures.push(error); throw error; }
+    try {
+      return action();
+    } catch (error) {
+      state.failures.push(error);
+      throw error;
+    }
   };
   const spawnImpl = (file, args, options) => {
     const child = new EventEmitter();
@@ -112,8 +156,11 @@ function poolSalesforce(t) {
             return { username: 'scratch@example.com' };
           }
           if (args[0] === 'org' && args[1] === 'display') {
-            return { username: args.includes('operator@example.com') ? 'operator@example.com' : 'scratch@example.com',
-              instanceUrl: 'https://devhub.example.com', apiVersion: '66.0' };
+            return {
+              username: args.includes('operator@example.com') ? 'operator@example.com' : 'scratch@example.com',
+              instanceUrl: 'https://devhub.example.com',
+              apiVersion: '66.0'
+            };
           }
           if (command === 'org auth show-access-token') return { accessToken: 'fixture-access-token' };
           if (command === 'org auth show-sfdx-auth-url') {
@@ -161,11 +208,17 @@ function poolSalesforce(t) {
           throw new Error('Unexpected CLI operation');
         });
         const output = JSON.stringify({ status: 0, result });
-        child.stdout.emit('data', state.colorJson ? output.replace('"status"', '\u001b[34m"status"\u001b[39m') : output);
+        child.stdout.emit(
+          'data',
+          state.colorJson ? output.replace('"status"', '\u001b[34m"status"\u001b[39m') : output
+        );
         child.emit('close', 0);
       } catch (error) {
         if (state.cliWarning) {
-          child.stdout.emit('data', JSON.stringify({ status: 1, name: error.message.split(':')[0], message: error.message }));
+          child.stdout.emit(
+            'data',
+            JSON.stringify({ status: 1, name: error.message.split(':')[0], message: error.message })
+          );
           child.stderr.emit('data', state.cliWarning);
         } else child.stderr.emit('data', error.message);
         child.emit('close', 1);
@@ -173,18 +226,22 @@ function poolSalesforce(t) {
     });
     return child;
   };
-  const fetchImpl = async (url, options) => check(() => {
-    assert.equal(state.keyFiles.some(key => existsSync(key)), true);
-    const body = options.body ? JSON.parse(options.body) : undefined;
-    state.requests.push({ url, ...options, body });
-    if (options.method === 'PATCH') {
-      if (body.LeaseState__c === 'provisioning') {
-        assert.equal(options.headers['If-Unmodified-Since'], 'Tue, 01 Sep 2026 00:00:00 GMT');
-      }
-      Object.assign(url.endsWith('/pool-id') ? pool : state.slots.find(item => url.endsWith(`/${item.Id}`)), body);
-    } else if (options.method === 'DELETE') state.deleted = true;
-    return { ok: true, status: 204, text: async () => '' };
-  });
+  const fetchImpl = async (url, options) =>
+    check(() => {
+      assert.equal(
+        state.keyFiles.some(key => existsSync(key)),
+        true
+      );
+      const body = options.body ? JSON.parse(options.body) : undefined;
+      state.requests.push({ url, ...options, body });
+      if (options.method === 'PATCH') {
+        if (body.LeaseState__c === 'provisioning') {
+          assert.equal(options.headers['If-Unmodified-Since'], 'Tue, 01 Sep 2026 00:00:00 GMT');
+        }
+        Object.assign(url.endsWith('/pool-id') ? pool : state.slots.find(item => url.endsWith(`/${item.Id}`)), body);
+      } else if (options.method === 'DELETE') state.deleted = true;
+      return { ok: true, status: 204, text: async () => '' };
+    });
   return { state, dependencies: { spawnImpl, fetchImpl } };
 }
 
@@ -195,8 +252,14 @@ test('JWT prewarm persists usable scratch authorization through the existing poo
   assert.equal(state.slot.ScratchAuthUrl__c, state.authUrl);
   assert.equal(state.slot.LeaseState__c, 'available');
   assert.equal(state.imported, true);
-  assert.equal(state.keyFiles.every(key => !existsSync(key)), true);
-  assert.equal(state.cliCalls.every(call => call.file === 'C:/fixture path/sf.cmd'), true);
+  assert.equal(
+    state.keyFiles.every(key => !existsSync(key)),
+    true
+  );
+  assert.equal(
+    state.cliCalls.every(call => call.file === 'C:/fixture path/sf.cmd'),
+    true
+  );
   assert.equal(process.env.SF_TEMP_SHOW_SECRETS, undefined);
   assert.deepEqual(state.failures, []);
 });
@@ -208,7 +271,10 @@ test('JWT pool prewarm preserves scratch credentials when the CLI colors JSON to
   assert.deepEqual(result.prewarmedSlotKeys, ['slot-01']);
   assert.equal(state.slot.ScratchAuthUrl__c, state.authUrl);
   assert.equal(state.slot.LeaseState__c, 'available');
-  assert.equal(state.keyFiles.every(key => !existsSync(key)), true);
+  assert.equal(
+    state.keyFiles.every(key => !existsSync(key)),
+    true
+  );
 });
 
 for (const source of ['stored', 'fallback', 'stale-stored']) {
@@ -318,20 +384,33 @@ test('prewarm failure releases its maintenance lease with recoverable secret-saf
   assert.equal(state.slot.HealthState__c, 'needs_recreate');
   assert.equal(state.slot.LastRunResult__c, 'prewarm_failed');
   assert.doesNotMatch(state.slot.LastError__c, /private-refresh|consumer-secret/);
-  assert.equal(state.keyFiles.every(key => !existsSync(key)), true);
+  assert.equal(
+    state.keyFiles.every(key => !existsSync(key)),
+    true
+  );
 });
 
 test('prewarm preserves an existing scratch credential when its owner must perform deletion', async t => {
   const { state, dependencies } = poolSalesforce(t);
   state.created = true;
-  Object.assign(state.slot, { ScratchUsername__c: 'scratch@example.com',
-    ScratchAuthUrl__c: state.authUrl, ScratchOrgInfoId__c: 'info-id', ActiveScratchOrgId__c: 'active-id' });
+  Object.assign(state.slot, {
+    ScratchUsername__c: 'scratch@example.com',
+    ScratchAuthUrl__c: state.authUrl,
+    ScratchOrgInfoId__c: 'info-id',
+    ActiveScratchOrgId__c: 'active-id'
+  });
   const request = dependencies.fetchImpl;
-  dependencies.fetchImpl = async (url, options) => options.method === 'DELETE'
-    ? { ok: false, status: 403, text: async () => JSON.stringify([
-      { errorCode: 'INSUFFICIENT_ACCESS_OR_READONLY', message: 'private-refresh consumer-secret' }
-    ]) }
-    : request(url, options);
+  dependencies.fetchImpl = async (url, options) =>
+    options.method === 'DELETE'
+      ? {
+          ok: false,
+          status: 403,
+          text: async () =>
+            JSON.stringify([
+              { errorCode: 'INSUFFICIENT_ACCESS_OR_READONLY', message: 'private-refresh consumer-secret' }
+            ])
+        }
+      : request(url, options);
   await assert.rejects(main(['prewarm', '--pool-key', 'isolated'], dependencies), error => {
     assert.match(error.message, /existing owner|administrator/);
     assert.doesNotMatch(error.message, /private-refresh|consumer-secret/);
@@ -341,8 +420,14 @@ test('prewarm preserves an existing scratch credential when its owner must perfo
   assert.equal(state.slot.ScratchOrgInfoId__c, 'info-id');
   assert.equal(state.slot.LeaseState__c, 'available');
   assert.equal(state.slot.HealthState__c, 'needs_recreate');
-  assert.equal(state.cliCalls.some(call => call.args[1] === 'logout'), false);
-  assert.equal(state.cliCalls.some(call => call.args.slice(0, 3).join(' ') === 'org create scratch'), false);
+  assert.equal(
+    state.cliCalls.some(call => call.args[1] === 'logout'),
+    false
+  );
+  assert.equal(
+    state.cliCalls.some(call => call.args.slice(0, 3).join(' ') === 'org create scratch'),
+    false
+  );
 });
 
 // Each entry is one slot in key order. A foreign slot holds a scratch org that this identity cannot delete.
@@ -397,14 +482,20 @@ test('prewarm warms the slots after a denied scratch delete and fails naming eac
     state.slots.map(slot => slot.HealthState__c),
     ['needs_recreate', 'healthy', 'needs_recreate', 'healthy']
   );
-  for (const [index, slot] of [[1, state.slots[0]], [3, state.slots[2]]]) {
+  for (const [index, slot] of [
+    [1, state.slots[0]],
+    [3, state.slots[2]]
+  ]) {
     assert.equal(slot.LeaseState__c, 'available');
     assert.equal(slot.ScratchAuthUrl__c, state.authUrl);
     assert.equal(slot.ActiveScratchOrgId__c, `foreign-active-${index}`);
     assert.match(slot.LastError__c, /INSUFFICIENT_ACCESS/);
   }
   assert.deepEqual(state.failures, []);
-  assert.equal(state.keyFiles.every(key => !existsSync(key)), true);
+  assert.equal(
+    state.keyFiles.every(key => !existsSync(key)),
+    true
+  );
 });
 
 test('prewarm stops at a signup failure after a denied delete and still names the denied slot', async t => {
@@ -434,9 +525,15 @@ for (const ci of [undefined, 'false', '0']) {
     else process.env.CI = ci;
     await assert.rejects(main(['prewarm', '--pool-key', 'isolated'], dependencies), /only CI may create/);
     assert.deepEqual(state.requests, []);
-    assert.equal(state.cliCalls.some(call => call.args[0] === 'data'), false);
+    assert.equal(
+      state.cliCalls.some(call => call.args[0] === 'data'),
+      false
+    );
     assert.equal(state.created, false);
-    assert.equal(state.keyFiles.every(key => !existsSync(key)), true);
+    assert.equal(
+      state.keyFiles.every(key => !existsSync(key)),
+      true
+    );
     const listed = await main(['list', '--pool-key', 'isolated', '--json'], dependencies);
     assert.equal(listed.slots.length, 1);
   });
@@ -457,16 +554,27 @@ test('admin renews an expired REST token in its originating JWT home before retr
   const tokenReads = state.cliCalls.filter(call => call.args.includes('show-access-token'));
   assert.equal(tokenReads.length, 2);
   const homeField = process.platform === 'win32' ? 'USERPROFILE' : 'HOME';
-  assert.equal(tokenReads.every(call => call.env[homeField] === path.dirname(state.keyFiles[0])), true);
+  assert.equal(
+    tokenReads.every(call => call.env[homeField] === path.dirname(state.keyFiles[0])),
+    true
+  );
   assert.equal(state.slot.HealthState__c, 'healthy');
-  assert.equal(state.keyFiles.every(key => !existsSync(key)), true);
+  assert.equal(
+    state.keyFiles.every(key => !existsSync(key)),
+    true
+  );
 });
 
 test('maintenance removes only the exact scratch authorization after confirmed remote deletion', async t => {
   const { state, dependencies } = poolSalesforce(t);
   state.created = true;
-  Object.assign(state.slot, { SlotKey__c: 'slot-02', ScratchUsername__c: 'scratch@example.com',
-    ScratchAuthUrl__c: state.authUrl, ScratchOrgInfoId__c: 'info-id', ActiveScratchOrgId__c: 'active-id' });
+  Object.assign(state.slot, {
+    SlotKey__c: 'slot-02',
+    ScratchUsername__c: 'scratch@example.com',
+    ScratchAuthUrl__c: state.authUrl,
+    ScratchOrgInfoId__c: 'info-id',
+    ActiveScratchOrgId__c: 'active-id'
+  });
   const spawnImpl = dependencies.spawnImpl;
   dependencies.spawnImpl = (file, args, options) => {
     if (args[1] === 'logout') assert.equal(state.deleted, true);
@@ -476,7 +584,10 @@ test('maintenance removes only the exact scratch authorization after confirmed r
   assert.deepEqual(result.disabledSlotKeys, ['slot-02']);
   const logouts = state.cliCalls.filter(call => call.args[1] === 'logout');
   assert.equal(logouts.length, 2);
-  assert.equal(logouts.every(call => call.args[call.args.indexOf('--target-org') + 1] === 'scratch@example.com'), true);
+  assert.equal(
+    logouts.every(call => call.args[call.args.indexOf('--target-org') + 1] === 'scratch@example.com'),
+    true
+  );
   assert.equal(state.slot.ScratchAuthUrl__c, null);
 });
 
@@ -493,8 +604,13 @@ test('maintenance completes when the current CLI has no local auth for a remotel
   state.created = true;
   state.logoutError = 'NoAuthFoundForTargetOrgError: No authenticated org found';
   state.cliWarning = 'Warning: NO_COLOR is ignored due to FORCE_COLOR';
-  Object.assign(state.slot, { SlotKey__c: 'slot-02', ScratchUsername__c: 'scratch@example.com',
-    ScratchAuthUrl__c: state.authUrl, ScratchOrgInfoId__c: 'info-id', ActiveScratchOrgId__c: 'active-id' });
+  Object.assign(state.slot, {
+    SlotKey__c: 'slot-02',
+    ScratchUsername__c: 'scratch@example.com',
+    ScratchAuthUrl__c: state.authUrl,
+    ScratchOrgInfoId__c: 'info-id',
+    ActiveScratchOrgId__c: 'active-id'
+  });
   const result = await main(['bootstrap', '--pool-key', 'isolated', '--target-size', '1'], dependencies);
   assert.deepEqual(result.disabledSlotKeys, ['slot-02']);
   assert.equal(state.slot.ScratchAuthUrl__c, null);
@@ -503,13 +619,19 @@ test('maintenance completes when the current CLI has no local auth for a remotel
 
 test('prewarm loses a conditional lease race without creating or overwriting a scratch', async t => {
   const { state, dependencies } = poolSalesforce(t);
-  dependencies.fetchImpl = async () => ({ ok: false, status: 412,
-    text: async () => '[{"message":"private-lease-token"}]' });
+  dependencies.fetchImpl = async () => ({
+    ok: false,
+    status: 412,
+    text: async () => '[{"message":"private-lease-token"}]'
+  });
   const result = await main(['prewarm', '--pool-key', 'isolated'], dependencies);
   assert.deepEqual(result.prewarmedSlotKeys, []);
   assert.equal(state.created, false);
   assert.equal(state.slot.LeaseState__c, 'available');
-  assert.equal(state.keyFiles.every(key => !existsSync(key)), true);
+  assert.equal(
+    state.keyFiles.every(key => !existsSync(key)),
+    true
+  );
 });
 
 const minutesFromNow = minutes => new Date(Date.now() + minutes * 60 * 1000).toISOString();
@@ -522,8 +644,13 @@ for (const [label, expiresAt] of [
   test(`prewarm recreates a healthy slot ${label} whose signup the Dev Hub deleted`, async t => {
     const { state, dependencies } = poolSalesforce(t);
     state.historicalInfo = { Id: 'old-info', Status: 'Deleted' };
-    Object.assign(state.slot, { HealthState__c: 'healthy', ScratchAuthUrl__c: state.authUrl,
-      ScratchOrgInfoId__c: 'old-info', ActiveScratchOrgId__c: 'old-active', ScratchExpiresAt__c: expiresAt() });
+    Object.assign(state.slot, {
+      HealthState__c: 'healthy',
+      ScratchAuthUrl__c: state.authUrl,
+      ScratchOrgInfoId__c: 'old-info',
+      ActiveScratchOrgId__c: 'old-active',
+      ScratchExpiresAt__c: expiresAt()
+    });
     const request = dependencies.fetchImpl;
     dependencies.fetchImpl = async (url, options) => {
       if (options.method === 'DELETE') throw new Error('Historical signup must not be deleted again');
@@ -546,8 +673,11 @@ for (const [label, expiresAt] of [
 
 test('prewarm leaves a healthy slot with remaining lifetime untouched', async t => {
   const { state, dependencies } = poolSalesforce(t);
-  Object.assign(state.slot, { HealthState__c: 'healthy', ScratchAuthUrl__c: state.authUrl,
-    ScratchExpiresAt__c: minutesFromNow(10 * 24 * 60) });
+  Object.assign(state.slot, {
+    HealthState__c: 'healthy',
+    ScratchAuthUrl__c: state.authUrl,
+    ScratchExpiresAt__c: minutesFromNow(10 * 24 * 60)
+  });
   const result = await main(['prewarm', '--pool-key', 'isolated', '--json'], dependencies);
   assert.deepEqual(result.skippedHealthySlotKeys, ['slot-01']);
   assert.deepEqual(result.prewarmedSlotKeys, []);
@@ -573,21 +703,32 @@ test('prewarm skips a slot healed since the scan without consuming the limit', a
   assert.deepEqual(result.skippedHealthySlotKeys, ['slot-01']);
   assert.deepEqual(result.prewarmedSlotKeys, ['slot-02']);
   assert.equal(state.slot.ActiveScratchOrgId__c, 'healed-active-id');
-  assert.equal(state.requests.some(request => request.url.endsWith('/slot-id') || request.method === 'DELETE'), false);
+  assert.equal(
+    state.requests.some(request => request.url.endsWith('/slot-id') || request.method === 'DELETE'),
+    false
+  );
 });
 
 test('list flags a healthy slot whose scratch org has expired', async t => {
   const { state, dependencies } = poolSalesforce(t);
   state.slots = [
     { ...state.slot, HealthState__c: 'healthy', ScratchExpiresAt__c: minutesFromNow(-24 * 60) },
-    { ...state.slot, Id: 'slot-id-2', SlotKey__c: 'slot-02', HealthState__c: 'healthy',
-      ScratchExpiresAt__c: minutesFromNow(10 * 24 * 60) }
+    {
+      ...state.slot,
+      Id: 'slot-id-2',
+      SlotKey__c: 'slot-02',
+      HealthState__c: 'healthy',
+      ScratchExpiresAt__c: minutesFromNow(10 * 24 * 60)
+    }
   ];
   const result = await main(['list', '--pool-key', 'isolated', '--json'], dependencies);
-  assert.deepEqual(result.slots.map(slot => [slot.SlotKey__c, slot.HealthState__c, slot.scratchExpired]), [
-    ['slot-01', 'healthy', true],
-    ['slot-02', 'healthy', false]
-  ]);
+  assert.deepEqual(
+    result.slots.map(slot => [slot.SlotKey__c, slot.HealthState__c, slot.scratchExpired]),
+    [
+      ['slot-01', 'healthy', true],
+      ['slot-02', 'healthy', false]
+    ]
+  );
 });
 
 test('a redacted export preserves the only new scratch authorization for recovery', async t => {
@@ -603,7 +744,10 @@ test('a redacted export preserves the only new scratch authorization for recover
   assert.equal(state.slot.ScratchAuthUrl__c, null);
   assert.equal(state.slot.HealthState__c, 'needs_recreate');
   assert.equal(existsSync(state.keyFiles[0]), true);
-  assert.equal(state.cliCalls.some(call => call.args[1] === 'logout'), false);
+  assert.equal(
+    state.cliCalls.some(call => call.args[1] === 'logout'),
+    false
+  );
 });
 
 test('reconcile identifies a stored redaction placeholder as requiring recreation', async t => {
@@ -644,7 +788,10 @@ for (const leaseState of ['leased', 'provisioning', 'repairing']) {
       ScratchAuthUrl__c: state.authUrl
     });
     const result = await main(['reconcile', '--pool-key', 'isolated'], dependencies);
-    assert.deepEqual(state.requests.filter(request => request.method === 'PATCH'), []);
+    assert.deepEqual(
+      state.requests.filter(request => request.method === 'PATCH'),
+      []
+    );
     assert.deepEqual(result.skippedSlots, [{ slotKey: 'slot-01', reason: `slot is currently '${leaseState}'` }]);
     assert.equal(state.slot.HealthState__c, 'needs_recreate');
   });
@@ -932,13 +1079,7 @@ test('deleteExistingScratchForSlot deduplicates stored and latest scratch ids', 
 });
 
 test('bootstrapPool disables surplus slots and clears stored auth when target size shrinks', async () => {
-  const config = normalizePoolConfig([
-    'bootstrap',
-    '--pool-key',
-    'alv-e2e',
-    '--target-size',
-    '2'
-  ]);
+  const config = normalizePoolConfig(['bootstrap', '--pool-key', 'alv-e2e', '--target-size', '2']);
 
   const updates = [];
   const deletedSlots = [];
@@ -994,13 +1135,7 @@ test('bootstrapPool disables surplus slots and clears stored auth when target si
 });
 
 test('bootstrapPool re-enables desired slots when the target size grows again', async () => {
-  const config = normalizePoolConfig([
-    'bootstrap',
-    '--pool-key',
-    'alv-e2e',
-    '--target-size',
-    '3'
-  ]);
+  const config = normalizePoolConfig(['bootstrap', '--pool-key', 'alv-e2e', '--target-size', '3']);
 
   const updates = [];
   const poolRecord = {

@@ -106,7 +106,10 @@ describe('Log viewer components', () => {
           t={logViewerPtBR}
         />
       );
-      expect(screen.getByRole('button', { name: 'Ocorrência anterior' })).toHaveAttribute('title', 'Ocorrência anterior');
+      expect(screen.getByRole('button', { name: 'Ocorrência anterior' })).toHaveAttribute(
+        'title',
+        'Ocorrência anterior'
+      );
       expect(screen.getByRole('button', { name: 'Próxima ocorrência' })).toHaveAttribute('title', 'Próxima ocorrência');
     });
   });
@@ -260,9 +263,7 @@ describe('Log viewer components', () => {
       rerender(<LogViewerStatusBar totalLines={0} locale="en-US" state="failed" />);
       screen.getByText('Not loaded');
       expect(screen.queryByText('Ready')).toBeNull();
-      rerender(
-        <LogViewerStatusBar totalLines={1234} locale="pt-BR" state="ready" t={logViewerPtBR} />
-      );
+      rerender(<LogViewerStatusBar totalLines={1234} locale="pt-BR" state="ready" t={logViewerPtBR} />);
       screen.getByText('Pronto');
       screen.getByText('Total de linhas: 1.234');
     });
@@ -323,15 +324,7 @@ describe('Log viewer components', () => {
     );
 
     it('highlights matches and active match tokens', () => {
-      render(
-        <LogEntryRow
-          entry={baseEntry}
-          highlighted={false}
-          isMatch
-          isActiveMatch
-          searchTerm="debug"
-        />
-      );
+      render(<LogEntryRow entry={baseEntry} highlighted={false} isMatch isActiveMatch searchTerm="debug" />);
       const candidates = screen.getAllByText(/Debug/i);
       const mark = candidates.find(node => node.tagName === 'MARK');
       expect(mark).toBeDefined();
@@ -350,9 +343,7 @@ describe('Log viewer components', () => {
           mappedLineNumber: 12
         }
       ];
-      render(
-        <LogEntryRow entry={baseEntry} highlighted={false} diagnostics={diagnostics} />
-      );
+      render(<LogEntryRow entry={baseEntry} highlighted={false} diagnostics={diagnostics} />);
       const passiveBadge = screen.getByText('Mapped warning');
       expect(passiveBadge.className).toContain('log-sev-warning');
       expect(passiveBadge.className).not.toContain('border-ring');
@@ -693,7 +684,15 @@ describe('Log viewer components', () => {
         );
       };
 
-      const StubRow = ({ entry, highlighted, isMatch, isActiveMatch, diagnostics, activeDiagnosticId, isActiveDiagnostic }: any) => {
+      const StubRow = ({
+        entry,
+        highlighted,
+        isMatch,
+        isActiveMatch,
+        diagnostics,
+        activeDiagnosticId,
+        isActiveDiagnostic
+      }: any) => {
         captured.highlighted[entry.id] = highlighted;
         captured.highlighted[`${entry.id}-match`] = isMatch;
         captured.highlighted[`${entry.id}-active`] = isActiveMatch;
@@ -714,7 +713,12 @@ describe('Log viewer components', () => {
           searchTerm="debug"
           activeDiagnosticEntryIndex={0}
           activeDiagnosticId={1}
-          entryDiagnosticSummaries={[{ entryId: 0, diagnostics: [{ code: 'fatal_exception', severity: 'error', summary: 'row-0', originalIndex: 1 }] }]}
+          entryDiagnosticSummaries={[
+            {
+              entryId: 0,
+              diagnostics: [{ code: 'fatal_exception', severity: 'error', summary: 'row-0', originalIndex: 1 }]
+            }
+          ]}
         />
       );
 
@@ -857,7 +861,13 @@ describe('Log viewer components', () => {
       };
 
       try {
-        render(<LogEntryList entries={entries} virtualListComponent={asVirtualList(VirtualList)} RowComponent={() => <div />} />);
+        render(
+          <LogEntryList
+            entries={entries}
+            virtualListComponent={asVirtualList(VirtualList)}
+            RowComponent={() => <div />}
+          />
+        );
         expect(captured.style?.height).toBeUndefined();
       } finally {
         Object.defineProperty(window, 'innerHeight', { value: originalInnerHeight, configurable: true });

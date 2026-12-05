@@ -1,7 +1,11 @@
 import type { ParsedLogEntry } from '../utils/logViewerParser';
 import { buildVisibleEntries, mapDiagnosticsToEntries, orderDiagnostics } from '../utils/logViewerDiagnostics';
 
-const makeEntry = (id: number, lineNumber: number | undefined, category: ParsedLogEntry['category']): ParsedLogEntry => ({
+const makeEntry = (
+  id: number,
+  lineNumber: number | undefined,
+  category: ParsedLogEntry['category']
+): ParsedLogEntry => ({
   id,
   timestamp: '00:00:00.000',
   type: 'INFO',
@@ -21,21 +25,11 @@ describe('logViewerDiagnostics', () => {
       { code: 'suspicious_error_payload', severity: 'warning', summary: 'second', line: 8 }
     ]);
 
-    expect(ordered.map(d => d.summary)).toEqual([
-      'first',
-      'second',
-      'third',
-      'unmapped-2',
-      'unmapped-1'
-    ]);
+    expect(ordered.map(d => d.summary)).toEqual(['first', 'second', 'third', 'unmapped-2', 'unmapped-1']);
   });
 
   it('maps diagnostic.line to ParsedLogEntry.lineNumber exactly (1-based) and keeps unmapped diagnostics', () => {
-    const entries: ParsedLogEntry[] = [
-      makeEntry(0, 1, 'other'),
-      makeEntry(1, 9, 'other'),
-      makeEntry(2, 10, 'other')
-    ];
+    const entries: ParsedLogEntry[] = [makeEntry(0, 1, 'other'), makeEntry(1, 9, 'other'), makeEntry(2, 10, 'other')];
     const result = mapDiagnosticsToEntries(entries, [
       { code: 'dml_failure', severity: 'warning', summary: 'mapped-10', line: 10 },
       { code: 'dml_failure', severity: 'warning', summary: 'mapped-1', line: 1 },
@@ -91,11 +85,7 @@ describe('logViewerDiagnostics', () => {
   });
 
   it('falls back to rendered row mapping when lineNumber mismatches and all rows have bracketed line numbers', () => {
-    const entries: ParsedLogEntry[] = [
-      makeEntry(0, 12, 'other'),
-      makeEntry(1, 13, 'other'),
-      makeEntry(2, 14, 'other')
-    ];
+    const entries: ParsedLogEntry[] = [makeEntry(0, 12, 'other'), makeEntry(1, 13, 'other'), makeEntry(2, 14, 'other')];
     const result = mapDiagnosticsToEntries(entries, [
       { code: 'dml_failure', severity: 'warning', summary: 'exact-line', line: 13 },
       { code: 'dml_failure', severity: 'warning', summary: 'fallback-line', line: 2 },
@@ -135,11 +125,7 @@ describe('logViewerDiagnostics', () => {
   });
 
   it('keeps active mapped row visible when row filter would hide it', () => {
-    const entries: ParsedLogEntry[] = [
-      makeEntry(0, 1, 'other'),
-      makeEntry(1, 2, 'error'),
-      makeEntry(2, 3, 'other')
-    ];
+    const entries: ParsedLogEntry[] = [makeEntry(0, 1, 'other'), makeEntry(1, 2, 'error'), makeEntry(2, 3, 'other')];
     const result = mapDiagnosticsToEntries(entries, [
       { code: 'fatal_exception', severity: 'error', summary: 'goes-to-row-1', line: 1 },
       { code: 'dml_failure', severity: 'warning', summary: 'goes-to-row-2', line: 2 }
@@ -156,21 +142,14 @@ describe('logViewerDiagnostics', () => {
   });
 
   it('maps multiple diagnostics with duplicate lineNumber to the first matching row only', () => {
-    const entries: ParsedLogEntry[] = [
-      makeEntry(0, 11, 'error'),
-      makeEntry(1, 11, 'other'),
-      makeEntry(2, 12, 'other')
-    ];
+    const entries: ParsedLogEntry[] = [makeEntry(0, 11, 'error'), makeEntry(1, 11, 'other'), makeEntry(2, 12, 'other')];
     const result = mapDiagnosticsToEntries(entries, [
       { code: 'fatal_exception', severity: 'error', summary: 'for-11-primary', line: 11 },
       { code: 'dml_failure', severity: 'warning', summary: 'for-11-secondary', line: 11 },
       { code: 'rollback_detected', severity: 'warning', summary: 'for-12', line: 12 }
     ]);
 
-    expect(result.mappedEntries[0]!.diagnostics.map(d => d.summary)).toEqual([
-      'for-11-primary',
-      'for-11-secondary'
-    ]);
+    expect(result.mappedEntries[0]!.diagnostics.map(d => d.summary)).toEqual(['for-11-primary', 'for-11-secondary']);
     expect(result.mappedEntries[1]!.diagnostics).toEqual([]);
     expect(result.mappedEntries[2]!.diagnostics).toEqual([
       expect.objectContaining({ summary: 'for-12', mappedEntryId: 2 })
@@ -221,10 +200,7 @@ describe('logViewerDiagnostics', () => {
   });
 
   it('does not force visibility when active diagnostic is unmapped or lacks mappedEntryId', () => {
-    const entries: ParsedLogEntry[] = [
-      makeEntry(0, 1, 'other'),
-      makeEntry(1, 2, 'other')
-    ];
+    const entries: ParsedLogEntry[] = [makeEntry(0, 1, 'other'), makeEntry(1, 2, 'other')];
     const result = mapDiagnosticsToEntries(entries, [
       { code: 'fatal_exception', severity: 'error', summary: 'unmapped-line', line: 99 },
       { code: 'dml_failure', severity: 'warning', summary: 'unmapped-no-line' }
@@ -240,7 +216,7 @@ describe('logViewerDiagnostics', () => {
     expect(visible).toEqual([]);
   });
 
-  it('carries the mapped error entry\'s own message and ignores an unrelated event on the same line', () => {
+  it("carries the mapped error entry's own message and ignores an unrelated event on the same line", () => {
     const entries: ParsedLogEntry[] = [
       {
         id: 0,
@@ -272,7 +248,13 @@ describe('logViewerDiagnostics', () => {
     ];
 
     const result = mapDiagnosticsToEntries(entries, [
-      { code: 'fatal_exception', severity: 'error', summary: 'Fatal exception', line: 5, eventType: 'EXCEPTION_THROWN' },
+      {
+        code: 'fatal_exception',
+        severity: 'error',
+        summary: 'Fatal exception',
+        line: 5,
+        eventType: 'EXCEPTION_THROWN'
+      },
       { code: 'dml_failure', severity: 'error', summary: 'DML failure', line: 9 }
     ]);
 

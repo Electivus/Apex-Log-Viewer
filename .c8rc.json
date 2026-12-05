@@ -5,15 +5,7 @@
   "functions": 9,
   "lines": 40,
   "statements": 40,
-  "include": [
-    "apps/vscode-extension/src/**",
-    "packages/core/src/**",
-    "packages/protocol/src/**"
-  ],
+  "include": ["apps/vscode-extension/src/**", "packages/core/src/**", "packages/protocol/src/**"],
   "exclude-after-remap": true,
-  "exclude": [
-    "apps/vscode-extension/src/test/**",
-    "apps/vscode-extension/src/node-test/**",
-    "**/*.d.ts"
-  ]
+  "exclude": ["apps/vscode-extension/src/test/**", "apps/vscode-extension/src/node-test/**", "**/*.d.ts"]
 }

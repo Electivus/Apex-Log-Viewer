@@ -246,7 +246,9 @@ function applyGlobalFetchProxyDispatcher(env: NodeJS.ProcessEnv): void {
 export function resolveVsCodeUserProxySettings(env: NodeJS.ProcessEnv = process.env): Record<string, unknown> {
   const config = resolveE2eProxyConfig(env);
   const explicitAuthorization = readEnvValue(['ALV_E2E_PROXY_AUTHORIZATION'], env);
-  const hasEmbeddedProxyCredentials = Boolean(config.proxyUrl && config.proxyServer && config.proxyUrl !== config.proxyServer);
+  const hasEmbeddedProxyCredentials = Boolean(
+    config.proxyUrl && config.proxyServer && config.proxyUrl !== config.proxyServer
+  );
   const settings: Record<string, unknown> = {};
 
   if (config.proxyUrl) {

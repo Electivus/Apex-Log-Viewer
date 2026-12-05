@@ -12,7 +12,5 @@
     "apps/vscode-extension/src/shared/**/*.ts",
     "apps/vscode-extension/src/shared/**/*.tsx"
   ],
-  "exclude": [
-    "packages/webview/src/__tests__/styleMock.js"
-  ]
+  "exclude": ["packages/webview/src/__tests__/styleMock.js"]
 }

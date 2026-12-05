@@ -1309,7 +1309,9 @@ suite('traceflags user management', () => {
 
     assert.equal(created.id, '7dl000000000999AAA');
     assert.ok(
-      httpCalls.some(call => call.method === 'POST' && call.path.endsWith('/services/data/v66.0/tooling/sobjects/DebugLevel')),
+      httpCalls.some(
+        call => call.method === 'POST' && call.path.endsWith('/services/data/v66.0/tooling/sobjects/DebugLevel')
+      ),
       'expected DebugLevel tooling create request'
     );
     assert.ok(
@@ -1366,13 +1368,22 @@ suite('traceflags user management', () => {
 
     assert.equal(created.id, '7dl000000000fallbackAAA');
     assert.equal(getEffectiveApiVersion(legacyAuth), '64.0');
-    assert.equal(calls.filter(call => call.path.endsWith('/services/data/v66.0/tooling/sobjects/DebugLevel')).length, 1);
-    assert.equal(calls.filter(call => call.path.endsWith('/services/data/v64.0/tooling/sobjects/DebugLevel')).length, 1);
+    assert.equal(
+      calls.filter(call => call.path.endsWith('/services/data/v66.0/tooling/sobjects/DebugLevel')).length,
+      1
+    );
+    assert.equal(
+      calls.filter(call => call.path.endsWith('/services/data/v64.0/tooling/sobjects/DebugLevel')).length,
+      1
+    );
   });
 
   test('updateDebugLevel updates the tooling record with the full editable DebugLevel payload', async () => {
     const calls = installHttpsStub(req => {
-      if (req.method === 'PATCH' && req.path.endsWith('/services/data/v64.0/tooling/sobjects/DebugLevel/7dl000000000001AAA')) {
+      if (
+        req.method === 'PATCH' &&
+        req.path.endsWith('/services/data/v64.0/tooling/sobjects/DebugLevel/7dl000000000001AAA')
+      ) {
         const parsed = JSON.parse(req.body);
         assert.equal(parsed.DeveloperName, 'ALV_CUSTOM');
         assert.equal(parsed.MasterLabel, 'ALV Custom');
@@ -1413,7 +1424,10 @@ suite('traceflags user management', () => {
       username: 'tooling.write.update@example.com'
     };
     const calls = installHttpsStub(req => {
-      if (req.method === 'PATCH' && req.path.endsWith('/services/data/v66.0/tooling/sobjects/DebugLevel/7dl000000000001AAA')) {
+      if (
+        req.method === 'PATCH' &&
+        req.path.endsWith('/services/data/v66.0/tooling/sobjects/DebugLevel/7dl000000000001AAA')
+      ) {
         return {
           statusCode: 404,
           body: [{ errorCode: 'NOT_FOUND', message: 'The requested resource does not exist' }]
@@ -1425,7 +1439,10 @@ suite('traceflags user management', () => {
           body: [{ version: '64.0' }]
         };
       }
-      if (req.method === 'PATCH' && req.path.endsWith('/services/data/v64.0/tooling/sobjects/DebugLevel/7dl000000000001AAA')) {
+      if (
+        req.method === 'PATCH' &&
+        req.path.endsWith('/services/data/v64.0/tooling/sobjects/DebugLevel/7dl000000000001AAA')
+      ) {
         return { statusCode: 204 };
       }
       throw new Error(`Unexpected request: ${req.method} ${req.path}`);
@@ -1450,11 +1467,13 @@ suite('traceflags user management', () => {
 
     assert.equal(getEffectiveApiVersion(legacyAuth), '64.0');
     assert.equal(
-      calls.filter(call => call.path.endsWith('/services/data/v66.0/tooling/sobjects/DebugLevel/7dl000000000001AAA')).length,
+      calls.filter(call => call.path.endsWith('/services/data/v66.0/tooling/sobjects/DebugLevel/7dl000000000001AAA'))
+        .length,
       1
     );
     assert.equal(
-      calls.filter(call => call.path.endsWith('/services/data/v64.0/tooling/sobjects/DebugLevel/7dl000000000001AAA')).length,
+      calls.filter(call => call.path.endsWith('/services/data/v64.0/tooling/sobjects/DebugLevel/7dl000000000001AAA'))
+        .length,
       1
     );
   });
@@ -1468,7 +1487,10 @@ suite('traceflags user management', () => {
           body: [{ version: '60.0' }, { version: '66.0' }]
         };
       }
-      if (req.method === 'DELETE' && req.path.endsWith('/services/data/v66.0/tooling/sobjects/DebugLevel/7dl000000000001AAA')) {
+      if (
+        req.method === 'DELETE' &&
+        req.path.endsWith('/services/data/v66.0/tooling/sobjects/DebugLevel/7dl000000000001AAA')
+      ) {
         return { statusCode: 204 };
       }
       throw new Error(`Unexpected request: ${req.method} ${req.path}`);
@@ -1481,7 +1503,9 @@ suite('traceflags user management', () => {
     );
     assert.ok(
       httpCalls.some(
-        call => call.method === 'DELETE' && call.path.endsWith('/services/data/v66.0/tooling/sobjects/DebugLevel/7dl000000000001AAA')
+        call =>
+          call.method === 'DELETE' &&
+          call.path.endsWith('/services/data/v66.0/tooling/sobjects/DebugLevel/7dl000000000001AAA')
       ),
       'expected DebugLevel tooling delete request'
     );
@@ -1495,7 +1519,10 @@ suite('traceflags user management', () => {
       username: 'tooling.write.delete@example.com'
     };
     const calls = installHttpsStub(req => {
-      if (req.method === 'DELETE' && req.path.endsWith('/services/data/v66.0/tooling/sobjects/DebugLevel/7dl000000000001AAA')) {
+      if (
+        req.method === 'DELETE' &&
+        req.path.endsWith('/services/data/v66.0/tooling/sobjects/DebugLevel/7dl000000000001AAA')
+      ) {
         return {
           statusCode: 404,
           body: [{ errorCode: 'NOT_FOUND', message: 'The requested resource does not exist' }]
@@ -1507,7 +1534,10 @@ suite('traceflags user management', () => {
           body: [{ version: '64.0' }]
         };
       }
-      if (req.method === 'DELETE' && req.path.endsWith('/services/data/v64.0/tooling/sobjects/DebugLevel/7dl000000000001AAA')) {
+      if (
+        req.method === 'DELETE' &&
+        req.path.endsWith('/services/data/v64.0/tooling/sobjects/DebugLevel/7dl000000000001AAA')
+      ) {
         return { statusCode: 204 };
       }
       throw new Error(`Unexpected request: ${req.method} ${req.path}`);
@@ -1517,11 +1547,13 @@ suite('traceflags user management', () => {
 
     assert.equal(getEffectiveApiVersion(legacyAuth), '64.0');
     assert.equal(
-      calls.filter(call => call.path.endsWith('/services/data/v66.0/tooling/sobjects/DebugLevel/7dl000000000001AAA')).length,
+      calls.filter(call => call.path.endsWith('/services/data/v66.0/tooling/sobjects/DebugLevel/7dl000000000001AAA'))
+        .length,
       1
     );
     assert.equal(
-      calls.filter(call => call.path.endsWith('/services/data/v64.0/tooling/sobjects/DebugLevel/7dl000000000001AAA')).length,
+      calls.filter(call => call.path.endsWith('/services/data/v64.0/tooling/sobjects/DebugLevel/7dl000000000001AAA'))
+        .length,
       1
     );
   });

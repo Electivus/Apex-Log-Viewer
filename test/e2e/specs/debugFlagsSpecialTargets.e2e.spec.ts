@@ -1,9 +1,5 @@
 import { test } from '../fixtures/alvNoSeed';
-import {
-  getOrgAuth,
-  removeDebugTraceFlagsByTracedEntityId,
-  resolveSpecialTraceFlagTarget
-} from '../utils/tooling';
+import { getOrgAuth, removeDebugTraceFlagsByTracedEntityId, resolveSpecialTraceFlagTarget } from '../utils/tooling';
 import { assertSpecialTargetBehavior, openDebugFlagsFromLogs } from './debugFlagsPanel.shared';
 
 test('supports special trace flag targets in the debug flags panel', async ({ scratchAlias, vscodePage }) => {

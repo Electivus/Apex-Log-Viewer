@@ -693,9 +693,7 @@ describe('openView', () => {
   test('keeps the picker prefix and opens the view named exactly as requested', async () => {
     const fake = createFakePage([false], {
       labelsFor: query =>
-        query.startsWith('view ')
-          ? ['Apex Logs', 'Apex Tail', 'Apex Tail']
-          : [query.replace(/^>\s*/, '')]
+        query.startsWith('view ') ? ['Apex Logs', 'Apex Tail', 'Apex Tail'] : [query.replace(/^>\s*/, '')]
     });
 
     await openView(fake.page, 'Apex Tail');

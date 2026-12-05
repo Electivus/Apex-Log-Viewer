@@ -8,11 +8,7 @@
   "updateRemoteUserUID": true,
   "customizations": {
     "vscode": {
-      "extensions": [
-        "dbaeumer.vscode-eslint",
-        "esbenp.prettier-vscode",
-        "salesforce.salesforcedx-vscode"
-      ],
+      "extensions": ["dbaeumer.vscode-eslint", "esbenp.prettier-vscode", "salesforce.salesforcedx-vscode"],
       "settings": {
         "npm.packageManager": "npm",
         "editor.formatOnSave": true

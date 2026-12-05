@@ -23,7 +23,12 @@ async function findFileNamed(rootDir: string, fileName: string): Promise<string 
   return undefined;
 }
 
-test('logs sync --json downloads the seeded Apex log into the workspace cache', async ({ syncLogs, workspacePath, seededLog, scratchAlias }) => {
+test('logs sync --json downloads the seeded Apex log into the workspace cache', async ({
+  syncLogs,
+  workspacePath,
+  seededLog,
+  scratchAlias
+}) => {
   const scratchAuth = await getOrgAuth(scratchAlias);
   const { result, json } = await syncLogs();
 
@@ -53,7 +58,12 @@ test('logs sync --json downloads the seeded Apex log into the workspace cache', 
   expect(seededLogPath).toBeTruthy();
 });
 
-test('logs status --json reports sync metadata for the seeded scratch org', async ({ runCli, seededLog, syncLogs, scratchAlias }) => {
+test('logs status --json reports sync metadata for the seeded scratch org', async ({
+  runCli,
+  seededLog,
+  syncLogs,
+  scratchAlias
+}) => {
   const { json: syncJson } = await syncLogs();
   const result = await runCli(['log', 'status', '--json', '--target-org', scratchAlias]);
   const json = sfJsonResult(result);

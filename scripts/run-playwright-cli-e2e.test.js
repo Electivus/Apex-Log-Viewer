@@ -139,10 +139,7 @@ test('resolvePlaywrightEnv passes the local sf plugin bin to Playwright', () => 
 
   assert.equal(env.EXISTING, '1');
   assert.equal(env.ALV_SF_BIN_PATH, '/opt/salesforce/bin/sf');
-  assert.equal(
-    env.ALV_ELECTIVUS_PLUGIN_BIN_PATH,
-    path.join(repoRoot, 'packages', 'sf-plugin', 'bin', 'run.js')
-  );
+  assert.equal(env.ALV_ELECTIVUS_PLUGIN_BIN_PATH, path.join(repoRoot, 'packages', 'sf-plugin', 'bin', 'run.js'));
   cleanupTempRepo(repoRoot);
 });
 
@@ -272,9 +269,9 @@ test('resolvePlaywrightInvocation validates PLAYWRIGHT_RETRIES when provided', (
     /PLAYWRIGHT_RETRIES/
   );
   assert.deepEqual(
-    runner.resolvePlaywrightInvocation([], { env: { PLAYWRIGHT_RETRIES: '2' } }).args.filter(arg =>
-      String(arg).startsWith('--retries=')
-    ),
+    runner
+      .resolvePlaywrightInvocation([], { env: { PLAYWRIGHT_RETRIES: '2' } })
+      .args.filter(arg => String(arg).startsWith('--retries=')),
     ['--retries=2']
   );
 });
@@ -353,9 +350,15 @@ test('resolvePlaywrightInvocation passes PLAYWRIGHT_SHUFFLE as a seed that a spe
     ]);
 
     const random = runner.resolvePlaywrightInvocation([spec], { env: { PLAYWRIGHT_SHUFFLE: 'random' }, repoRoot });
-    assert.match(random.args.find(arg => String(arg).startsWith('--shuffle')), /^--shuffle=\d+$/);
+    assert.match(
+      random.args.find(arg => String(arg).startsWith('--shuffle')),
+      /^--shuffle=\d+$/
+    );
 
-    const explicit = runner.resolvePlaywrightInvocation(['--shuffle=7'], { env: { PLAYWRIGHT_SHUFFLE: '42' }, repoRoot });
+    const explicit = runner.resolvePlaywrightInvocation(['--shuffle=7'], {
+      env: { PLAYWRIGHT_SHUFFLE: '42' },
+      repoRoot
+    });
     assert.deepEqual(
       explicit.args.filter(arg => String(arg).startsWith('--shuffle')),
       ['--shuffle=7']

@@ -1,36 +1,44 @@
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const path = require("node:path");
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
 
-const repoRoot = path.resolve(__dirname, "..");
-const fixturePath = path.join(repoRoot, "apps", "vscode-extension", "src", "test", "fixtures", "eslintTypeAware.fixture.ts");
+const repoRoot = path.resolve(__dirname, '..');
+const fixturePath = path.join(
+  repoRoot,
+  'apps',
+  'vscode-extension',
+  'src',
+  'test',
+  'fixtures',
+  'eslintTypeAware.fixture.ts'
+);
 
-test("repo ESLint config reports floating promises in TypeScript files", async () => {
-  const { ESLint } = require("eslint");
+test('repo ESLint config reports floating promises in TypeScript files', async () => {
+  const { ESLint } = require('eslint');
   const eslint = new ESLint({
     cwd: repoRoot,
-    overrideConfigFile: path.join(repoRoot, "eslint.config.mjs"),
-    ignore: false,
+    overrideConfigFile: path.join(repoRoot, 'eslint.config.mjs'),
+    ignore: false
   });
 
   const [result] = await eslint.lintFiles([fixturePath]);
   const floatingPromiseMessage = result.messages.find(
-    (message) => message.ruleId === "@typescript-eslint/no-floating-promises",
+    message => message.ruleId === '@typescript-eslint/no-floating-promises'
   );
 
   assert.ok(
     floatingPromiseMessage,
-    `Expected @typescript-eslint/no-floating-promises, got ${JSON.stringify(result.messages, null, 2)}`,
+    `Expected @typescript-eslint/no-floating-promises, got ${JSON.stringify(result.messages, null, 2)}`
   );
 });
 
-test("lint configures every tracked JavaScript and TypeScript file", async () => {
-  const { ESLint } = require("eslint");
-  const { trackedCodeFiles } = await import("./lint.mjs");
+test('lint configures every tracked JavaScript and TypeScript file', async () => {
+  const { ESLint } = require('eslint');
+  const { trackedCodeFiles } = await import('./lint.mjs');
   const eslint = new ESLint({ cwd: repoRoot });
   const unlinted = [];
   for (const file of trackedCodeFiles(repoRoot)) {
-    if (!file.startsWith("plugins/") && file !== path.relative(repoRoot, fixturePath).split(path.sep).join("/")) {
+    if (!file.startsWith('plugins/') && file !== path.relative(repoRoot, fixturePath).split(path.sep).join('/')) {
       if ((await eslint.calculateConfigForFile(file)) === undefined) {
         unlinted.push(file);
       }
@@ -40,30 +48,30 @@ test("lint configures every tracked JavaScript and TypeScript file", async () =>
   assert.deepEqual(unlinted, []);
 });
 
-test("lint reports a name a script calls without importing it", async () => {
-  const { ESLint } = require("eslint");
+test('lint reports a name a script calls without importing it', async () => {
+  const { ESLint } = require('eslint');
   const eslint = new ESLint({ cwd: repoRoot });
   const [result] = await eslint.lintText(
     "const { rmSync } = require('fs');\nif (!existsSync('app.vsix')) rmSync('out', { recursive: true });\n",
-    { filePath: path.join(repoRoot, "scripts", "lint-probe.js") },
+    { filePath: path.join(repoRoot, 'scripts', 'lint-probe.js') }
   );
 
   assert.deepEqual(
     result.messages.map(({ ruleId, line }) => ({ ruleId, line })),
-    [{ ruleId: "no-undef", line: 2 }],
+    [{ ruleId: 'no-undef', line: 2 }]
   );
 });
 
-test("lint applies no-base-to-string to every tracked TypeScript file", async () => {
-  const { ESLint } = require("eslint");
-  const { trackedCodeFiles } = await import("./lint.mjs");
+test('lint applies no-base-to-string to every tracked TypeScript file', async () => {
+  const { ESLint } = require('eslint');
+  const { trackedCodeFiles } = await import('./lint.mjs');
   const eslint = new ESLint({ cwd: repoRoot });
   const off = [];
   for (const file of trackedCodeFiles(repoRoot)) {
     if (/\.(?:[cm]?ts|tsx)$/.test(file)) {
       // undefined: ESLint ignores the file.
       const config = await eslint.calculateConfigForFile(file);
-      if (config && config.rules?.["@typescript-eslint/no-base-to-string"]?.[0] !== 2) {
+      if (config && config.rules?.['@typescript-eslint/no-base-to-string']?.[0] !== 2) {
         off.push(file);
       }
     }

@@ -132,9 +132,7 @@ suite('listDebugLevels', () => {
             queryCalls++;
             res.statusCode = 200;
             const records =
-              queryCalls === 1
-                ? [{ DeveloperName: 'DL1' }]
-                : [{ DeveloperName: 'DL1' }, { DeveloperName: 'DL2' }];
+              queryCalls === 1 ? [{ DeveloperName: 'DL1' }] : [{ DeveloperName: 'DL1' }, { DeveloperName: 'DL2' }];
             res.emit('data', Buffer.from(JSON.stringify({ records })));
             res.emit('end');
             return;

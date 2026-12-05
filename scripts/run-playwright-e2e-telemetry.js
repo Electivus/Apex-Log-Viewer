@@ -119,11 +119,7 @@ async function queryTelemetryForRun(workspaceCustomerId, componentResourceId, ru
   return queryWorkspace(workspaceCustomerId, query);
 }
 
-async function prepareTelemetryValidationContext(
-  config,
-  component,
-  resolveWorkspaceInfoImpl = resolveWorkspaceInfo
-) {
+async function prepareTelemetryValidationContext(config, component, resolveWorkspaceInfoImpl = resolveWorkspaceInfo) {
   const workspace = await resolveWorkspaceInfoImpl({
     ...config,
     workspaceResourceId: component.workspaceResourceId || config.workspaceResourceId
@@ -198,14 +194,7 @@ function resolvePlaywrightChildInvocation(extraArgs, env = process.env, repoRoot
   if (envFlag('ALV_E2E_TELEMETRY_PROXY_LAB', env)) {
     return {
       command: process.execPath,
-      args: [
-        path.join(repoRoot, 'scripts', 'run-e2e-proxy-lab.js'),
-        'npm',
-        'run',
-        'test:e2e',
-        '--',
-        ...extraArgs
-      ]
+      args: [path.join(repoRoot, 'scripts', 'run-e2e-proxy-lab.js'), 'npm', 'run', 'test:e2e', '--', ...extraArgs]
     };
   }
 

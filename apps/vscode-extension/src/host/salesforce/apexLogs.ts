@@ -33,11 +33,7 @@ function toAbsoluteUrl(auth: OrgAuth, maybeRelative: string): string {
   return value.startsWith('/') ? `${base}${value}` : `${base}/${value}`;
 }
 
-function queryTooling<TRecord>(
-  auth: OrgAuth,
-  soql: string,
-  signal?: AbortSignal
-): Promise<QueryResponse<TRecord>> {
+function queryTooling<TRecord>(auth: OrgAuth, soql: string, signal?: AbortSignal): Promise<QueryResponse<TRecord>> {
   const encoded = encodeURIComponent(soql);
   const url = `${auth.instanceUrl}/services/data/v${getEffectiveApiVersion(auth)}/tooling/query?q=${encoded}`;
   return httpsRequestWith401Retry(

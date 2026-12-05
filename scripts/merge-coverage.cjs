@@ -58,6 +58,4 @@ for (const { type, options } of reporterConfigs) {
 }
 
 console.log('[coverage-merge] combined coverage reports are ready. Relatório consolidado:');
-reports
-  .create('text', { skipEmpty: false, skipFull: false })
-  .execute(context);
+reports.create('text', { skipEmpty: false, skipFull: false }).execute(context);

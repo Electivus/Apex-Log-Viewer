@@ -7,15 +7,9 @@ const { pathToFileURL } = require('node:url');
 
 const modulePath = path.join(__dirname, 'publish-npm-package-if-needed.mjs');
 
-function writePackageManifest(rootDir, {
-  name = '@electivus/apex-log-viewer-linux-x64',
-  version = '0.1.1'
-} = {}) {
+function writePackageManifest(rootDir, { name = '@electivus/apex-log-viewer-linux-x64', version = '0.1.1' } = {}) {
   fs.mkdirSync(rootDir, { recursive: true });
-  fs.writeFileSync(
-    path.join(rootDir, 'package.json'),
-    JSON.stringify({ name, version }, null, 2)
-  );
+  fs.writeFileSync(path.join(rootDir, 'package.json'), JSON.stringify({ name, version }, null, 2));
 }
 
 test('publishPackageIfNeeded skips npm publish when the package version already exists', async () => {
@@ -41,9 +35,7 @@ test('publishPackageIfNeeded skips npm publish when the package version already 
       }
     });
 
-    assert.deepEqual(calls, [
-      ['view', '@electivus/apex-log-viewer-linux-x64@0.1.1', 'version', '--json']
-    ]);
+    assert.deepEqual(calls, [['view', '@electivus/apex-log-viewer-linux-x64@0.1.1', 'version', '--json']]);
     assert.equal(result.published, false);
     assert.equal(result.name, '@electivus/apex-log-viewer-linux-x64');
     assert.equal(result.version, '0.1.1');
@@ -102,8 +94,5 @@ test('isDirectExecution resolves relative CLI paths consistently with other repo
     mod.isDirectExecution('scripts/publish-npm-package-if-needed.mjs', pathToFileURL(modulePath).href),
     true
   );
-  assert.equal(
-    mod.isDirectExecution('scripts/not-this-script.mjs', pathToFileURL(modulePath).href),
-    false
-  );
+  assert.equal(mod.isDirectExecution('scripts/not-this-script.mjs', pathToFileURL(modulePath).href), false);
 });

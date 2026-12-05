@@ -1,56 +1,50 @@
-"use strict";
+'use strict';
 
-const { mkdirSync } = require("node:fs");
-const path = require("node:path");
-const { spawn } = require("node:child_process");
-const { envFlag } = require("./env-flag");
+const { mkdirSync } = require('node:fs');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { envFlag } = require('./env-flag');
 
 function isCoverageEnabled(argv, env) {
-  return argv.includes("--coverage") || envFlag("ENABLE_COVERAGE", env);
+  return argv.includes('--coverage') || envFlag('ENABLE_COVERAGE', env);
 }
 
-function createRunnerPlan({
-  argv,
-  env,
-  execPath,
-  repoRoot,
-  resolveModule = require.resolve,
-}) {
+function createRunnerPlan({ argv, env, execPath, repoRoot, resolveModule = require.resolve }) {
   const nextEnv = { ...(env || {}) };
-  const forwardArgs = (argv || []).filter((arg) => arg !== "--coverage");
-  const runnerScript = path.join(repoRoot, "scripts", "run-tests.js");
+  const forwardArgs = (argv || []).filter(arg => arg !== '--coverage');
+  const runnerScript = path.join(repoRoot, 'scripts', 'run-tests.js');
 
   if (!isCoverageEnabled(argv || [], nextEnv)) {
     return {
       command: execPath,
       args: [runnerScript, ...forwardArgs],
-      env: nextEnv,
+      env: nextEnv
     };
   }
 
-  const reportDir = path.join(repoRoot, "coverage", "extension");
+  const reportDir = path.join(repoRoot, 'coverage', 'extension');
 
   return {
     command: execPath,
     args: [
-      "--enable-source-maps",
-      resolveModule("c8/bin/c8.js"),
-      "--report-dir",
+      '--enable-source-maps',
+      resolveModule('c8/bin/c8.js'),
+      '--report-dir',
       reportDir,
-      "--reporter",
-      "json",
-      "--reporter",
-      "json-summary",
-      "--reporter",
-      "lcovonly",
-      "--reporter",
-      "html",
+      '--reporter',
+      'json',
+      '--reporter',
+      'json-summary',
+      '--reporter',
+      'lcovonly',
+      '--reporter',
+      'html',
       execPath,
       runnerScript,
-      ...forwardArgs,
+      ...forwardArgs
     ],
     env: nextEnv,
-    reportDir,
+    reportDir
   };
 }
 
@@ -60,11 +54,11 @@ function run(plan) {
   }
 
   const child = spawn(plan.command, plan.args, {
-    stdio: "inherit",
-    env: plan.env,
+    stdio: 'inherit',
+    env: plan.env
   });
 
-  child.on("exit", (code, signal) => {
+  child.on('exit', (code, signal) => {
     if (signal) {
       process.kill(process.pid, signal);
       return;
@@ -72,7 +66,7 @@ function run(plan) {
     process.exit(code ?? 1);
   });
 
-  child.on("error", (error) => {
+  child.on('error', error => {
     console.error(error);
     process.exit(1);
   });
@@ -84,12 +78,12 @@ if (require.main === module) {
       argv: process.argv.slice(2),
       env: process.env,
       execPath: process.execPath,
-      repoRoot: path.resolve(__dirname, ".."),
+      repoRoot: path.resolve(__dirname, '..')
     })
   );
 }
 
 module.exports = {
   createRunnerPlan,
-  run,
+  run
 };

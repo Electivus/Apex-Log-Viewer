@@ -26,8 +26,7 @@ async function main() {
   console.log('Generated:', path.relative(root, png128Path), 'and', path.relative(root, png256Path));
 }
 
-main().catch((err) => {
+main().catch(err => {
   console.error(err);
   process.exit(1);
 });
-

@@ -243,7 +243,9 @@ async function ensureDebugLevelId(auth: OrgAuth, debugLevelName: string): Promis
     const dlQuery = await timeE2eStep(`tooling.ensureTraceFlag:${debugLevelName}:queryDebugLevel`, async () => {
       return await requestJson(auth, 'GET', `/services/data/v${apiVersion}/tooling/query?q=${dlSoql}`);
     });
-    const existingDebugLevelId: string | undefined = Array.isArray(dlQuery?.records) ? dlQuery.records[0]?.Id : undefined;
+    const existingDebugLevelId: string | undefined = Array.isArray(dlQuery?.records)
+      ? dlQuery.records[0]?.Id
+      : undefined;
     if (existingDebugLevelId) {
       return existingDebugLevelId;
     }
@@ -377,7 +379,7 @@ function escapeSoqlLikeLiteral(value: string): string {
     switch (character) {
       case '\\':
         return '\\\\';
-      case '\'':
+      case "'":
         return "\\'";
       case '%':
         return '\\%';
@@ -516,7 +518,9 @@ async function findActiveUsersBySearchToken(
 
 async function findActiveUsersByType(auth: OrgAuth, userType: string): Promise<Array<{ id: string; name: string }>> {
   const userTypeEsc = escapeSoqlLiteral(userType);
-  const soql = encodeURIComponent(`SELECT Id, Name FROM User WHERE UserType = '${userTypeEsc}' AND IsActive = true ORDER BY Id LIMIT 200`);
+  const soql = encodeURIComponent(
+    `SELECT Id, Name FROM User WHERE UserType = '${userTypeEsc}' AND IsActive = true ORDER BY Id LIMIT 200`
+  );
   const response = await requestJson(auth, 'GET', `/services/data/v${auth.apiVersion}/query?q=${soql}`);
   const records: unknown[] = Array.isArray(response?.records) ? response.records : [];
   const seen = new Set<string>();
@@ -954,7 +958,11 @@ export async function executeAnonymousApex(
   }
 }
 
-export async function findRecentApexLogId(auth: OrgAuth, _startedAtMs: number, marker: string): Promise<string | undefined> {
+export async function findRecentApexLogId(
+  auth: OrgAuth,
+  _startedAtMs: number,
+  marker: string
+): Promise<string | undefined> {
   const userId = await getCurrentUserId(auth);
   return await withToolingConnection(auth, async connection => {
     const soql = `SELECT Id, StartTime FROM ApexLog WHERE LogUserId = '${userId}' ORDER BY StartTime DESC LIMIT 10`;

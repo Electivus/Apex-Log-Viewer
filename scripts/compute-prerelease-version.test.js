@@ -57,9 +57,7 @@ test('computeNextPrereleaseVersion advances from the manifest patch when it is a
 
   const nextVersion = mod.computeNextPrereleaseVersion({
     baseVersion: '0.43.5',
-    publishedVersions: [
-      { version: '0.43.4', targetPlatform: 'linux-x64', properties: prereleaseProperties() }
-    ]
+    publishedVersions: [{ version: '0.43.4', targetPlatform: 'linux-x64', properties: prereleaseProperties() }]
   });
 
   assert.equal(nextVersion, '0.43.6');
@@ -144,42 +142,43 @@ test('main reads the extension manifest and writes the computed version', async 
     fs.mkdirSync(path.join(repoRoot, 'apps', 'vscode-extension'), { recursive: true });
     fs.writeFileSync(
       path.join(repoRoot, 'apps', 'vscode-extension', 'package.json'),
-      JSON.stringify({
-        name: 'apex-log-viewer',
-        publisher: 'electivus',
-        version: '0.42.0'
-      }, null, 2)
+      JSON.stringify(
+        {
+          name: 'apex-log-viewer',
+          publisher: 'electivus',
+          version: '0.42.0'
+        },
+        null,
+        2
+      )
     );
 
-    const nextVersion = await mod.main(
-      ['--manifest', 'apps/vscode-extension/package.json'],
-      {
-        cwd: repoRoot,
-        stdout: {
-          write(chunk) {
-            stdout += chunk;
+    const nextVersion = await mod.main(['--manifest', 'apps/vscode-extension/package.json'], {
+      cwd: repoRoot,
+      stdout: {
+        write(chunk) {
+          stdout += chunk;
+        }
+      },
+      processExecPath: '/usr/bin/node',
+      vsceCliPath: '/repo/node_modules/@vscode/vsce/vsce',
+      async fetchImpl() {
+        return {
+          ok: true,
+          status: 200,
+          async json() {
+            return {
+              allVersions: {
+                '0.43.2': 'https://open-vsx.org/api/electivus/apex-log-viewer/0.43.2'
+              }
+            };
           }
-        },
-        processExecPath: '/usr/bin/node',
-        vsceCliPath: '/repo/node_modules/@vscode/vsce/vsce',
-        async fetchImpl() {
-          return {
-            ok: true,
-            status: 200,
-            async json() {
-              return {
-                allVersions: {
-                  '0.43.2': 'https://open-vsx.org/api/electivus/apex-log-viewer/0.43.2'
-                }
-              };
-            }
-          };
-        },
-        spawnSyncImpl: fakeSpawnSync({
-          marketplaceVersions: [{ version: '0.43.1', properties: prereleaseProperties() }]
-        })
-      }
-    );
+        };
+      },
+      spawnSyncImpl: fakeSpawnSync({
+        marketplaceVersions: [{ version: '0.43.1', properties: prereleaseProperties() }]
+      })
+    });
 
     assert.equal(nextVersion, '0.43.3');
     assert.equal(stdout, '0.43.3');
@@ -197,43 +196,44 @@ test('main counts repository tags when the stores still lag a publish that just 
     fs.mkdirSync(path.join(repoRoot, 'apps', 'vscode-extension'), { recursive: true });
     fs.writeFileSync(
       path.join(repoRoot, 'apps', 'vscode-extension', 'package.json'),
-      JSON.stringify({
-        name: 'apex-log-viewer',
-        publisher: 'electivus',
-        version: '0.54.0'
-      }, null, 2)
+      JSON.stringify(
+        {
+          name: 'apex-log-viewer',
+          publisher: 'electivus',
+          version: '0.54.0'
+        },
+        null,
+        2
+      )
     );
 
-    const nextVersion = await mod.main(
-      ['--manifest', 'apps/vscode-extension/package.json'],
-      {
-        cwd: repoRoot,
-        stdout: {
-          write(chunk) {
-            stdout += chunk;
+    const nextVersion = await mod.main(['--manifest', 'apps/vscode-extension/package.json'], {
+      cwd: repoRoot,
+      stdout: {
+        write(chunk) {
+          stdout += chunk;
+        }
+      },
+      processExecPath: '/usr/bin/node',
+      vsceCliPath: '/repo/node_modules/@vscode/vsce/vsce',
+      async fetchImpl() {
+        return {
+          ok: true,
+          status: 200,
+          async json() {
+            return {
+              allVersions: {
+                '0.55.4': 'https://open-vsx.org/api/electivus/apex-log-viewer/0.55.4'
+              }
+            };
           }
-        },
-        processExecPath: '/usr/bin/node',
-        vsceCliPath: '/repo/node_modules/@vscode/vsce/vsce',
-        async fetchImpl() {
-          return {
-            ok: true,
-            status: 200,
-            async json() {
-              return {
-                allVersions: {
-                  '0.55.4': 'https://open-vsx.org/api/electivus/apex-log-viewer/0.55.4'
-                }
-              };
-            }
-          };
-        },
-        spawnSyncImpl: fakeSpawnSync({
-          marketplaceVersions: [{ version: '0.55.4', properties: prereleaseProperties() }],
-          gitTags: ['v0.54.0', 'v0.55.4', 'v0.55.5', 'v0.55.9-beta', 'vnext']
-        })
-      }
-    );
+        };
+      },
+      spawnSyncImpl: fakeSpawnSync({
+        marketplaceVersions: [{ version: '0.55.4', properties: prereleaseProperties() }],
+        gitTags: ['v0.54.0', 'v0.55.4', 'v0.55.5', 'v0.55.9-beta', 'vnext']
+      })
+    });
 
     assert.equal(nextVersion, '0.55.6');
     assert.equal(stdout, '0.55.6');
@@ -251,33 +251,40 @@ test('main fails instead of computing a version when the repository tags cannot 
     fs.mkdirSync(path.join(repoRoot, 'apps', 'vscode-extension'), { recursive: true });
     fs.writeFileSync(
       path.join(repoRoot, 'apps', 'vscode-extension', 'package.json'),
-      JSON.stringify({
-        name: 'apex-log-viewer',
-        publisher: 'electivus',
-        version: '0.42.0'
-      }, null, 2)
+      JSON.stringify(
+        {
+          name: 'apex-log-viewer',
+          publisher: 'electivus',
+          version: '0.42.0'
+        },
+        null,
+        2
+      )
     );
 
     await assert.rejects(
-      mod.main(
-        ['--manifest', 'apps/vscode-extension/package.json'],
-        {
-          cwd: repoRoot,
-          stdout: {
-            write(chunk) {
-              stdout += chunk;
+      mod.main(['--manifest', 'apps/vscode-extension/package.json'], {
+        cwd: repoRoot,
+        stdout: {
+          write(chunk) {
+            stdout += chunk;
+          }
+        },
+        processExecPath: '/usr/bin/node',
+        vsceCliPath: '/repo/node_modules/@vscode/vsce/vsce',
+        async fetchImpl() {
+          return {
+            ok: true,
+            status: 200,
+            async json() {
+              return {};
             }
-          },
-          processExecPath: '/usr/bin/node',
-          vsceCliPath: '/repo/node_modules/@vscode/vsce/vsce',
-          async fetchImpl() {
-            return { ok: true, status: 200, async json() { return {}; } };
-          },
-          spawnSyncImpl: fakeSpawnSync({
-            gitResult: { status: 128, stdout: '', stderr: 'fatal: not a git repository' }
-          })
-        }
-      ),
+          };
+        },
+        spawnSyncImpl: fakeSpawnSync({
+          gitResult: { status: 128, stdout: '', stderr: 'fatal: not a git repository' }
+        })
+      }),
       /fatal: not a git repository/
     );
     assert.equal(stdout, '');
@@ -296,43 +303,44 @@ test('main warns and continues with Marketplace versions when Open VSX lookup fa
     fs.mkdirSync(path.join(repoRoot, 'apps', 'vscode-extension'), { recursive: true });
     fs.writeFileSync(
       path.join(repoRoot, 'apps', 'vscode-extension', 'package.json'),
-      JSON.stringify({
-        name: 'apex-log-viewer',
-        publisher: 'electivus',
-        version: '0.42.0'
-      }, null, 2)
+      JSON.stringify(
+        {
+          name: 'apex-log-viewer',
+          publisher: 'electivus',
+          version: '0.42.0'
+        },
+        null,
+        2
+      )
     );
 
-    const nextVersion = await mod.main(
-      ['--manifest', 'apps/vscode-extension/package.json'],
-      {
-        cwd: repoRoot,
-        stdout: {
-          write(chunk) {
-            stdout += chunk;
+    const nextVersion = await mod.main(['--manifest', 'apps/vscode-extension/package.json'], {
+      cwd: repoRoot,
+      stdout: {
+        write(chunk) {
+          stdout += chunk;
+        }
+      },
+      stderr: {
+        write(chunk) {
+          stderr += chunk;
+        }
+      },
+      processExecPath: '/usr/bin/node',
+      vsceCliPath: '/repo/node_modules/@vscode/vsce/vsce',
+      async fetchImpl() {
+        return {
+          ok: false,
+          status: 503,
+          async json() {
+            return {};
           }
-        },
-        stderr: {
-          write(chunk) {
-            stderr += chunk;
-          }
-        },
-        processExecPath: '/usr/bin/node',
-        vsceCliPath: '/repo/node_modules/@vscode/vsce/vsce',
-        async fetchImpl() {
-          return {
-            ok: false,
-            status: 503,
-            async json() {
-              return {};
-            }
-          };
-        },
-        spawnSyncImpl: fakeSpawnSync({
-          marketplaceVersions: [{ version: '0.43.1', properties: prereleaseProperties() }]
-        })
-      }
-    );
+        };
+      },
+      spawnSyncImpl: fakeSpawnSync({
+        marketplaceVersions: [{ version: '0.43.1', properties: prereleaseProperties() }]
+      })
+    });
 
     assert.equal(nextVersion, '0.43.2');
     assert.equal(stdout, '0.43.2');
