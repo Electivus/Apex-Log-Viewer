@@ -24,7 +24,10 @@ test('buildRunValidationQuery targets AppEvents in the workspace and filters by 
 
   assert.match(query, /\bAppEvents\b/);
   assert.match(query, /TimeGenerated > ago\(2h\)/);
-  assert.match(query, /_ResourceId =~ '\/subscriptions\/abc\/resourcegroups\/rg\/providers\/microsoft\.insights\/components\/appi-apex-log-viewer-telemetry-e2e-eastus'/);
+  assert.match(
+    query,
+    /_ResourceId =~ '\/subscriptions\/abc\/resourcegroups\/rg\/providers\/microsoft\.insights\/components\/appi-apex-log-viewer-telemetry-e2e-eastus'/
+  );
   assert.match(query, /parse_json\(Properties\)/);
   assert.match(query, /tostring\(props\["testRunId"\]\) == 'run-123'/);
   assert.match(query, /summarize events = sum\(coalesce\(tolong\(ItemCount\), 1\)\) by name = Name/);
@@ -285,14 +288,6 @@ test('resolvePlaywrightChildInvocation can run the Playwright child through the 
 
   assert.deepEqual(invocation, {
     command: process.execPath,
-    args: [
-      path.join(repoRoot, 'scripts', 'run-e2e-proxy-lab.js'),
-      'npm',
-      'run',
-      'test:e2e',
-      '--',
-      '--grep',
-      'logs'
-    ]
+    args: [path.join(repoRoot, 'scripts', 'run-e2e-proxy-lab.js'), 'npm', 'run', 'test:e2e', '--', '--grep', 'logs']
   });
 });

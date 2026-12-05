@@ -76,10 +76,7 @@
   }
 
   .match-highlight {
-    background-color: var(
-      --vscode-editor-findMatchHighlightBackground,
-      color-mix(in srgb, #facc15 45%, transparent)
-    );
+    background-color: var(--vscode-editor-findMatchHighlightBackground, color-mix(in srgb, #facc15 45%, transparent));
     color: var(--vscode-editor-findMatchHighlightForeground, #111827);
     border-radius: 0.35rem;
     padding: 0 0.35rem;

@@ -146,12 +146,21 @@ for (const scenario of ['pending', 'success', 'reject', 'normal']) {
 }
 
 test('JWT runner authenticates the selected identity when the CLI colors JSON tokens', async () => {
-  const session = await ensureDevHub('sf', {
-    mode: 'jwt', clientId: 'test-client', username: 'selected@example.com',
-    loginUrl: 'https://login.salesforce.com', privateKey: testPrivateKey
-  }, { execFileAsync: async () => ({
-    stdout: '{\u001b[34m"status"\u001b[39m:0,"result":{"username":"selected@example.com"}}'
-  }) });
+  const session = await ensureDevHub(
+    'sf',
+    {
+      mode: 'jwt',
+      clientId: 'test-client',
+      username: 'selected@example.com',
+      loginUrl: 'https://login.salesforce.com',
+      privateKey: testPrivateKey
+    },
+    {
+      execFileAsync: async () => ({
+        stdout: '{\u001b[34m"status"\u001b[39m:0,"result":{"username":"selected@example.com"}}'
+      })
+    }
+  );
   try {
     assert.equal(session.targetOrg, 'selected@example.com');
   } finally {
@@ -160,15 +169,28 @@ test('JWT runner authenticates the selected identity when the CLI colors JSON to
 });
 
 test('JWT response diagnostics identify a wrong envelope without exposing identity or credentials', async () => {
-  await assert.rejects(ensureDevHub('sf', {
-    mode: 'jwt', clientId: 'test-client', username: 'selected@example.com',
-    loginUrl: 'https://login.salesforce.com', privateKey: testPrivateKey
-  }, { execFileAsync: async () => ({ stdout: JSON.stringify({ status: 0,
-    username: 'selected@example.com', accessToken: 'private-response-token' }) }) }), error => {
-    assert.match(error.message, /status=0.*resultIdentity=false.*topLevelIdentity=true/);
-    assert.doesNotMatch(error.message, /selected@example.com|private-response-token|PRIVATE KEY/);
-    return true;
-  });
+  await assert.rejects(
+    ensureDevHub(
+      'sf',
+      {
+        mode: 'jwt',
+        clientId: 'test-client',
+        username: 'selected@example.com',
+        loginUrl: 'https://login.salesforce.com',
+        privateKey: testPrivateKey
+      },
+      {
+        execFileAsync: async () => ({
+          stdout: JSON.stringify({ status: 0, username: 'selected@example.com', accessToken: 'private-response-token' })
+        })
+      }
+    ),
+    error => {
+      assert.match(error.message, /status=0.*resultIdentity=false.*topLevelIdentity=true/);
+      assert.doesNotMatch(error.message, /selected@example.com|private-response-token|PRIVATE KEY/);
+      return true;
+    }
+  );
 });
 
 for (const cli of ['sf', 'sfdx']) {
@@ -373,8 +395,15 @@ test('local real-org setup creates the scratch through an explicit SF_DEVHUB_ALI
     SF_DEVHUB_ALIAS: 'ConfiguredDevHub',
     SF_SCRATCH_ALIAS: 'NewScratch'
   };
-  for (const name of ['SF_DEVHUB_CLIENT_ID', 'SF_DEVHUB_USERNAME', 'SF_DEVHUB_LOGIN_URL', 'SF_DEVHUB_PRIVATE_KEY',
-    'SF_DEVHUB_PRIVATE_KEY_FILE', 'SF_DEVHUB_AUTH_URL', 'SF_TEST_KEEP_ORG']) {
+  for (const name of [
+    'SF_DEVHUB_CLIENT_ID',
+    'SF_DEVHUB_USERNAME',
+    'SF_DEVHUB_LOGIN_URL',
+    'SF_DEVHUB_PRIVATE_KEY',
+    'SF_DEVHUB_PRIVATE_KEY_FILE',
+    'SF_DEVHUB_AUTH_URL',
+    'SF_TEST_KEEP_ORG'
+  ]) {
     delete process.env[name];
   }
   t.after(() => {
@@ -650,15 +679,20 @@ test(
     process.env.SF_CLI_BIN_PATH = binary;
     delete process.env.ALV_SF_BIN_PATH;
     const session = await ensureDevHub('sf', {
-      mode: 'jwt', clientId: 'test-client', username: 'selected@example.com',
-      loginUrl: 'https://login.salesforce.com', privateKey: testPrivateKey
+      mode: 'jwt',
+      clientId: 'test-client',
+      username: 'selected@example.com',
+      loginUrl: 'https://login.salesforce.com',
+      privateKey: testPrivateKey
     });
     try {
       const args = JSON.parse(fs.readFileSync(capture, 'utf8'));
       assert.deepEqual(args.slice(0, 3), ['org', 'login', 'jwt']);
       assert.equal(args[args.indexOf('--username') + 1], 'selected@example.com');
       assert.equal(fs.existsSync(args[args.indexOf('--jwt-key-file') + 1]), true);
-    } finally { await session.cleanup(); }
+    } finally {
+      await session.cleanup();
+    }
   }
 );
 
@@ -864,7 +898,10 @@ test('resolveRequiredDevHubConfig ignores the legacy SFDX_AUTH_URL fallback', ()
   delete process.env.SF_DEVHUB_AUTH_URL;
   delete process.env.SF_DEVHUB_ALIAS;
 
-  assert.throws(() => resolveRequiredDevHubConfig({ requireConfig: true }), /require SF_DEVHUB_ALIAS .* or complete Dev Hub JWT configuration/);
+  assert.throws(
+    () => resolveRequiredDevHubConfig({ requireConfig: true }),
+    /require SF_DEVHUB_ALIAS .* or complete Dev Hub JWT configuration/
+  );
 
   process.env = { ...originalEnv };
 });

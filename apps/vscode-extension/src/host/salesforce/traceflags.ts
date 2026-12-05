@@ -274,7 +274,10 @@ function buildDebugLevelPayload(input: DebugLevelRecord) {
   };
 }
 
-function queryTooling<TRecord extends Record<string, unknown>>(auth: OrgAuth, soql: string): Promise<QueryResponse<TRecord>> {
+function queryTooling<TRecord extends Record<string, unknown>>(
+  auth: OrgAuth,
+  soql: string
+): Promise<QueryResponse<TRecord>> {
   return queryToolingWithVersion(auth, soql, getEffectiveApiVersion(auth));
 }
 
@@ -286,7 +289,10 @@ function queryToolingWithVersion<TRecord extends Record<string, unknown>>(
   return queryToolingViaJsforce<TRecord>(auth, soql, apiVersion);
 }
 
-function queryStandard<TRecord extends Record<string, unknown>>(auth: OrgAuth, soql: string): Promise<QueryResponse<TRecord>> {
+function queryStandard<TRecord extends Record<string, unknown>>(
+  auth: OrgAuth,
+  soql: string
+): Promise<QueryResponse<TRecord>> {
   return queryStandardViaJsforce<TRecord>(auth, soql, getEffectiveApiVersion(auth));
 }
 

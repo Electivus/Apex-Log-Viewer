@@ -93,11 +93,7 @@ export class LogViewerPanel {
   private triageRequest = 0;
   private triageRequested = false;
 
-  private constructor(
-    extensionUri: vscode.Uri,
-    options: ShowOptions,
-    stats: Stats | undefined
-  ) {
+  private constructor(extensionUri: vscode.Uri, options: ShowOptions, stats: Stats | undefined) {
     this.logId = options.logId;
     this.filePath = options.filePath;
     this.stats = stats;
@@ -253,7 +249,12 @@ export class LogViewerPanel {
   }
 
   private shouldPublishTriage(requestId: number): boolean {
-    return !this.disposed && this.ready && this.triageRequest === requestId && LogViewerPanel.panels.get(this.filePath) === this;
+    return (
+      !this.disposed &&
+      this.ready &&
+      this.triageRequest === requestId &&
+      LogViewerPanel.panels.get(this.filePath) === this
+    );
   }
 
   private normalizeTriage(rawTriage: unknown): LogViewerTriagePayload | undefined {

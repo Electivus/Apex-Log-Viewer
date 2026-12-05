@@ -87,9 +87,9 @@ test('script entrypoint writes resolved metadata into GITHUB_OUTPUT', async () =
       [
         '-e',
         [
-          "global.fetch = async () => ({",
-          "  ok: true,",
-          "  async json() {",
+          'global.fetch = async () => ({',
+          '  ok: true,',
+          '  async json() {',
           "    return { productVersion: '1.114.0', version: 'stable-commit' };",
           '  }',
           '});',

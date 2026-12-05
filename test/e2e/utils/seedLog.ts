@@ -1,5 +1,11 @@
 import { timeE2eStep } from './timing';
-import { clearApexLogsForE2E, ensureE2eTraceFlag, executeAnonymousApex, findRecentApexLogId, getOrgAuth } from './tooling';
+import {
+  clearApexLogsForE2E,
+  ensureE2eTraceFlag,
+  executeAnonymousApex,
+  findRecentApexLogId,
+  getOrgAuth
+} from './tooling';
 
 function sleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));

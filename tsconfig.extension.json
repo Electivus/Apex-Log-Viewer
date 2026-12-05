@@ -4,12 +4,6 @@
     "rootDir": ".",
     "outDir": "dist"
   },
-  "include": [
-    "apps/vscode-extension/src/**/*.ts"
-  ],
-  "exclude": [
-    "apps/vscode-extension/src/test/**",
-    "apps/vscode-extension/src/node-test/**",
-    "tailwind.config.js"
-  ]
+  "include": ["apps/vscode-extension/src/**/*.ts"],
+  "exclude": ["apps/vscode-extension/src/test/**", "apps/vscode-extension/src/node-test/**", "tailwind.config.js"]
 }

@@ -1,13 +1,7 @@
 import React from 'react';
 import { cn } from '../lib/utils';
 import { Label } from './ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from './ui/select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 
 export type LabeledSelectOption = {
   value: string;
@@ -50,9 +44,7 @@ export function LabeledSelect({
   if (hideIfEmpty && options.length === 0) {
     return (
       <div className={cn('flex min-w-[160px] flex-col gap-1', className)}>
-        <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          {label}
-        </Label>
+        <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</Label>
         <span className="text-sm text-muted-foreground/80" aria-live="polite">
           {emptyText || 'No options available.'}
         </span>
@@ -61,15 +53,12 @@ export function LabeledSelect({
   }
 
   const hasPlaceholder = typeof placeholderLabel === 'string';
-  const selectedValue = value || (hasPlaceholder ? '' : options[0]?.value ?? '');
+  const selectedValue = value || (hasPlaceholder ? '' : (options[0]?.value ?? ''));
 
   if (!canUseRadix) {
     return (
       <div className={cn('flex min-w-[160px] flex-col gap-1', className)}>
-        <Label
-          htmlFor={selectId}
-          className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
-        >
+        <Label htmlFor={selectId} className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           {label}
         </Label>
         <select
@@ -96,9 +85,7 @@ export function LabeledSelect({
 
   return (
     <div className={cn('flex min-w-[160px] flex-col gap-1', className)}>
-      <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        {label}
-      </Label>
+      <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</Label>
       <Select value={selectedValue} onValueChange={onChange} disabled={disabled}>
         <SelectTrigger data-testid={testId} className={cn('min-w-[160px]', triggerClassName)}>
           <SelectValue placeholder={placeholderLabel} />

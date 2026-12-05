@@ -7,3 +7,6 @@
 plugins/electivus-debug/
 .agents/plugins/marketplace.json
 .claude-plugin/marketplace.json
+
+# Written by pnpm.
+pnpm-lock.yaml

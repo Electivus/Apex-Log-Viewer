@@ -28,9 +28,7 @@ export const MAX_TAIL_BUFFER_LINES = 200000;
 
 const SUBSCRIBE_ACK_TIMEOUT_SECONDS = 30;
 
-export type TailStartResult =
-  | { outcome: 'ok' | 'cancel' | 'alreadyRunning' }
-  | { outcome: 'error'; code: string };
+export type TailStartResult = { outcome: 'ok' | 'cancel' | 'alreadyRunning' } | { outcome: 'error'; code: string };
 
 type TailRun = { subscribed: boolean };
 

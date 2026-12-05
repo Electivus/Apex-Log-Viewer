@@ -1,5 +1,10 @@
 import assert from 'assert/strict';
-import { extractLogEventType, isErrorEventType, lineHasErrorSignal, tokenizeLogEventType } from '../shared/logErrorSignals';
+import {
+  extractLogEventType,
+  isErrorEventType,
+  lineHasErrorSignal,
+  tokenizeLogEventType
+} from '../shared/logErrorSignals';
 
 suite('logErrorSignals', () => {
   test('tokenizes event types using uppercase alpha groups', () => {

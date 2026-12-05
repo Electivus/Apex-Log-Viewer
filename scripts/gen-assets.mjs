@@ -21,11 +21,16 @@ async function main() {
   // Electivus brand
   const brandDir = path.join(media, 'brand');
   await ensure(path.join(brandDir, 'electivus-mark.svg'), path.join(brandDir, 'electivus-mark-512.png'), 512, 512, 512);
-  await ensure(path.join(brandDir, 'electivus-logo.svg'), path.join(brandDir, 'electivus-logo-1024.png'), 1024, 256, 512);
+  await ensure(
+    path.join(brandDir, 'electivus-logo.svg'),
+    path.join(brandDir, 'electivus-logo-1024.png'),
+    1024,
+    256,
+    512
+  );
 }
 
-main().catch((e) => {
+main().catch(e => {
   console.error(e);
   process.exit(1);
 });
-

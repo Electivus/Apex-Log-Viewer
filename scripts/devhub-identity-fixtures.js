@@ -1,14 +1,6 @@
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
-const {
-  mkdtempSync,
-  rmSync,
-  existsSync,
-  readFileSync,
-  mkdirSync,
-  writeFileSync,
-  realpathSync
-} = require('node:fs');
+const { mkdtempSync, rmSync, existsSync, readFileSync, mkdirSync, writeFileSync, realpathSync } = require('node:fs');
 const { homedir, tmpdir } = require('node:os');
 const path = require('node:path');
 const { X509Certificate, createPrivateKey } = require('node:crypto');
@@ -324,7 +316,8 @@ async function preparedAppFixture(t, mode = 'temporary') {
       };
     }
     if (args[0] !== 'project') return invoke(args);
-    const app = fixture.observedApp || JSON.parse(readFileSync(path.join(directory, 'identity.json'), 'utf8')).apps[mode];
+    const app =
+      fixture.observedApp || JSON.parse(readFileSync(path.join(directory, 'identity.json'), 'utf8')).apps[mode];
     if (args[1] === 'deploy') {
       if (args.includes('--dry-run')) {
         validated.add(options.cwd);

@@ -6,10 +6,7 @@
 const SETTING = 'electivus.apexLogViewer.customLogs.enabled';
 const VIEW = 'Custom Logs';
 const FOCUS_COMMAND = `${VIEW}: Focus on ${VIEW} View`;
-const OTHER_FOCUS_COMMANDS = [
-  'Apex Logs: Focus on Apex Logs View',
-  'Apex Tail: Focus on Apex Tail View'
-];
+const OTHER_FOCUS_COMMANDS = ['Apex Logs: Focus on Apex Logs View', 'Apex Tail: Focus on Apex Tail View'];
 
 async function openPalette(page, query) {
   const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
@@ -43,9 +40,7 @@ export default async function ({ page, h, expect, args }) {
   await h.setWorkspaceSetting(SETTING, value);
 
   // VS Code applies the file change a moment later; the view's Focus command exists only while the view does.
-  await expect
-    .poll(async () => (await focusCommands(page)).includes(FOCUS_COMMAND), { timeout: 30_000 })
-    .toBe(shown);
+  await expect.poll(async () => (await focusCommands(page)).includes(FOCUS_COMMAND), { timeout: 30_000 }).toBe(shown);
   const focusEntries = await focusCommands(page);
   expect(focusEntries.includes(FOCUS_COMMAND)).toBe(shown);
   for (const other of OTHER_FOCUS_COMMANDS) {

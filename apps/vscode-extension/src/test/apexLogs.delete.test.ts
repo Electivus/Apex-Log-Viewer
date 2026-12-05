@@ -10,9 +10,7 @@ type StubRequest = {
   body: string;
 };
 
-function installHttpsStub(
-  responder: (req: StubRequest) => { statusCode: number; body?: unknown }
-): StubRequest[] {
+function installHttpsStub(responder: (req: StubRequest) => { statusCode: number; body?: unknown }): StubRequest[] {
   const calls: StubRequest[] = [];
   __setHttpsRequestImplForTests((options: any, cb: any) => {
     const req = new EventEmitter() as any;

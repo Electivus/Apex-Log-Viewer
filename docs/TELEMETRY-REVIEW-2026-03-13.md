@@ -53,21 +53,21 @@ These findings come from live App Insights queries run on 2026-03-13 with 30-day
 
 ### Event volume
 
-| Event | Count |
-| --- | ---: |
-| `extension.activate` | 160 |
-| `extension.activate.duration` | 160 |
-| `logs.refresh` | 125 |
-| `orgs.list` | 34 |
-| `cli.exec` | 19 |
-| `cli.getOrgAuth` | 14 |
-| `debugFlags.apply` | 7 |
-| `command.showOutput` | 6 |
-| `debugLevels.load` | 6 |
-| `command.openLogInViewer` | 4 |
-| `logs.cleanup` | 4 |
-| `logs.loadMore` | 1 |
-| `logs.downloadAll` | 1 |
+| Event                         | Count |
+| ----------------------------- | ----: |
+| `extension.activate`          |   160 |
+| `extension.activate.duration` |   160 |
+| `logs.refresh`                |   125 |
+| `orgs.list`                   |    34 |
+| `cli.exec`                    |    19 |
+| `cli.getOrgAuth`              |    14 |
+| `debugFlags.apply`            |     7 |
+| `command.showOutput`          |     6 |
+| `debugLevels.load`            |     6 |
+| `command.openLogInViewer`     |     4 |
+| `logs.cleanup`                |     4 |
+| `logs.loadMore`               |     1 |
+| `logs.downloadAll`            |     1 |
 
 The 7-day window returned the same counts, which indicates the current dataset is concentrated in the last week.
 
@@ -75,39 +75,39 @@ The 7-day window returned the same counts, which indicates the current dataset i
 
 Only a subset of existing events currently expose `outcome` consistently:
 
-| Event | Outcome | Count |
-| --- | --- | ---: |
-| `logs.refresh` | `ok` | 122 |
-| `logs.refresh` | `error` | 3 |
-| `orgs.list` | `ok` | 33 |
-| `orgs.list` | `error` | 1 |
-| `debugFlags.apply` | `ok` | 7 |
-| `debugLevels.load` | `ok` | 6 |
-| `logs.cleanup` | `done` | 4 |
-| `logs.downloadAll` | `partial` | 1 |
-| `logs.loadMore` | `ok` | 1 |
+| Event              | Outcome   | Count |
+| ------------------ | --------- | ----: |
+| `logs.refresh`     | `ok`      |   122 |
+| `logs.refresh`     | `error`   |     3 |
+| `orgs.list`        | `ok`      |    33 |
+| `orgs.list`        | `error`   |     1 |
+| `debugFlags.apply` | `ok`      |     7 |
+| `debugLevels.load` | `ok`      |     6 |
+| `logs.cleanup`     | `done`    |     4 |
+| `logs.downloadAll` | `partial` |     1 |
+| `logs.loadMore`    | `ok`      |     1 |
 
 ### Error rates
 
-| Event | Errors | Total | Error rate |
-| --- | ---: | ---: | ---: |
-| `orgs.list` | 1 | 34 | 2.94% |
-| `logs.refresh` | 3 | 125 | 2.40% |
+| Event          | Errors | Total | Error rate |
+| -------------- | -----: | ----: | ---------: |
+| `orgs.list`    |      1 |    34 |      2.94% |
+| `logs.refresh` |      3 |   125 |      2.40% |
 
 No exceptions were present in the `exceptions` table for the same 30-day window.
 
 ### Performance snapshots
 
-| Event | p50 (ms) | p95 (ms) | Samples |
-| --- | ---: | ---: | ---: |
-| `extension.activate.duration` | 1,946 | 23,069 | 160 |
-| `logs.refresh` | 739 | 53,785 | 125 |
-| `orgs.list` | 24 | 71,637 | 34 |
-| `debugFlags.apply` | 1,891 | 2,861 | 7 |
-| `debugLevels.load` | 3,047 | 45,412 | 6 |
-| `logs.cleanup` | 16,051 | 74,607 | 4 |
-| `logs.loadMore` | 661 | 661 | 1 |
-| `logs.downloadAll` | 409,434 | 409,434 | 1 |
+| Event                         | p50 (ms) | p95 (ms) | Samples |
+| ----------------------------- | -------: | -------: | ------: |
+| `extension.activate.duration` |    1,946 |   23,069 |     160 |
+| `logs.refresh`                |      739 |   53,785 |     125 |
+| `orgs.list`                   |       24 |   71,637 |      34 |
+| `debugFlags.apply`            |    1,891 |    2,861 |       7 |
+| `debugLevels.load`            |    3,047 |   45,412 |       6 |
+| `logs.cleanup`                |   16,051 |   74,607 |       4 |
+| `logs.loadMore`               |      661 |      661 |       1 |
+| `logs.downloadAll`            |  409,434 |  409,434 |       1 |
 
 ### Version and platform spread
 

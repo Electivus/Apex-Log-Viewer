@@ -79,7 +79,9 @@ function kqlQuote(value) {
 }
 
 function normalizeResourceId(resourceId) {
-  return String(resourceId || '').trim().toLowerCase();
+  return String(resourceId || '')
+    .trim()
+    .toLowerCase();
 }
 
 async function azJson(args, options = {}) {
@@ -114,11 +116,13 @@ async function showWorkspaceById(workspaceResourceId) {
 async function resolveWorkspaceInfo(config) {
   const workspaceResourceId =
     config.workspaceResourceId ||
-    (await showComponent({
-      appName: config.baseApp || config.appName,
-      resourceGroup: config.resourceGroup,
-      subscription: config.subscription
-    })).workspaceResourceId;
+    (
+      await showComponent({
+        appName: config.baseApp || config.appName,
+        resourceGroup: config.resourceGroup,
+        subscription: config.subscription
+      })
+    ).workspaceResourceId;
 
   if (!workspaceResourceId) {
     throw new Error(

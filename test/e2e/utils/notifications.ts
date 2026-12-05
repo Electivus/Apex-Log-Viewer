@@ -1,7 +1,10 @@
 import type { Page } from '@playwright/test';
 import { runCommand } from './commandPalette';
 
-const notificationSelectors = ['.notifications-toasts .notification-list-item', '.notifications-center .notification-list-item'];
+const notificationSelectors = [
+  '.notifications-toasts .notification-list-item',
+  '.notifications-center .notification-list-item'
+];
 const notificationCloseSelectors = [
   '.notifications-toasts .notification-list-item [aria-label*="Hide Notification"]',
   '.notifications-toasts .notification-list-item [aria-label*="Clear Notification"]',
@@ -26,8 +29,7 @@ async function countVisibleNotifications(page: Page): Promise<number> {
 
     return selectors
       .flatMap(selector => Array.from(document.querySelectorAll(selector)))
-      .filter(node => isVisible(node))
-      .length;
+      .filter(node => isVisible(node)).length;
   }, notificationSelectors);
 }
 

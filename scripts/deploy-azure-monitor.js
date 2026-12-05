@@ -58,13 +58,7 @@ function isBicepParametersFile(filePath) {
   return /\.bicepparam$/i.test(String(filePath || '').trim());
 }
 
-function buildDeploymentArgs({
-  repoRoot = REPO_ROOT,
-  resourceGroup,
-  parametersFile,
-  mode,
-  parameterOverrides
-}) {
+function buildDeploymentArgs({ repoRoot = REPO_ROOT, resourceGroup, parametersFile, mode, parameterOverrides }) {
   const args = ['deployment', 'group', mode, '--resource-group', resourceGroup];
   const resolvedParametersFile = parametersFile ? path.resolve(repoRoot, parametersFile) : '';
 

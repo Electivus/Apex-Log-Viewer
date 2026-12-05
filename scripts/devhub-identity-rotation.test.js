@@ -20,12 +20,30 @@ test('lost-material recovery preserves approved Secret inputs and resumes withou
     lockRecords.push(readFileSync(lockFile, 'utf8'));
     return store(args, options);
   };
-  const preparationArgs = ['prepare-lost-material-recovery', ...baseArgs.slice(1), '--state-dir', directory,
-    '--expected-app-name', state.apps.permanent.name, '--expected-fingerprint', state.apps.permanent.fingerprint,
-    '--lost-state-dir', path.join(directory, 'lost-original'), '--credential-mode', 'permanent',
-    '--certificate-days', '2', '--storage-policy', state.apps.permanent.lifecycle.storagePolicy,
-    '--policy-reference', 'controlled-recovery-preparation', '--certificate-file', replacement.certificateFile,
-    '--private-key-file', replacement.privateKeyFile];
+  const preparationArgs = [
+    'prepare-lost-material-recovery',
+    ...baseArgs.slice(1),
+    '--state-dir',
+    directory,
+    '--expected-app-name',
+    state.apps.permanent.name,
+    '--expected-fingerprint',
+    state.apps.permanent.fingerprint,
+    '--lost-state-dir',
+    path.join(directory, 'lost-original'),
+    '--credential-mode',
+    'permanent',
+    '--certificate-days',
+    '2',
+    '--storage-policy',
+    state.apps.permanent.lifecycle.storagePolicy,
+    '--policy-reference',
+    'controlled-recovery-preparation',
+    '--certificate-file',
+    replacement.certificateFile,
+    '--private-key-file',
+    replacement.privateKeyFile
+  ];
   const federationId = fixture.records.User[0].FederationIdentifier;
   fixture.records.User[0].FederationIdentifier = 'alv-devhub:fabricated';
   await assert.rejects(main(preparationArgs, fixture), /ownership/);
@@ -48,7 +66,13 @@ test('lost-material recovery preserves approved Secret inputs and resumes withou
   await assert.rejects(main(applyArgs, fixture), /approved plan/);
   assert.equal(existsSync(oldJournal), false);
   assert.equal(changes.app, 0);
-  const approval = [...applyArgs, '--approved-plan-sha256', result.planSha256, '--policy-reference', 'controlled-active-approval'];
+  const approval = [
+    ...applyArgs,
+    '--approved-plan-sha256',
+    result.planSha256,
+    '--policy-reference',
+    'controlled-active-approval'
+  ];
   const planFile = path.join(directory, 'recovery-plan.json');
   const planBytes = readFileSync(planFile);
   require('node:fs').appendFileSync(planFile, '\n');
@@ -61,8 +85,9 @@ test('lost-material recovery preserves approved Secret inputs and resumes withou
     fixture.gh = async (args, options) => {
       const response = await gh(args, options);
       return args[1] === 'list'
-        ? response.map(item => item.name === `SF_DEVHUB_${changedName}`
-          ? { ...item, updatedAt: '2026-09-08T12:00:00Z' } : item)
+        ? response.map(item =>
+            item.name === `SF_DEVHUB_${changedName}` ? { ...item, updatedAt: '2026-09-08T12:00:00Z' } : item
+          )
         : response;
     };
     await assert.rejects(main(approval, fixture), /Secret.*approved recovery plan/);
@@ -74,9 +99,12 @@ test('lost-material recovery preserves approved Secret inputs and resumes withou
   fixture.gh = async (args, options) => {
     const response = await gh(args, options);
     if (args[1] === 'list') {
-      return response.map(item => (interrupted && item.name === 'SF_DEVHUB_PRIVATE_KEY') ||
+      return response.map(item =>
+        (interrupted && item.name === 'SF_DEVHUB_PRIVATE_KEY') ||
         (changedNonKeySecret && item.name === 'SF_DEVHUB_USERNAME')
-        ? { ...item, updatedAt: '2026-09-08T12:00:00Z' } : item);
+          ? { ...item, updatedAt: '2026-09-08T12:00:00Z' }
+          : item
+      );
     }
     if (args[1] === 'set' && !interrupted) {
       interrupted = true;
@@ -110,8 +138,9 @@ test('lost-material recovery preserves approved Secret inputs and resumes withou
   fixture.gh = async (args, options) => {
     const response = await completedStore(args, options);
     return args[1] === 'list'
-      ? response.map(item => item.name === 'SF_DEVHUB_PRIVATE_KEY'
-        ? { ...item, updatedAt: '2026-09-09T12:00:00Z' } : item)
+      ? response.map(item =>
+          item.name === 'SF_DEVHUB_PRIVATE_KEY' ? { ...item, updatedAt: '2026-09-09T12:00:00Z' } : item
+        )
       : response;
   };
   await assert.rejects(main(approval, fixture), /Secret.*approved recovery plan/);
@@ -137,8 +166,22 @@ test('lost-material recovery preserves approved Secret inputs and resumes withou
     assert.ok(Date.parse(lock.started) >= startedBeforeRecovery && Date.parse(lock.started) <= Date.now());
   }
   assert.equal(existsSync(lockFile), false);
-  await assert.rejects(main(['recover-rotation', ...baseArgs.slice(1), '--state-dir', directory,
-    '--rotation-id', result.recoveryId, '--recovery-direction', 'rollback'], fixture), /rollback.*unavailable/i);
+  await assert.rejects(
+    main(
+      [
+        'recover-rotation',
+        ...baseArgs.slice(1),
+        '--state-dir',
+        directory,
+        '--rotation-id',
+        result.recoveryId,
+        '--recovery-direction',
+        'rollback'
+      ],
+      fixture
+    ),
+    /rollback.*unavailable/i
+  );
 });
 
 test('lost-material recovery retains the owned username despite an unrelated same-org collision', async t => {
@@ -155,18 +198,50 @@ test('lost-material recovery retains the owned username despite an unrelated sam
   });
   fixture.observedApp = { ...state.apps.permanent };
   const directory = path.join(setup.directory, 'recovered-collision-state');
-  const prepared = await main(['prepare-lost-material-recovery', ...baseArgs.slice(1), '--state-dir', directory,
-    '--expected-app-name', state.apps.permanent.name, '--expected-fingerprint', state.apps.permanent.fingerprint,
-    '--lost-state-dir', path.join(directory, 'lost-original'), '--credential-mode', 'permanent',
-    '--certificate-days', '2', '--storage-policy', state.apps.permanent.lifecycle.storagePolicy,
-    '--policy-reference', 'controlled-collision-recovery', '--certificate-file', replacement.certificateFile,
-    '--private-key-file', replacement.privateKeyFile], fixture);
+  const prepared = await main(
+    [
+      'prepare-lost-material-recovery',
+      ...baseArgs.slice(1),
+      '--state-dir',
+      directory,
+      '--expected-app-name',
+      state.apps.permanent.name,
+      '--expected-fingerprint',
+      state.apps.permanent.fingerprint,
+      '--lost-state-dir',
+      path.join(directory, 'lost-original'),
+      '--credential-mode',
+      'permanent',
+      '--certificate-days',
+      '2',
+      '--storage-policy',
+      state.apps.permanent.lifecycle.storagePolicy,
+      '--policy-reference',
+      'controlled-collision-recovery',
+      '--certificate-file',
+      replacement.certificateFile,
+      '--private-key-file',
+      replacement.privateKeyFile
+    ],
+    fixture
+  );
   assert.equal(prepared.activeCredentialChanged, false);
   const plan = JSON.parse(readFileSync(path.join(directory, 'recovery-plan.json'), 'utf8'));
   assert.equal(plan.binding.username, state.username);
   assert.equal(plan.binding.userId, state.userId);
-  const applied = await main(['apply-lost-material-recovery', ...baseArgs.slice(1), '--state-dir', directory,
-    '--approved-plan-sha256', prepared.planSha256, '--policy-reference', 'controlled-collision-approval'], fixture);
+  const applied = await main(
+    [
+      'apply-lost-material-recovery',
+      ...baseArgs.slice(1),
+      '--state-dir',
+      directory,
+      '--approved-plan-sha256',
+      prepared.planSha256,
+      '--policy-reference',
+      'controlled-collision-approval'
+    ],
+    fixture
+  );
   assert.equal(applied.status, 'rotation-applied');
   assert.equal(changes.app, 1);
   assert.equal(changes.store, 1);
@@ -180,8 +255,10 @@ test('legacy Actions delivery uncertainty survives another interruption during f
   let delivered = false;
   setup.fixture.gh = async (args, options) => {
     const result = await gh(args, options);
-    if (args[1] === 'list') return result.map(item => delivered && item.name === 'SF_DEVHUB_PRIVATE_KEY'
-      ? { ...item, updatedAt: '2026-09-08T12:00:00Z' } : item);
+    if (args[1] === 'list')
+      return result.map(item =>
+        delivered && item.name === 'SF_DEVHUB_PRIVATE_KEY' ? { ...item, updatedAt: '2026-09-08T12:00:00Z' } : item
+      );
     if (!delivered) {
       delivered = true;
       throw new Error('uncertain legacy delivery');

@@ -5,14 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
-const modulePath = path.join(
-  __dirname,
-  '..',
-  'apps',
-  'vscode-extension',
-  'scripts',
-  'copy-package-metadata.mjs'
-);
+const modulePath = path.join(__dirname, '..', 'apps', 'vscode-extension', 'scripts', 'copy-package-metadata.mjs');
 
 test('copyPackageMetadata mirrors package docs, telemetry and the sfdx-project schema into the extension app root', async () => {
   const mod = await import(pathToFileURL(modulePath).href);

@@ -51,19 +51,14 @@ export function packageVersionExists(name, version, { runCommand = defaultRunCom
   }
 
   throw new Error(
-    formatCommandError(
-      `npm view failed for ${name}@${version} with exit code ${result.status ?? 'null'}`,
-      result
-    )
+    formatCommandError(`npm view failed for ${name}@${version} with exit code ${result.status ?? 'null'}`, result)
   );
 }
 
-export function publishPackageIfNeeded(packageDir, {
-  tag = 'latest',
-  access = 'public',
-  runCommand = defaultRunCommand,
-  logger = console
-} = {}) {
+export function publishPackageIfNeeded(
+  packageDir,
+  { tag = 'latest', access = 'public', runCommand = defaultRunCommand, logger = console } = {}
+) {
   const resolvedPackageDir = path.resolve(packageDir);
   const { name, version } = readPackageManifest(resolvedPackageDir);
 
@@ -72,17 +67,11 @@ export function publishPackageIfNeeded(packageDir, {
     return { name, version, published: false };
   }
 
-  const result = runCommand(
-    ['publish', resolvedPackageDir, '--tag', tag, '--access', access],
-    { stdio: 'inherit' }
-  );
+  const result = runCommand(['publish', resolvedPackageDir, '--tag', tag, '--access', access], { stdio: 'inherit' });
 
   if (result.status !== 0) {
     throw new Error(
-      formatCommandError(
-        `npm publish failed for ${name}@${version} with exit code ${result.status ?? 'null'}`,
-        result
-      )
+      formatCommandError(`npm publish failed for ${name}@${version} with exit code ${result.status ?? 'null'}`, result)
     );
   }
 
@@ -94,7 +83,9 @@ function parseArgs(argv) {
   const [packageDir, ...rest] = argv;
 
   if (!packageDir) {
-    throw new Error('usage: node scripts/publish-npm-package-if-needed.mjs <package-dir> [--tag <tag>] [--access <access>]');
+    throw new Error(
+      'usage: node scripts/publish-npm-package-if-needed.mjs <package-dir> [--tag <tag>] [--access <access>]'
+    );
   }
 
   const options = {

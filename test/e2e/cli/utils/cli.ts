@@ -76,8 +76,7 @@ function tryParseCliJson(raw: string): any | undefined {
   const cleaned = trimmed.replace(/\u001b\[[0-9;]*m/g, '');
   const firstObject = cleaned.indexOf('{');
   const firstArray = cleaned.indexOf('[');
-  const start =
-    firstObject === -1 ? firstArray : firstArray === -1 ? firstObject : Math.min(firstObject, firstArray);
+  const start = firstObject === -1 ? firstArray : firstArray === -1 ? firstObject : Math.min(firstObject, firstArray);
   const end = Math.max(cleaned.lastIndexOf('}'), cleaned.lastIndexOf(']'));
   if (start >= 0 && end > start) {
     try {
@@ -90,9 +89,7 @@ function tryParseCliJson(raw: string): any | undefined {
   return undefined;
 }
 
-export function resolveElectivusPluginInvocation(
-  options: ResolveElectivusPluginInvocationOptions = {}
-): CliInvocation {
+export function resolveElectivusPluginInvocation(options: ResolveElectivusPluginInvocationOptions = {}): CliInvocation {
   const pluginBinPath = resolveConfiguredPluginBinPath(options);
   if (!existsSync(pluginBinPath)) {
     throw new Error(formatMissingPluginMessage(pluginBinPath));

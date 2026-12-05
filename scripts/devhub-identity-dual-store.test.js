@@ -277,8 +277,11 @@ test('dual-store rollback restores both stores selected by an upgrade from Actio
   assert.equal(setup.deliveries.length, 3, 'Rollback must not authorize dropping Dependabot on the next rotation');
   const next = await main(setup.prepareArgs, setup.fixture);
   assert.equal(next.status, 'rotation-prepared');
-  assert.equal(setup.read().rotationHistory.at(-1).previous.lifecycle.storagePolicy,
-    setup.state.apps.permanent.lifecycle.storagePolicy, 'Historical material policy remains unchanged');
+  assert.equal(
+    setup.read().rotationHistory.at(-1).previous.lifecycle.storagePolicy,
+    setup.state.apps.permanent.lifecycle.storagePolicy,
+    'Historical material policy remains unchanged'
+  );
 });
 
 test('dual-store preparation rejects missing or contradictory inputs in either scope and unauthorized policy changes', async t => {
@@ -395,9 +398,16 @@ test('dual-store lost-material recovery binds both inventories and preserves for
 function directoryPermissions(directory) {
   const fs = require('node:fs');
   if (process.platform !== 'win32') return fs.statSync(directory).mode & 0o777;
-  const result = require('cross-spawn').sync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
-    '[System.IO.Directory]::GetAccessControl($env:ALV_TEST_ACL_DIRECTORY).GetSecurityDescriptorSddlForm([System.Security.AccessControl.AccessControlSections]::Access)'],
-    { encoding: 'utf8', windowsHide: true, env: { ...process.env, ALV_TEST_ACL_DIRECTORY: directory } });
+  const result = require('cross-spawn').sync(
+    'powershell.exe',
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      '[System.IO.Directory]::GetAccessControl($env:ALV_TEST_ACL_DIRECTORY).GetSecurityDescriptorSddlForm([System.Security.AccessControl.AccessControlSections]::Access)'
+    ],
+    { encoding: 'utf8', windowsHide: true, env: { ...process.env, ALV_TEST_ACL_DIRECTORY: directory } }
+  );
   assert.equal(result.status, 0, 'Read-only ACL inspection must succeed');
   return result.stdout.trim();
 }
@@ -408,19 +418,38 @@ test('lost-material recovery preparation preserves unrelated existing directorie
   if (process.platform !== 'win32') fs.chmodSync(directory, 0o750);
   const before = directoryPermissions(directory);
   const candidate = await temporaryCertificate(t);
-  const args = ['prepare-lost-material-recovery', ...baseArgs.slice(1), '--state-dir', directory,
-    '--expected-app-name', 'ALV_DevHub_1111111111114111_CI', '--expected-fingerprint', Array(32).fill('00').join(':'),
-    '--lost-state-dir', path.join(directory, 'missing-original'), '--credential-mode', 'permanent',
-    '--certificate-days', '2', '--storage-policy', 'github-actions-secret:Electivus/Apex-Log-Viewer/SF_DEVHUB_PRIVATE_KEY',
-    '--policy-reference', 'controlled-preparation', '--certificate-file', candidate.certificateFile,
-    '--private-key-file', candidate.privateKeyFile];
+  const args = [
+    'prepare-lost-material-recovery',
+    ...baseArgs.slice(1),
+    '--state-dir',
+    directory,
+    '--expected-app-name',
+    'ALV_DevHub_1111111111114111_CI',
+    '--expected-fingerprint',
+    Array(32).fill('00').join(':'),
+    '--lost-state-dir',
+    path.join(directory, 'missing-original'),
+    '--credential-mode',
+    'permanent',
+    '--certificate-days',
+    '2',
+    '--storage-policy',
+    'github-actions-secret:Electivus/Apex-Log-Viewer/SF_DEVHUB_PRIVATE_KEY',
+    '--policy-reference',
+    'controlled-preparation',
+    '--certificate-file',
+    candidate.certificateFile,
+    '--private-key-file',
+    candidate.privateKeyFile
+  ];
   for (const marker of [undefined, '{invalid', JSON.stringify({ version: 1, kind: 'unrelated' })]) {
     if (marker !== undefined) writeFileSync(path.join(directory, 'recovery-preparation.json'), marker, { mode: 0o600 });
     const files = fs.readdirSync(directory);
     await assert.rejects(main(args, discoveryFixture()));
     assert.equal(directoryPermissions(directory), before, 'Preparation must not change an unrelated directory ACL');
     assert.deepEqual(fs.readdirSync(directory), files, 'Preparation must not add artifacts to an unrelated directory');
-    if (marker !== undefined) assert.equal(readFileSync(path.join(directory, 'recovery-preparation.json'), 'utf8'), marker);
+    if (marker !== undefined)
+      assert.equal(readFileSync(path.join(directory, 'recovery-preparation.json'), 'utf8'), marker);
   }
 });
 
@@ -437,10 +466,32 @@ test('lost-material recovery rejects an unrecognized plan without changing direc
   ]) {
     if (body !== undefined) writeFileSync(path.join(directory, 'recovery-plan.json'), body, { mode: 0o600 });
     const files = fs.readdirSync(directory);
-    const approved = approvedHash || require('node:crypto').createHash('sha256').update(body || '').digest('hex');
-    await assert.rejects(main(['apply-lost-material-recovery', ...baseArgs.slice(1), '--state-dir', directory,
-      '--approved-plan-sha256', approved, '--policy-reference', 'controlled-invalid-plan'], discoveryFixture()));
-    assert.equal(directoryPermissions(directory), before, 'An unrecognized directory must retain its existing permissions');
+    const approved =
+      approvedHash ||
+      require('node:crypto')
+        .createHash('sha256')
+        .update(body || '')
+        .digest('hex');
+    await assert.rejects(
+      main(
+        [
+          'apply-lost-material-recovery',
+          ...baseArgs.slice(1),
+          '--state-dir',
+          directory,
+          '--approved-plan-sha256',
+          approved,
+          '--policy-reference',
+          'controlled-invalid-plan'
+        ],
+        discoveryFixture()
+      )
+    );
+    assert.equal(
+      directoryPermissions(directory),
+      before,
+      'An unrecognized directory must retain its existing permissions'
+    );
     assert.deepEqual(fs.readdirSync(directory), files, 'Rejected input must not create a lock or journal');
     if (body !== undefined) assert.equal(readFileSync(path.join(directory, 'recovery-plan.json'), 'utf8'), body);
   }

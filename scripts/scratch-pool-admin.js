@@ -8,8 +8,14 @@ const spawn = require('cross-spawn');
 const { AsyncLocalStorage } = require('node:async_hooks');
 const { stripVTControlCharacters } = require('node:util');
 const { envFlag } = require('./env-flag');
-const { authenticateDevHub, resolveDevHubConfig, salesforceChildEnv, scratchSignupEnv,
-  isUsableSfdxAuthUrl, safeSfFailureMessage } = require('./devhub-auth');
+const {
+  authenticateDevHub,
+  resolveDevHubConfig,
+  salesforceChildEnv,
+  scratchSignupEnv,
+  isUsableSfdxAuthUrl,
+  safeSfFailureMessage
+} = require('./devhub-auth');
 
 const REPO_ROOT = path.join(__dirname, '..');
 const SLOT_KEY_WIDTH = 2;
@@ -54,7 +60,9 @@ function hasOption(name, argv = process.argv.slice(2)) {
 }
 
 function escapeSoqlLiteral(value) {
-  return String(value || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+  return String(value || '')
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'");
 }
 
 function formatSfValue(value) {
@@ -85,9 +93,7 @@ function toSfValuesArgument(fields) {
 }
 
 function toRestRecordPayload(fields) {
-  return Object.fromEntries(
-    Object.entries(fields).filter(([, value]) => value !== undefined)
-  );
+  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
 }
 
 function buildSlotDescriptors({
@@ -166,8 +172,12 @@ function normalizePrewarmOptions(argv = process.argv.slice(2)) {
 
 function execFileAsync(file, args, options = {}) {
   const context = commandContext.getStore();
-  const { cwd = REPO_ROOT, spawnImpl = context?.spawnImpl || spawn, timeoutMs,
-    env = context?.env || salesforceChildEnv() } = options;
+  const {
+    cwd = REPO_ROOT,
+    spawnImpl = context?.spawnImpl || spawn,
+    timeoutMs,
+    env = context?.env || salesforceChildEnv()
+  } = options;
   return new Promise((resolve, reject) => {
     const child = spawnImpl(file, args, {
       cwd,
@@ -238,7 +248,8 @@ function execFileAsync(file, args, options = {}) {
 }
 
 async function runSfJson(args, options = {}) {
-  const executable = String(process.env.SF_CLI_BIN_PATH || process.env.ALV_SF_BIN_PATH || '').trim() ||
+  const executable =
+    String(process.env.SF_CLI_BIN_PATH || process.env.ALV_SF_BIN_PATH || '').trim() ||
     (process.platform === 'win32' ? 'sf.cmd' : 'sf');
   const env = salesforceChildEnv(options.env || commandContext.getStore()?.env || process.env);
   if (args.slice(0, 3).join(' ') === 'org create scratch') {
@@ -287,14 +298,7 @@ async function getAuthenticatedOrgDisplay(targetOrg, options = {}) {
 
 async function getAccessToken(targetOrg, fallbackDisplay) {
   try {
-    const response = await runSfJson([
-      'org',
-      'auth',
-      'show-access-token',
-      '--target-org',
-      targetOrg,
-      '--no-prompt'
-    ]);
+    const response = await runSfJson(['org', 'auth', 'show-access-token', '--target-org', targetOrg, '--no-prompt']);
     const result = readSfResult(response);
     if (isUsableSecret(result.accessToken || result.access_token)) {
       return String(result.accessToken || result.access_token).trim();
@@ -308,14 +312,7 @@ async function getAccessToken(targetOrg, fallbackDisplay) {
 
 async function getSfdxAuthUrl(targetOrg) {
   try {
-    const response = await runSfJson([
-      'org',
-      'auth',
-      'show-sfdx-auth-url',
-      '--target-org',
-      targetOrg,
-      '--no-prompt'
-    ]);
+    const response = await runSfJson(['org', 'auth', 'show-sfdx-auth-url', '--target-org', targetOrg, '--no-prompt']);
     const result = readSfResult(response);
     if (isUsableSfdxAuthUrl(result.sfdxAuthUrl)) {
       return String(result.sfdxAuthUrl).trim();
@@ -365,7 +362,9 @@ class ConditionalUpdateConflictError extends Error {
 
 class ScratchDeleteDeniedError extends Error {
   constructor() {
-    super('INSUFFICIENT_ACCESS: The configured identity cannot delete this scratch. Have its existing owner or administrator drain and delete it before transitioning this slot; keep the stored credential until deletion is confirmed.');
+    super(
+      'INSUFFICIENT_ACCESS: The configured identity cannot delete this scratch. Have its existing owner or administrator drain and delete it before transitioning this slot; keep the stored credential until deletion is confirmed.'
+    );
     this.name = 'ScratchDeleteDeniedError';
   }
 }
@@ -418,10 +417,16 @@ async function callSalesforceRest(targetOrg, method, resourcePath, body, options
     if (codes.some(code => ['ENTITY_IS_DELETED', 'NOT_FOUND', 'NOT_FOUND_ERROR'].includes(code))) {
       throw new Error('NOT_FOUND: Salesforce record no longer exists.');
     }
-    if (codes.some(code => ['INSUFFICIENT_ACCESS_OR_READONLY', 'INSUFFICIENT_ACCESS_ON_CROSS_REFERENCE_ENTITY'].includes(code))) {
+    if (
+      codes.some(code =>
+        ['INSUFFICIENT_ACCESS_OR_READONLY', 'INSUFFICIENT_ACCESS_ON_CROSS_REFERENCE_ENTITY'].includes(code)
+      )
+    ) {
       throw method === 'DELETE'
         ? new ScratchDeleteDeniedError()
-        : new Error('INSUFFICIENT_ACCESS: Check the configured identity\'s pool object, field and Apex REST permissions.');
+        : new Error(
+            "INSUFFICIENT_ACCESS: Check the configured identity's pool object, field and Apex REST permissions."
+          );
     }
     throw new Error(`Salesforce REST pool operation failed (HTTP ${response.status}); response body redacted.`);
   }
@@ -568,11 +573,7 @@ function createMaintenanceOwnerLabel() {
 
 function isDeleteNotFoundError(error) {
   const message = error instanceof Error ? error.message : String(error || '');
-  return (
-    message.includes('ENTITY_IS_DELETED') ||
-    message.includes('NOT_FOUND') ||
-    message.includes('NOT_FOUND_ERROR')
-  );
+  return message.includes('ENTITY_IS_DELETED') || message.includes('NOT_FOUND') || message.includes('NOT_FOUND_ERROR');
 }
 
 async function deleteExistingScratchForSlot(targetOrg, poolKey, slot, dependencies = {}) {
@@ -671,7 +672,9 @@ async function deleteExistingScratchForSlot(targetOrg, poolKey, slot, dependenci
           await runSfJson(['org', 'logout', '--target-org', username, '--no-prompt'], { env });
         } catch (error) {
           if (!/NamedOrgNotFoundError|NoAuthFoundForTargetOrgError/.test(error.message)) {
-            throw new Error(`Remote scratch deletion completed but local authorization cleanup failed for '${username}'. Remove only that scratch authorization explicitly.`);
+            throw new Error(
+              `Remote scratch deletion completed but local authorization cleanup failed for '${username}'. Remove only that scratch authorization explicitly.`
+            );
           }
         }
       }
@@ -766,8 +769,7 @@ async function bootstrapPool(targetOrg, config, dependencies = {}) {
   const getSlotsByPoolIdImpl = dependencies.getSlotsByPoolId || getSlotsByPoolId;
   const createRecordImpl = dependencies.createRecord || createRecord;
   const updateRecordImpl = dependencies.updateRecord || updateRecord;
-  const deleteExistingScratchForSlotImpl =
-    dependencies.deleteExistingScratchForSlot || deleteExistingScratchForSlot;
+  const deleteExistingScratchForSlotImpl = dependencies.deleteExistingScratchForSlot || deleteExistingScratchForSlot;
 
   let pool = await getPoolByKeyImpl(targetOrg, config.poolKey);
   const defaultSeedVersion = config.seedVersion || 'alv-e2e-baseline-v1';
@@ -817,9 +819,7 @@ async function bootstrapPool(targetOrg, config, dependencies = {}) {
   }
 
   const existingSlots = await getSlotsByPoolIdImpl(targetOrg, pool.Id);
-  const existingSlotsByKey = new Map(
-    existingSlots.map(slot => [String(slot.SlotKey__c || ''), slot])
-  );
+  const existingSlotsByKey = new Map(existingSlots.map(slot => [String(slot.SlotKey__c || ''), slot]));
   const desiredDescriptors = buildSlotDescriptors(config);
   const desiredSlotKeys = new Set(desiredDescriptors.map(descriptor => descriptor.slotKey));
   const createdSlotKeys = [];
@@ -829,7 +829,9 @@ async function bootstrapPool(targetOrg, config, dependencies = {}) {
   for (const descriptor of desiredDescriptors) {
     const existingSlot = existingSlotsByKey.get(descriptor.slotKey);
     if (existingSlot) {
-      const existingLeaseState = String(existingSlot.LeaseState__c || '').trim().toLowerCase();
+      const existingLeaseState = String(existingSlot.LeaseState__c || '')
+        .trim()
+        .toLowerCase();
       const slotUpdate = {
         ScratchAlias__c: descriptor.scratchAlias
       };
@@ -865,7 +867,9 @@ async function bootstrapPool(targetOrg, config, dependencies = {}) {
       continue;
     }
 
-    const leaseState = String(existingSlot.LeaseState__c || '').trim().toLowerCase();
+    const leaseState = String(existingSlot.LeaseState__c || '')
+      .trim()
+      .toLowerCase();
     if (leaseState === 'leased' || leaseState === 'provisioning') {
       throw new Error(
         `Cannot shrink scratch pool '${config.poolKey}' while slot '${slotKey}' is ${existingSlot.LeaseState__c || 'in use'}.`
@@ -966,13 +970,14 @@ async function reconcilePool(targetOrg, poolKey) {
       HealthState__c: healthState
     };
     if (!retired) {
-      fields.LastError__c = healthState === 'healthy'
-        ? null
-        : !hasScratchAuthUrl
-          ? 'Slot has no usable stored scratch auth URL and must be recreated.'
-          : info?.Id
-            ? `ScratchOrgInfo ${info.Id} no longer has an ActiveScratchOrg.`
-            : 'No ScratchOrgInfo found for this slot.';
+      fields.LastError__c =
+        healthState === 'healthy'
+          ? null
+          : !hasScratchAuthUrl
+            ? 'Slot has no usable stored scratch auth URL and must be recreated.'
+            : info?.Id
+              ? `ScratchOrgInfo ${info.Id} no longer has an ActiveScratchOrg.`
+              : 'No ScratchOrgInfo found for this slot.';
     }
 
     try {
@@ -1200,15 +1205,17 @@ async function prewarmSlot(targetOrg, pool, slot) {
       LastLeaseReleasedAt__c: completedAt,
       LastRunResult__c: 'prewarm_failed',
       HealthState__c: 'needs_recreate',
-      ...(previousScratchDeleted ? {
-        ScratchUsername__c: null,
-        ScratchLoginUrl__c: null,
-        ScratchAuthUrl__c: null,
-        ScratchOrgId__c: null,
-        ScratchOrgInfoId__c: null,
-        ActiveScratchOrgId__c: null,
-        ScratchExpiresAt__c: null
-      } : {}),
+      ...(previousScratchDeleted
+        ? {
+            ScratchUsername__c: null,
+            ScratchLoginUrl__c: null,
+            ScratchAuthUrl__c: null,
+            ScratchOrgId__c: null,
+            ScratchOrgInfoId__c: null,
+            ActiveScratchOrgId__c: null,
+            ScratchExpiresAt__c: null
+          }
+        : {}),
       LastError__c: truncateLongText(error instanceof Error ? error.message : String(error))
     });
     throw error;
@@ -1381,7 +1388,9 @@ function isScratchExpired(slot, now) {
 }
 
 function isSlotReusable(slot, now) {
-  return slot.HealthState__c === 'healthy' && isUsableSfdxAuthUrl(slot.ScratchAuthUrl__c) && !isScratchExpired(slot, now);
+  return (
+    slot.HealthState__c === 'healthy' && isUsableSfdxAuthUrl(slot.ScratchAuthUrl__c) && !isScratchExpired(slot, now)
+  );
 }
 
 function isSlotEligibleForPrewarm(slot) {
@@ -1400,22 +1409,24 @@ async function main(argv = process.argv.slice(2), dependencies = {}) {
   if (target && target !== config.username) {
     throw new Error('--target-org must match SF_DEVHUB_USERNAME. Dev Hub aliases are no longer supported.');
   }
-  return commandContext.run({ ...dependencies, env: salesforceChildEnv(), callerEnv: salesforceChildEnv(),
-    orgDisplayCache: new Map() }, async () => {
-    const devHub = await authenticateDevHub(config, runSfJson);
-    const context = commandContext.getStore();
-    context.env = devHub.env;
-    context.devHub = devHub;
-    let result;
-    try {
-      result = await runCommand(devHub.targetOrg, argv);
-    } finally {
-      await devHub.cleanup();
-      context.orgDisplayCache.clear();
+  return commandContext.run(
+    { ...dependencies, env: salesforceChildEnv(), callerEnv: salesforceChildEnv(), orgDisplayCache: new Map() },
+    async () => {
+      const devHub = await authenticateDevHub(config, runSfJson);
+      const context = commandContext.getStore();
+      context.env = devHub.env;
+      context.devHub = devHub;
+      let result;
+      try {
+        result = await runCommand(devHub.targetOrg, argv);
+      } finally {
+        await devHub.cleanup();
+        context.orgDisplayCache.clear();
+      }
+      renderResult(result, hasFlag('json', argv));
+      return result;
     }
-    renderResult(result, hasFlag('json', argv));
-    return result;
-  });
+  );
 }
 
 async function runCommand(targetOrg, argv) {

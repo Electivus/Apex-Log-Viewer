@@ -52,9 +52,7 @@ class MockWebviewPanel implements vscode.WebviewPanel {
   public viewColumn: vscode.ViewColumn = vscode.ViewColumn.Active;
   public webview: MockWebview;
   private onDispose: (() => void) | undefined;
-  private onChangeViewState:
-    | ((e: vscode.WebviewPanelOnDidChangeViewStateEvent) => void)
-    | undefined;
+  private onChangeViewState: ((e: vscode.WebviewPanelOnDidChangeViewStateEvent) => void) | undefined;
 
   constructor(viewType: string, webview: MockWebview) {
     this.viewType = viewType;
@@ -228,10 +226,7 @@ suite('LogViewerPanel', () => {
   test('recomputes triage when refreshing an existing panel', async () => {
     const firstSummary = createDeferred<unknown>();
     const secondSummary = createDeferred<unknown>();
-    const summarizeQueue: Array<() => Promise<unknown>> = [
-      () => firstSummary.promise,
-      () => secondSummary.promise
-    ];
+    const summarizeQueue: Array<() => Promise<unknown>> = [() => firstSummary.promise, () => secondSummary.promise];
     const { LogViewerPanel, panel, webview } = createPanelHarness({
       summarizeLogFile: () => summarizeQueue.shift()!()
     });

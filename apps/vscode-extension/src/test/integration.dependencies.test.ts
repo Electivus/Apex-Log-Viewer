@@ -7,7 +7,9 @@ suite('integration: dependencies', () => {
     assert.ok(self, 'apex-log-viewer extension should be found');
 
     const packageJson = self.packageJSON as { extensionDependencies?: unknown };
-    const extensionDependencies = Array.isArray(packageJson.extensionDependencies) ? packageJson.extensionDependencies : [];
+    const extensionDependencies = Array.isArray(packageJson.extensionDependencies)
+      ? packageJson.extensionDependencies
+      : [];
     assert.equal(
       extensionDependencies.includes('salesforce.salesforcedx-vscode-apex-replay-debugger'),
       false,

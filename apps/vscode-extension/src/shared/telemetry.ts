@@ -82,7 +82,11 @@ function getTelemetrySchemaPath(context: vscode.ExtensionContext): string {
   pushUniquePath(candidateRoots, path.resolve(__dirname, '../../../..'));
 
   const candidatePaths = candidateRoots.map(root => path.join(root, 'telemetry.json'));
-  return candidatePaths.find(candidate => fs.existsSync(candidate)) || candidatePaths[0] || path.join(process.cwd(), 'telemetry.json');
+  return (
+    candidatePaths.find(candidate => fs.existsSync(candidate)) ||
+    candidatePaths[0] ||
+    path.join(process.cwd(), 'telemetry.json')
+  );
 }
 
 function loadTelemetryCatalog(context: vscode.ExtensionContext): TelemetryCatalog | undefined {

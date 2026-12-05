@@ -195,7 +195,13 @@ async function main(argv = process.argv.slice(2), { sf: invoke = nativeSf, gh = 
   }
   if (['prepare-lost-material-recovery', 'apply-lost-material-recovery'].includes(positionals[0])) {
     const recovery = require('./devhub-identity-recovery');
-    return (positionals[0].startsWith('prepare') ? recovery.prepare : recovery.apply)({ values, inventory, query, sf, gh });
+    return (positionals[0].startsWith('prepare') ? recovery.prepare : recovery.apply)({
+      values,
+      inventory,
+      query,
+      sf,
+      gh
+    });
   }
   if (!values['state-dir']) {
     throw new Error('--state-dir is required to record ownership and resume safely.');

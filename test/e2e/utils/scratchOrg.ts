@@ -455,8 +455,13 @@ function isHttpError(error: unknown, status: number): boolean {
   return Number((error as HttpError | undefined)?.status) === status;
 }
 
-async function requestOrgJson(auth: OrgAuth, method: string, resourcePath: string, body?: unknown,
-  allowRefresh = true): Promise<any> {
+async function requestOrgJson(
+  auth: OrgAuth,
+  method: string,
+  resourcePath: string,
+  body?: unknown,
+  allowRefresh = true
+): Promise<any> {
   const url = `${auth.instanceUrl.replace(/\/+$/, '')}${resourcePath}`;
   const response = await fetch(url, {
     method,
@@ -554,7 +559,10 @@ function collectSafeErrorMessages(value: unknown): string[] {
       ],
       [/INVALID_SESSION_ID/, 'INVALID_SESSION_ID: Dev Hub authentication could not be renewed.'],
       [/no longer leased by this caller/, 'The slot is no longer leased by this caller.'],
-      [/No scratch-org pool slot.*available|No scratch-org pool slots are configured/, 'No scratch-org pool slot is available.'],
+      [
+        /No scratch-org pool slot.*available|No scratch-org pool slots are configured/,
+        'No scratch-org pool slot is available.'
+      ],
       [/pool .* is disabled/, 'The configured scratch-org pool is disabled.'],
       [/was not found|No ScratchOrgInfo was found/, 'The requested pool, slot or scratch record was not found.'],
       [/Missing required field/, 'The pool request is missing a required field.']
@@ -877,7 +885,10 @@ function startPoolLeaseHeartbeat(
             `Scratch-org pool lease for slot '${request.slotKey}' was lost after heartbeat failures exceeded the ${request.leaseTtlSeconds}s TTL. ${detail}`.trim()
           );
         }
-      }).finally(() => { inFlight = undefined; });
+      })
+      .finally(() => {
+        inFlight = undefined;
+      });
   }, intervalSeconds * 1000);
   timer.unref?.();
 

@@ -30,9 +30,7 @@ function isVscePrerelease(entry) {
   return (
     Array.isArray(entry?.properties) &&
     entry.properties.some(
-      property =>
-        property?.key === 'Microsoft.VisualStudio.Code.PreRelease' &&
-        String(property?.value) === 'true'
+      property => property?.key === 'Microsoft.VisualStudio.Code.PreRelease' && String(property?.value) === 'true'
     )
   );
 }
@@ -113,25 +111,18 @@ export function fetchMarketplaceVersions(
     cwd = process.cwd()
   } = {}
 ) {
-  const result = spawnSyncImpl(
-    processExecPath,
-    [vsceCliPath, 'show', extensionId, '--json'],
-    {
-      cwd,
-      encoding: 'utf8',
-      maxBuffer: VSCE_SHOW_MAX_BUFFER
-    }
-  );
+  const result = spawnSyncImpl(processExecPath, [vsceCliPath, 'show', extensionId, '--json'], {
+    cwd,
+    encoding: 'utf8',
+    maxBuffer: VSCE_SHOW_MAX_BUFFER
+  });
 
   if (result.error) {
     throw result.error;
   }
   if (result.status !== 0) {
     throw new Error(
-      formatSpawnError(
-        `vsce show failed for ${extensionId} with exit code ${result.status ?? 'null'}`,
-        result
-      )
+      formatSpawnError(`vsce show failed for ${extensionId} with exit code ${result.status ?? 'null'}`, result)
     );
   }
 
@@ -170,12 +161,7 @@ export function versionsFromOpenVsxPayload(payload) {
   });
 }
 
-export async function fetchOpenVsxVersions(
-  extensionId,
-  {
-    fetchImpl = globalThis.fetch
-  } = {}
-) {
+export async function fetchOpenVsxVersions(extensionId, { fetchImpl = globalThis.fetch } = {}) {
   if (typeof fetchImpl !== 'function') {
     throw new Error('fetch is unavailable; cannot query Open VSX versions');
   }
@@ -217,9 +203,7 @@ export function fetchGitTagVersions({ spawnSyncImpl = spawnSync, cwd = process.c
     throw result.error;
   }
   if (result.status !== 0) {
-    throw new Error(
-      formatSpawnError(`git tag --list failed with exit code ${result.status ?? 'null'}`, result)
-    );
+    throw new Error(formatSpawnError(`git tag --list failed with exit code ${result.status ?? 'null'}`, result));
   }
 
   return versionsFromGitTags(result.stdout);
