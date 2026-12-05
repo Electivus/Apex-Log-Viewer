@@ -6,7 +6,8 @@ import { chromium } from '@playwright/test';
 
 const media = process.env.TAIL_MEDIA_DIR ?? path.resolve('apps/vscode-extension/media');
 
-test('native End keeps rows in view while the paused Tail moves to the end', { timeout: 15_000 }, async () => {
+/** Runs `use` on the built Tail in Chrome: 1,000 lines, of which 430 to 454 wrap, shown at the end and then paused. */
+async function withPausedTail(use) {
   const browser = await chromium.launch(
     process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }
   );
@@ -45,6 +46,75 @@ test('native End keeps rows in view while the paused Tail moves to the end', { t
     });
     await follow.click();
     assert.equal(await follow.getAttribute('aria-checked'), 'false');
+
+    await use({ page, list });
+
+    assert.equal(await follow.getAttribute('aria-checked'), 'false');
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+}
+
+/**
+ * Samples the list before each paint until `window.stopSampling()` returns the samples: the scroll offset, the height
+ * of the viewport, and each rendered row as `[line, top, bottom]` within the viewport.
+ */
+const sampleBeforePaint = list =>
+  list.evaluate(el => {
+    // ResizeObserver runs after animation-frame callbacks and layout, before paint.
+    // Resizing an invisible element lets it sample even when no Tail row changes size.
+    const sensor = document.createElement('div');
+    sensor.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;height:1px';
+    document.body.append(sensor);
+    const samples = [];
+    let frame = 0;
+    let width = 1;
+    const tick = () => {
+      width = 3 - width;
+      sensor.style.width = `${width}px`;
+      frame = requestAnimationFrame(tick);
+    };
+    const observer = new ResizeObserver(() => {
+      const viewport = el.getBoundingClientRect();
+      samples.push({
+        top: el.scrollTop,
+        height: viewport.height,
+        rows: Array.from(el.querySelectorAll('[role="row"]'), row => {
+          const rect = row.getBoundingClientRect();
+          return [Number(row.getAttribute('data-line-seq')), rect.top - viewport.top, rect.bottom - viewport.top];
+        })
+      });
+    });
+    observer.observe(sensor);
+    tick();
+    window.stopSampling = () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      sensor.remove();
+      return samples;
+    };
+  });
+
+const paint = (page, frames) =>
+  page.evaluate(async count => {
+    for (let frame = 0; frame < count; frame++) await new Promise(resolve => requestAnimationFrame(resolve));
+  }, frames);
+
+/** Where `line` sits in the viewport: 0 at its top edge. Null while the line has no row. */
+const topOf = (list, line) =>
+  list.evaluate((el, seq) => {
+    const row = el.querySelector(`[data-line-seq="${seq}"]`);
+    return row ? row.getBoundingClientRect().top - el.getBoundingClientRect().top : null;
+  }, line);
+
+const renderedLines = list =>
+  list.evaluate(el =>
+    Array.from(el.querySelectorAll('[role="row"]'), row => Number(row.getAttribute('data-line-seq')))
+  );
+
+test('native End keeps rows in view while the paused Tail moves to the end', { timeout: 15_000 }, () =>
+  withPausedTail(async ({ page, list }) => {
     await list.evaluate(el => {
       const height = Math.ceil(el.querySelector('[role="row"]').getBoundingClientRect().height);
       el.scrollTop = 450 * height;
@@ -52,38 +122,7 @@ test('native End keeps rows in view while the paused Tail moves to the end', { t
     await list.locator('[data-line-seq="440"]').waitFor();
     await list.focus();
 
-    await list.evaluate(el => {
-      // ResizeObserver runs after animation-frame callbacks and layout, before paint.
-      // Resizing an invisible element lets it sample even when no Tail row changes size.
-      const sensor = document.createElement('div');
-      sensor.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;height:1px';
-      document.body.append(sensor);
-      const samples = [];
-      let frame = 0;
-      let width = 1;
-      const tick = () => {
-        width = 3 - width;
-        sensor.style.width = `${width}px`;
-        frame = requestAnimationFrame(tick);
-      };
-      const observer = new ResizeObserver(() => {
-        const viewport = el.getBoundingClientRect();
-        const rows = Array.from(el.querySelectorAll('[role="row"]'), row => row.getBoundingClientRect());
-        samples.push({
-          top: el.scrollTop,
-          mounted: rows.length,
-          visible: rows.some(row => row.bottom > viewport.top && row.top < viewport.bottom)
-        });
-      });
-      observer.observe(sensor);
-      tick();
-      window.stopSampling = () => {
-        cancelAnimationFrame(frame);
-        observer.disconnect();
-        sensor.remove();
-        return samples;
-      };
-    });
+    await sampleBeforePaint(list);
     const start = await list.evaluate(el => el.scrollTop);
     await page.keyboard.press('End');
     await page.getByText('Line 999 short').waitFor();
@@ -95,22 +134,120 @@ test('native End keeps rows in view while the paused Tail moves to the end', { t
 
     assert.ok(end.top > start, 'End must move the native scroll offset');
     assert.equal(end.top, end.limit, 'End must reach the bottom');
-    assert.equal(await follow.getAttribute('aria-checked'), 'false');
     assert.ok(
       samples.some(sample => sample.top > start),
       'must sample during the scroll'
     );
     assert.ok(
-      samples.every(sample => sample.mounted < 100),
+      samples.every(sample => sample.rows.length < 100),
       'the row window must stay bounded'
     );
     assert.deepEqual(
-      samples.filter(sample => !sample.visible),
+      samples.filter(sample => !sample.rows.some(([, top, bottom]) => bottom > 0 && top < sample.height)),
       [],
       'no frame should be missing all rows'
     );
-    assert.deepEqual(errors, []);
-  } finally {
-    await browser.close();
+  })
+);
+
+/**
+ * Puts `line`, which sits below the wrapped lines, at the top of the view without giving any wrapped line a row, so
+ * that the List still counts them at one row's height. Returns where the line ended up, within a pixel of 0.
+ */
+async function bringToTopUnderUnmeasuredRows(page, list, line) {
+  const viewport = await list.boundingBox();
+  await page.mouse.move(viewport.x + viewport.width / 2, viewport.y + viewport.height / 2);
+  // Jump to below the line, far enough that the rows a fast scroll adds stay clear of the wrapped lines, and let
+  // those rows leave again. Then come up with the wheel, in steps too small to add them back.
+  await list.evaluate((el, seq) => {
+    el.scrollTop = (seq + 30) * el.querySelector('[role="row"]').getBoundingClientRect().height;
+  }, line);
+  await list.locator(`[data-line-seq="${line + 30}"]`).waitFor();
+  await page.waitForFunction(() => document.querySelectorAll('[role="list"] [role="row"]').length < 40);
+  for (let top = await topOf(list, line); top === null || Math.abs(top) >= 1; top = await topOf(list, line)) {
+    const from = await list.evaluate(el => el.scrollTop);
+    await page.mouse.wheel(0, top === null ? -30 : Math.max(-30, Math.min(30, top)));
+    await page.waitForFunction(before => document.querySelector('[role="list"]').scrollTop !== before, from);
+    await paint(page, 4);
+    assert.ok(Math.min(...(await renderedLines(list))) > 454, 'no wrapped line may have a row yet');
   }
-});
+  return topOf(list, line);
+}
+
+test('a line in view moves with the wheel while wrapped rows above it are measured', { timeout: 30_000 }, () =>
+  withPausedTail(async ({ page, list }) => {
+    const LINE = 470;
+    const NOTCH = 40;
+    const NOTCHES = 10;
+    const start = await bringToTopUnderUnmeasuredRows(page, list, LINE);
+    const heightBefore = await list.evaluate(el => el.scrollHeight);
+
+    await sampleBeforePaint(list);
+    for (let notch = 1; notch <= NOTCHES; notch++) {
+      await page.mouse.wheel(0, -NOTCH);
+      await paint(page, 8);
+    }
+    await paint(page, 30);
+    const samples = await page.evaluate(() => window.stopSampling());
+
+    assert.ok(
+      (await list.evaluate(el => el.scrollHeight)) > heightBefore,
+      'the notches must render and measure wrapped rows'
+    );
+    const tops = samples.map(sample => sample.rows.find(([line]) => line === LINE)?.[1] ?? null);
+    const wrong = tops.flatMap((top, frame) => {
+      const before = frame === 0 ? start : tops[frame - 1];
+      const moved = top !== null && before !== null && top >= before - 0.5 && top <= before + NOTCH + 0.5;
+      return moved ? [] : [{ frame, before, top }];
+    });
+    assert.deepEqual(
+      wrong.slice(0, 3),
+      [],
+      'in every frame the line must be where the wheel put it: not gone, not moved back, not ahead of the wheel'
+    );
+    assert.ok(Math.abs(tops.at(-1) - start - NOTCHES * NOTCH) <= 1, `the line must end ${NOTCHES * NOTCH} px down`);
+  })
+);
+
+test(
+  'a touch drag moves the lines in view as far as the finger while wrapped rows are measured',
+  { timeout: 30_000 },
+  () =>
+    withPausedTail(async ({ page, list }) => {
+      const DISTANCE = 400;
+      await bringToTopUnderUnmeasuredRows(page, list, 470);
+      const heightBefore = await list.evaluate(el => el.scrollHeight);
+      const viewport = await list.boundingBox();
+
+      await sampleBeforePaint(list);
+      // Fast enough that the list widens the rows it renders and measures many wrapped rows in one frame.
+      const devtools = await page.context().newCDPSession(page);
+      await devtools.send('Input.synthesizeScrollGesture', {
+        x: viewport.x + viewport.width / 2,
+        y: viewport.y + 40,
+        yDistance: DISTANCE,
+        speed: 2400,
+        gestureSourceType: 'touch'
+      });
+      await paint(page, 30);
+      const samples = await page.evaluate(() => window.stopSampling());
+
+      assert.ok(
+        (await list.evaluate(el => el.scrollHeight)) > heightBefore,
+        'the drag must render and measure wrapped rows'
+      );
+      // How far the lines that two consecutive frames both show moved between them.
+      const steps = samples.slice(1).map((sample, frame) => {
+        const before = new Map(samples[frame].rows.map(([line, top]) => [line, top]));
+        const moved = sample.rows.flatMap(([line, top]) => (before.has(line) ? [top - before.get(line)] : []));
+        return { frame: frame + 1, shared: moved.length, least: Math.min(...moved), most: Math.max(...moved) };
+      });
+      assert.deepEqual(
+        steps.filter(step => step.shared === 0 || step.most - step.least > 0.5 || step.least < -0.5).slice(0, 3),
+        [],
+        'every frame must show lines of the frame before, moved together the way the finger goes'
+      );
+      const total = steps.reduce((sum, step) => sum + step.most, 0);
+      assert.ok(Math.abs(total - DISTANCE) <= 12, `the lines must move ${DISTANCE} px with the finger, not ${total}`);
+    })
+);
