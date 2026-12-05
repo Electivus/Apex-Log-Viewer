@@ -57,6 +57,17 @@ window.promote = () => {
   next.style.visibility = 'visible';
 };
 window.dropActive = () => document.getElementById('active-frame').remove();
+// Makes the next click on the content land in this document instead, as a click sent too early lands in the workbench.
+// The iframe stops taking pointer events only when the pointer reaches it, after Playwright has checked what the point
+// hits, so click() still resolves.
+window.loseNextClick = () => {
+  const frame = document.getElementById('active-frame');
+  frame.contentWindow.addEventListener('pointermove', () => { frame.style.pointerEvents = 'none'; }, { once: true });
+  addEventListener('click', () => {
+    frame.style.pointerEvents = '';
+    document.body.dataset.lostClicks = '1';
+  }, { once: true });
+};
 </script></body>`;
 }
 
@@ -219,6 +230,22 @@ describe('the Logs lookup that opens Debug Flags', () => {
     const logs = await lookup;
     await logs.locator(TOOLBAR).first().click({ timeout: 5_000 });
     await playwrightExpect.poll(() => clickedMessages(page)).toEqual(['editor-v2']);
+  });
+});
+
+describe('a click that lands in another document', () => {
+  test('reaches the button on a later click, once', async () => {
+    await openWorkbench(page, 'lost-click', {
+      webviews: [{ name: 'editor-webview', copy: 'editor', active: logsContent }]
+    });
+    const logs = await waitForLogsDebugFlagsButton(page, 5_000);
+    const editorHost = host(page, 'editor');
+    await editorHost.evaluate(() => (window as unknown as { loseNextClick: () => void }).loseNextClick());
+
+    await logs.locator(TOOLBAR).first().click({ timeout: 5_000 });
+
+    await playwrightExpect.poll(() => clickedMessages(page)).toEqual(['editor-v1']);
+    expect(await editorHost.locator('body').getAttribute('data-lost-clicks')).toBe('1');
   });
 });
 
