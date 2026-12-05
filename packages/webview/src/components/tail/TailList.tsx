@@ -542,10 +542,13 @@ export function TailList({
         if (
           first &&
           last &&
-          (last.getBoundingClientRect().bottom <= viewport.top || first.getBoundingClientRect().top >= viewport.bottom)
+          // Under a pixel is rounding, not a band without rows.
+          (first.getBoundingClientRect().top > viewport.top + 1 ||
+            last.getBoundingClientRect().bottom < viewport.bottom - 1)
         ) {
-          // A native jump (such as End) has left the rendered window. Let react-window read the new offset
-          // synchronously, without taking over the gesture or increasing the number of mounted rows.
+          // A native scroll, such as a dragged scrollbar thumb or End, has gone past the rendered rows, so part of
+          // the view has none. Let react-window read the new offset synchronously, in time for this frame, without
+          // taking over the gesture or increasing the number of mounted rows.
           flushSync(() => el.dispatchEvent(new Event('scroll')));
           return;
         }
