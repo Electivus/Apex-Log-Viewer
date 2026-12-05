@@ -15,6 +15,8 @@ type TailListProps = {
   colorize: boolean;
   running: boolean;
   listRef: React.RefObject<ListImperativeAPI | null>;
+  /** The list's scroll element, once `listRef` can scroll it, and null when the list goes away. */
+  onListElementChange?: (element: HTMLDivElement | null) => void;
   /** Keep the newest line in view while true (Auto-scroll). */
   follow: boolean;
   t: Messages;
@@ -390,6 +392,7 @@ export function TailList({
   colorize,
   running,
   listRef,
+  onListElementChange,
   follow,
   t,
   onAtBottomChange,
@@ -405,8 +408,9 @@ export function TailList({
     (api: ListImperativeAPI | null) => {
       listRef.current = api;
       setListElement(api?.element ?? null);
+      onListElementChange?.(api?.element ?? null);
     },
-    [listRef]
+    [listRef, onListElementChange]
   );
   const [overscanCount, setOverscanCount] = useState<number>(8);
   const overscanBaseRef = useRef<number>(8);
