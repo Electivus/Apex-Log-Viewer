@@ -184,7 +184,9 @@ describe('TailList', () => {
           t={t as any}
           virtualListComponent={
             function RowsList({ rowComponent: Row, rowProps }: any) {
-              return <Row index={0} style={{}} {...rowProps} />;
+              return (
+                <Row index={0} style={{}} ariaAttributes={{ 'aria-posinset': 1, 'aria-setsize': 1 }} {...rowProps} />
+              );
             } as any
           }
         />
@@ -321,7 +323,9 @@ describe('TailList', () => {
         t={t as any}
         virtualListComponent={
           function RowsList({ rowComponent: Row, rowProps }: any) {
-            return <Row index={0} style={{}} {...rowProps} />;
+            return (
+              <Row index={0} style={{}} ariaAttributes={{ 'aria-posinset': 1, 'aria-setsize': 1 }} {...rowProps} />
+            );
           } as any
         }
       />

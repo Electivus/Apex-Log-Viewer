@@ -192,7 +192,7 @@ function useLineRowHeights(
           entries.flatMap(({ target, borderBoxSize }) => {
             const seq = Number(target.getAttribute('data-line-seq') ?? Number.NaN);
             const size = borderBoxSize[0]?.blockSize ?? 0;
-            return Number.isInteger(seq) && size > 0 ? [[seq, Math.ceil(size)] as const] : [];
+            return Number.isInteger(seq) && size > 0 ? [[seq, size] as const] : [];
           })
         )
       );
@@ -267,12 +267,13 @@ const scrollsDown = (event: KeyboardEvent) =>
 /**
  * While the view does not follow the end and is at rest, keeps the line in view in place when lines leave the head
  * of the buffer: the offset goes down by the height the List gave the rows that left. That is the only time this
- * sets the offset. A row measured late, a filter, the end of the list clamping the offset and a scroll of the user's
- * all move the view as they do without it.
+ * sets the offset. A filter, the end of the list clamping the offset and a scroll of the user's all move the view as
+ * they do without it. For a row measured late, the browser holds the lines in view: see `rowTop`.
  *
  * The view is at rest unless a scroll event this code did not cause, or a key that scrolls the list down, came in the
  * last SCROLL_SETTLE_MS, or a press on the list or its scrollbar is held: lines that leave during a scroll, a key's animation or a held thumb are not
- * compensated, so the scroll ends where the user sent it. Between this code's own writes the offset is kept unrounded,
+ * compensated here, so the scroll ends where the user sent it. The browser still holds the lines in view through
+ * those when their rows stay rendered, which they do while few lines leave at once. Between this code's own writes the offset is kept unrounded,
  * so a browser that rounds every write under page zoom does not add the rounding up.
  */
 function useKeepLineInPlace(
@@ -363,7 +364,22 @@ function useKeepLineInPlace(
   }, [rowHeight, filteredIndexes, firstLineSeq, follow, listElement, onScrollMoved]);
 }
 
-function TailRow({ index, style, ...rowProps }: RowComponentProps<TailRowProps>) {
+/**
+ * The List places each row with a transform, at the offset the heights it holds add up to. A row above the view that
+ * is measured for the first time then moves every row below it, and the browser does not count a transform as a row
+ * moving. So the rows go in normal flow instead, at their real heights, under a spacer as tall as the first rendered
+ * row's offset, and the List's sizer leaves the flow. The browser's scroll anchoring then raises the offset by what
+ * the rows above the view grew, and the lines in view stay where the user's scroll put them.
+ *
+ * Every row renders the spacer for its own offset, and only the list's first child shows. The offset is not a margin
+ * of the row, because a row whose margin changes cannot anchor the view in that layout.
+ */
+const rowTop = (style: React.CSSProperties) => /translateY\((.+)\)/.exec(style.transform ?? '')?.[1];
+const ROWS_TOP = 'hidden first:block [overflow-anchor:none]';
+const SIZER_OUT_OF_FLOW =
+  '[&>[data-react-window-sizer]]:absolute [&>[data-react-window-sizer]]:top-0 [&>[data-react-window-sizer]]:[overflow-anchor:none]';
+
+function TailRow({ index, style, ariaAttributes, ...rowProps }: RowComponentProps<TailRowProps>) {
   const { lines, filteredIndexes, selectedIndex, onSelectIndex, colorize, t } = rowProps;
   const fullIdx = filteredIndexes[index];
   const text = fullIdx === undefined ? undefined : lines[fullIdx];
@@ -371,15 +387,20 @@ function TailRow({ index, style, ...rowProps }: RowComponentProps<TailRowProps>)
     return null;
   }
   return (
-    <div
-      role="row"
-      style={style}
-      data-line-seq={lineSeqAt(index, rowProps)}
-      className="cursor-pointer overflow-hidden border-b border-border/60 transition-colors hover:bg-muted/25"
-      onClick={() => onSelectIndex(fullIdx)}
-    >
-      <RowContent text={text} colorize={colorize} selected={selectedIndex === fullIdx} t={t} />
-    </div>
+    <>
+      <div aria-hidden className={ROWS_TOP} style={{ height: rowTop(style) }} />
+      <div
+        role="row"
+        // The List tells a row from its spacer by these.
+        aria-posinset={ariaAttributes['aria-posinset']}
+        aria-setsize={ariaAttributes['aria-setsize']}
+        data-line-seq={lineSeqAt(index, rowProps)}
+        className="cursor-pointer overflow-hidden border-b border-border/60 transition-colors hover:bg-muted/25"
+        onClick={() => onSelectIndex(fullIdx)}
+      >
+        <RowContent text={text} colorize={colorize} selected={selectedIndex === fullIdx} t={t} />
+      </div>
+    </>
   );
 }
 
@@ -583,8 +604,11 @@ export function TailList({
         </p>
       ) : (
         <VirtualList
+          className={SIZER_OUT_OF_FLOW}
           listRef={setVirtualListRef}
-          style={{ height, width: '100%' }}
+          // While the view follows the end, `pinToEnd` sets the offset, and an offset the browser lowered to hold a
+          // line would read as the user scrolling up.
+          style={{ height, width: '100%', overflowAnchor: follow ? 'none' : undefined }}
           rowCount={filteredIndexes.length}
           rowHeight={rowHeight}
           rowKey={tailRowKey}

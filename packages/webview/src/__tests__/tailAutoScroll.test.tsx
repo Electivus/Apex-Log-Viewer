@@ -57,11 +57,17 @@ const isRow = (element: Element) => element.closest('[role="row"]') !== null;
 const ownHeight = (element: HTMLElement) => (isRow(element) ? ROW : VIEWPORT);
 const laidOutHeight = (element: HTMLElement) => parseFloat(element.style.height) || ownHeight(element);
 
+/** The rows sit in normal flow, under the spacer the first of them renders at the offset the List gave that row. */
+function rowTops(list: HTMLElement) {
+  const rows = Array.from(list.children as HTMLCollectionOf<HTMLElement>).filter(isRow);
+  const first = parseFloat((rows[0]?.previousElementSibling as HTMLElement | null)?.style.height ?? '') || 0;
+  return new Map(rows.map((row, index) => [row, first + index * ROW]));
+}
+
 function contentHeight(list: HTMLElement) {
-  const bottoms = Array.from(list.children as HTMLCollectionOf<HTMLElement>).map(
-    child => (parseFloat(child.style.transform.replace('translateY(', '')) || 0) + laidOutHeight(child)
-  );
-  return Math.max(VIEWPORT, ...bottoms);
+  const sizer = list.querySelector<HTMLElement>('[data-react-window-sizer]');
+  const bottoms = Array.from(rowTops(list).values(), top => top + ROW);
+  return Math.max(VIEWPORT, sizer ? laidOutHeight(sizer) : 0, ...bottoms);
 }
 
 const scrollTops = new WeakMap<HTMLElement, number>();
@@ -169,7 +175,8 @@ const autoScroll = () => screen.getByRole('switch', { name: 'Auto-scroll' });
 /** Where a line sits in the list's viewport: 0 at its top edge, undefined while its row is not rendered. */
 function topInView(line: string) {
   const row = screen.queryByText(line)?.closest<HTMLElement>('[role="row"]');
-  return row ? parseFloat(row.style.transform.replace('translateY(', '')) - list().scrollTop : undefined;
+  const top = row ? rowTops(list()).get(row) : undefined;
+  return top === undefined ? undefined : top - list().scrollTop;
 }
 const inView = (line: string) => {
   const top = topInView(line);
