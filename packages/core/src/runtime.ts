@@ -6,6 +6,7 @@ import { Connection } from '@jsforce/jsforce-node';
 
 import { unwrapSalesforceProxyError } from './salesforceProxy.js';
 import type {
+  CoreDoctorResult,
   DebugLevelCreateParams,
   DebugLevelDeleteParams,
   DebugLevelFields,
@@ -15,7 +16,6 @@ import type {
   DebugLevelWriteResult,
   DoctorCheck,
   DoctorParams,
-  DoctorResult,
   LogsDeleteParams,
   LogsDeleteResult,
   LogsListParams,
@@ -170,10 +170,6 @@ type OrgConnection = {
 type ConnectionContext = OrgConnection & {
   alias?: string;
 };
-
-function packageVersion(): string {
-  return process.env.ALVE_PLUGIN_VERSION || process.env.npm_package_version || '0.0.0';
-}
 
 function stripTrailingSlash(value: string): string {
   return String(value || '').replace(/\/+$/, '');
@@ -1191,12 +1187,11 @@ async function checkCacheLayout(apexlogsRoot: string): Promise<DoctorCheck> {
   }
 }
 
-async function doctorNative(params: DoctorParams, sessions: OrgSessions): Promise<DoctorResult> {
+async function doctorNative(params: DoctorParams, sessions: OrgSessions): Promise<CoreDoctorResult> {
   const workspaceRoot = path.resolve(asString(params.workspaceRoot) ?? process.cwd());
   const apexlogsRoot = resolveApexlogsRoot(workspaceRoot);
-  const result: DoctorResult = {
+  const result: CoreDoctorResult = {
     status: 'ok',
-    runtimeVersion: packageVersion(),
     platform: process.platform,
     arch: process.arch,
     workspaceRoot,

@@ -36,6 +36,7 @@ export type DoctorCheck = {
 
 export type DoctorResult = {
   status: string;
+  /** The version of the adapter that ran the checks, such as the `sf electivus` plugin's. */
   runtimeVersion: string;
   platform: string;
   arch: string;
@@ -46,6 +47,9 @@ export type DoctorResult = {
   writableApexlogs: DoctorCheck;
   orgAuth?: DoctorCheck;
 };
+
+/** What core's `doctor` checks. Core cannot know which adapter bundles it, so each adapter adds its own `runtimeVersion`. */
+export type CoreDoctorResult = Omit<DoctorResult, 'runtimeVersion'>;
 
 export type OrgResolveParams = {
   targetOrg?: string;

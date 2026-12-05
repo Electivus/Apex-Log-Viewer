@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixes
+
+- `sf electivus doctor` reports the installed plugin's version in `runtimeVersion`. Plugin releases 0.2.0 to 0.6.0 reported `0.0.0`, or, when `sf` ran inside an npm script, the version of the project that ran the script. The `apex-log-viewer-cli` Agent Skill reads this version before it relies on a command (#1649).
+
 ## [0.58.0](https://github.com/Electivus/Apex-Log-Viewer/compare/v0.56.1...v0.58.0) (2026-12-05)
 
 Stable extension release with all changes since 0.56.1, including those shipped in the 0.57.x pre-releases. Custom Logs no longer reads platform events, and the extension needs the `sf` command. Read Breaking Changes before you update. Custom Logs remains experimental and off by default until `electivus.apexLogViewer.customLogs.enabled` is turned on. The Salesforce CLI plugin has its own stable release, 0.6.0, below.
