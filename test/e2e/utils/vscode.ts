@@ -210,10 +210,8 @@ const VSCODE_LOCALE_REGEX = /^[a-z]{2,3}(-[a-z0-9]{2,4})?$/;
  * The display language for a launch, as `--locale` takes it (`pt-br`, `de`, `zh-cn`). Empty, `en` and `en-us`
  * mean VS Code's own English, which needs no language pack.
  */
-export function resolveVsCodeLocale(value: unknown): string | undefined {
-  const locale = String(value ?? '')
-    .trim()
-    .toLowerCase();
+export function resolveVsCodeLocale(value: string | undefined): string | undefined {
+  const locale = (value ?? '').trim().toLowerCase();
   if (!locale || locale === 'en' || locale === 'en-us') {
     return undefined;
   }

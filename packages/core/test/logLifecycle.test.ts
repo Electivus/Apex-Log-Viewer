@@ -1787,7 +1787,7 @@ test('Apex Log Lifecycle propagates lock inspection and release I/O failures', a
       await fs.writeFile(lockFile, 'legacy-owner-token', { flag: 'wx' });
       await fs.utimes(lockFile, new Date(0), new Date(0));
       fs.readFile = (async (...args: Parameters<typeof fs.readFile>) => {
-        if (path.resolve(String(args[0])) === path.resolve(lockFile)) {
+        if (typeof args[0] === 'string' && path.resolve(args[0]) === path.resolve(lockFile)) {
           const error = new Error('inspection denied') as NodeJS.ErrnoException;
           error.code = 'EACCES';
           throw error;
@@ -1824,7 +1824,7 @@ test('Apex Log Lifecycle propagates lock inspection and release I/O failures', a
     });
     try {
       fs.readFile = (async (...args: Parameters<typeof fs.readFile>) => {
-        if (path.resolve(String(args[0])) === path.resolve(lockFile)) {
+        if (typeof args[0] === 'string' && path.resolve(args[0]) === path.resolve(lockFile)) {
           const error = new Error('release denied') as NodeJS.ErrnoException;
           error.code = 'EACCES';
           throw error;

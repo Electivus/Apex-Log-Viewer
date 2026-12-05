@@ -4,6 +4,7 @@ import { hostname, tmpdir } from 'node:os';
 import path from 'node:path';
 import { getOrgAuth, refreshOrgAuth, assertToolingReady, primeOrgAuthCache, type OrgAuth } from './tooling';
 import { runSfJson } from './sfCli';
+import { textOf } from './text';
 import { timeE2eStep } from './timing';
 import {
   resolveDevHubConfig,
@@ -126,7 +127,10 @@ function readEnvValue(name: string): string | undefined {
 }
 
 function isUsableSecret(value: unknown): value is string {
-  const text = String(value || '').trim();
+  if (typeof value !== 'string') {
+    return false;
+  }
+  const text = value.trim();
   if (!text) {
     return false;
   }
@@ -542,7 +546,7 @@ function collectSafeErrorMessages(value: unknown): string[] {
     const record = current as Record<string, unknown>;
     // Remote exception messages can embed DML values, including the stored
     // scratch credential. Classify known failures without echoing that text.
-    const detail = `${record.errorCode || ''} ${record.message || ''}`;
+    const detail = `${textOf(record.errorCode)} ${textOf(record.message)}`;
     const diagnostics: Array<[RegExp, string]> = [
       [
         /INSUFFICIENT_ACCESS/,
@@ -589,7 +593,7 @@ async function acquirePoolLeaseWithRetry(auth: OrgAuth, request: PoolAcquireRequ
     }
   }
 
-  const detail = lastError instanceof Error ? lastError.message : String(lastError || '');
+  const detail = lastError instanceof Error ? lastError.message : textOf(lastError);
   throw new Error(`Timed out waiting for a scratch-org pool lease after ${timeoutMs}ms. ${detail}`.trim());
 }
 
