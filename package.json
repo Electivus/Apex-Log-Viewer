@@ -98,7 +98,7 @@
     "test:agent-plugin:mcp": "node scripts/test-agent-plugin-mcp.mjs"
   },
   "devDependencies": {
-    "@jsforce/jsforce-node": "3.13.1",
+    "@jsforce/jsforce-node": "3.13.4",
     "@playwright/test": "^1.65.0",
     "@tailwindcss/cli": "^4.3.5",
     "@testing-library/jest-dom": "^8.0.0",
