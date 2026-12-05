@@ -23,6 +23,8 @@ overrides:
   # through it, the deprecated minimatch 9. Remove this override once test-exclude no longer asks
   # for glob 10. #1380 tracks the move to glob 14 and minimatch 11.
   'test-exclude@7>glob': '^13.0.6'
+  # TEMPORARY, removed before this pull request is ready: shows the Windows leg with cross-spawn 7.1.1.
+  'cross-spawn@7': '7.1.1'
 
 supportedArchitectures:
   os:
