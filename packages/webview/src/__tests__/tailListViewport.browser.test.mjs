@@ -6,18 +6,24 @@ import { chromium } from '@playwright/test';
 
 const media = process.env.TAIL_MEDIA_DIR ?? path.resolve('apps/vscode-extension/media');
 
-/** Runs `use` on the built Tail in Chrome: 1,000 lines, of which 430 to 454 wrap, shown at the end and then paused. */
-async function withPausedTail(use) {
-  const browser = await chromium.launch(
-    process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }
-  );
+/**
+ * Runs `use` on the built Tail in Chrome: 1,000 lines, of which 430 to 454 wrap, shown at the end and then paused.
+ * `scrollbar` gives the list a scrollbar with a thumb to hold, as a VS Code webview has.
+ */
+async function withPausedTail(use, { scrollbar = false } = {}) {
+  const browser = await chromium.launch({
+    ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
+    // Headless Chrome is started without scrollbars unless that default is dropped.
+    ...(scrollbar ? { ignoreDefaultArgs: ['--hide-scrollbars'] } : {})
+  });
   try {
     const page = await browser.newPage({ viewport: { width: 700, height: 600 } });
     page.setDefaultTimeout(5000);
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
+    const scrollbarStyle = scrollbar ? '::-webkit-scrollbar{width:16px}::-webkit-scrollbar-thumb{background:#888}' : '';
     await page.setContent(
-      '<style>body{margin:0}</style><div id="root" style="display:flex;flex-direction:column;height:100vh"></div>'
+      `<style>body{margin:0}${scrollbarStyle}</style><div id="root" style="display:flex;flex-direction:column;height:100vh"></div>`
     );
     await page.addStyleTag({ path: path.join(media, 'webview.css') });
     await page.evaluate(() => {
@@ -250,4 +256,59 @@ test(
       const total = steps.reduce((sum, step) => sum + step.most, 0);
       assert.ok(Math.abs(total - DISTANCE) <= 12, `the lines must move ${DISTANCE} px with the finger, not ${total}`);
     })
+);
+
+test('a dragged scrollbar thumb shows rows over the whole view in every frame', { timeout: 30_000 }, () =>
+  withPausedTail(
+    async ({ page, list }) => {
+      // A fast scroll makes the list render more rows around the view for a moment, which would hide the fault.
+      // Give that render time to land, then wait for those rows to leave: at rest the list renders under 40.
+      const comeToRest = async () => {
+        await paint(page, 20);
+        await page.waitForFunction(() => document.querySelectorAll('[role="list"] [role="row"]').length < 40);
+      };
+      // Halfway down the list the thumb's center is the track's center, whatever the thumb's length.
+      const thumb = await list.evaluate(el => {
+        el.scrollTop = Math.round((el.scrollHeight - el.clientHeight) / 2);
+        const box = el.getBoundingClientRect();
+        return {
+          x: box.right - (el.offsetWidth - el.clientWidth) / 2,
+          y: box.top + box.height / 2,
+          top: el.scrollTop,
+          height: el.clientHeight
+        };
+      });
+      await comeToRest();
+
+      await sampleBeforePaint(list);
+      await page.mouse.move(thumb.x, thumb.y);
+      await page.mouse.down();
+      // Each move takes the view most of the way past the rows the list has around it, down and then back up.
+      for (const pixels of [6, 12, 18, 12, 6, 0]) {
+        await page.mouse.move(thumb.x, thumb.y + pixels);
+        await comeToRest();
+      }
+      await page.mouse.up();
+      const samples = await page.evaluate(() => window.stopSampling());
+
+      assert.ok(
+        Math.max(...samples.map(sample => sample.top)) - thumb.top > 2 * thumb.height,
+        'the held thumb must drag the list'
+      );
+      // The tallest band of the view that no row covers, in each frame.
+      const uncovered = samples.flatMap((sample, frame) => {
+        let covered = 0;
+        let band = 0;
+        const inView = sample.rows.filter(([, top, bottom]) => bottom > 0 && top < sample.height);
+        for (const [, top, bottom] of inView.sort((one, other) => one[1] - other[1])) {
+          band = Math.max(band, top - covered);
+          covered = Math.max(covered, bottom);
+        }
+        band = Math.max(band, sample.height - covered);
+        return band >= 1 ? [{ frame, top: sample.top, band }] : [];
+      });
+      assert.deepEqual(uncovered.slice(0, 3), [], 'every frame must show rows over the whole view');
+    },
+    { scrollbar: true }
+  )
 );
