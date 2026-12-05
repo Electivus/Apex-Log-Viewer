@@ -84,7 +84,7 @@ test('ensureSfPluginBuildArtifacts starts the Windows pnpm shim through cmd.exe 
     assert.deepEqual(JSON.parse(result.stdout), [
       {
         file: 'C:\\Windows\\System32\\cmd.exe',
-        args: ['/d', '/s', '/c', '"pnpm ^"run^" ^"build:sf-plugin^""'],
+        args: ['/d', '/e:on', '/v:off', '/s', '/c', '""pnpm" ^"run^" ^"build:sf-plugin^""'],
         verbatim: true
       }
     ]);

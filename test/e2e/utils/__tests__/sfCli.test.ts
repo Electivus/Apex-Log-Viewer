@@ -216,14 +216,19 @@ describe('runSfJson failure diagnostics', () => {
       passCommand('{"status":0,"result":{}}');
       await promise;
 
-      const escaped = (value: string) => `^"${value.replace(/([()\][%!^"`<>&|;, *?])/g, '^$1')}^"`;
+      // A batch file reads its arguments again after cmd.exe, so each one stays inside double quotes, where the
+      // metacharacters are literal, and a percent sign gets an empty substring after it so it starts no variable.
+      const quoted = (value: string) => `"${value.replace(/%/g, '%%cd:~,%')}"`;
       expect({ file, args, verbatim: options.windowsVerbatimArguments }).toEqual({
         file: 'C:/Windows/System32/cmd.exe',
         args: [
           '/d',
+          '/e:on',
+          '/v:off',
           '/s',
           '/c',
-          `"${path.normalize('C:/Program Files/sf/bin/sf.cmd').replace(/ /g, '^ ')} ${[
+          `"${[
+            path.normalize('C:/Program Files/sf/bin/sf.cmd'),
             'org',
             'login',
             'sfdx-url',
@@ -233,7 +238,7 @@ describe('runSfJson failure diagnostics', () => {
             'R&D',
             '--json'
           ]
-            .map(escaped)
+            .map(quoted)
             .join(' ')}"`
         ],
         verbatim: true
@@ -310,8 +315,9 @@ describe('runSfJson failure diagnostics', () => {
     await waitForExecCallCount(1);
     if (process.platform === 'win32') {
       expect(String(execFileMock.mock.calls[0]?.[0]).toLowerCase()).toContain('cmd');
-      expect((execFileMock.mock.calls[0]?.[1] as string[]).slice(0, 3)).toEqual(['/d', '/s', '/c']);
-      expect(execFileMock.mock.calls[0]?.[1][3]).toMatch(/^"C:\\Tools\\sf\.cmd /);
+      const cmdArgs = execFileMock.mock.calls[0]?.[1] as string[];
+      expect(cmdArgs.slice(0, -1)).toEqual(['/d', '/e:on', '/v:off', '/s', '/c']);
+      expect(cmdArgs[cmdArgs.length - 1]).toMatch(/^""C:\\Tools\\sf\.cmd" /);
     } else {
       expect(execFileMock.mock.calls[0]?.[0]).toBe(configuredSfPath);
     }

@@ -36,6 +36,7 @@
 
 ### Maintenance
 
+- Security: update `cross-spawn` to 7.1.2 and `websocket-driver` to 0.8.3, which the extension bundles to start `sf` and for the Tail streaming connection, and `ws` to 8.23.1 and `cross-spawn` 6 to 6.0.10, which the extension does not bundle. These close the advisories `pnpm audit --prod` listed for the three packages. On Windows, `cross-spawn` now starts a `.cmd` program such as `sf.cmd` by its full path, with its arguments inside double quotes.
 - Scratch pool: CI prewarm rechecks slot health before acquiring its maintenance lease, so it does not replace a scratch org just recreated by another run or count that slot against `--limit` (#1538).
 - Salesforce CLI plugin: moves to `@salesforce/sf-plugins-core` 13 and `@oclif/core` 5, the `@oclif/core` major that `sf` 2.157.8 and later already run, and drops both Dependabot ignores that held the pair back. No supported `sf` host runs `@oclif/core` 4 any more.
 - Build: the webview CSS no longer passes through PostCSS. Tailwind 4 already adds the vendor prefixes, so `postcss.config.cjs`, `postcss` and `autoprefixer` are gone, and the built CSS is byte-identical.

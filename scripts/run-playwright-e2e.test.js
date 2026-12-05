@@ -138,7 +138,7 @@ test('ensureBuildArtifacts starts the Windows pnpm shim through cmd.exe with eac
   assert.deepEqual(JSON.parse(result.stdout), [
     {
       file: 'C:\\Windows\\System32\\cmd.exe',
-      args: ['/d', '/s', '/c', '"pnpm ^"run^" ^"build:vscode^""'],
+      args: ['/d', '/e:on', '/v:off', '/s', '/c', '""pnpm" ^"run^" ^"build:vscode^""'],
       verbatim: true
     }
   ]);
