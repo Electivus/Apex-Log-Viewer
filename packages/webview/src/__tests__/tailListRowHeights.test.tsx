@@ -183,14 +183,20 @@ function settle() {
 const list = () => screen.getByRole('list');
 const rowElement = (text: string) => rowOf(screen.getByText(text));
 
-/** Where the row of each rendered line sits in the viewport, from the offset the List gave it and the scroll offset. */
+/**
+ * Where the row of each rendered line sits in the viewport. The rows are in normal flow at their laid-out heights,
+ * under the spacer the first of them renders at the offset the List gave that row.
+ */
 function viewportTops() {
-  const scrollTop = list().scrollTop;
+  const rows = Array.from(document.querySelectorAll<HTMLElement>('[role="row"]'));
+  const spacer = rows[0]?.previousElementSibling as HTMLElement | null | undefined;
+  let top = (parseFloat(spacer?.style.height ?? '') || 0) - list().scrollTop;
   return new Map(
-    Array.from(document.querySelectorAll<HTMLElement>('[role="row"]'), row => [
-      row.textContent ?? '',
-      parseFloat(row.style.transform.replace('translateY(', '')) - scrollTop
-    ])
+    rows.map(row => {
+      const rowTop = top;
+      top += lineHeight(row);
+      return [row.textContent ?? '', rowTop];
+    })
   );
 }
 
@@ -533,10 +539,9 @@ describe('TailList rows over the real virtual list', () => {
     update(buffer(40, 400));
     const [line, top] = [...viewportTops()].find(([, rowTop]) => rowTop >= 0) ?? ['', 0];
 
-    // The browser reports a size for line 0's old row, placed where it sat, after the line left.
+    // The browser reports a size for line 0's old row after the line left.
     const gone = document.createElement('div');
     gone.setAttribute('data-line-seq', '0');
-    gone.style.transform = 'translateY(0px)';
     act(() => {
       report?.({
         target: gone,
