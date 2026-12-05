@@ -14,6 +14,7 @@ import {
 } from '@alv/core';
 import type * as core from '@alv/core/contracts';
 import type {
+  CoreDoctorResult,
   CustomLogEntryParams,
   CustomLogEntryResult,
   CustomLogGetParams,
@@ -26,7 +27,6 @@ import type {
   DebugLevelUpdateParams,
   DebugLevelWriteResult,
   DoctorParams,
-  DoctorResult,
   LogsDeleteParams,
   LogsDeleteResult,
   LogsListParams,
@@ -215,7 +215,7 @@ export class CoreClient {
       });
   }
 
-  public doctor(params: DoctorParams = {}, signal?: AbortSignal): Promise<DoctorResult> {
+  public doctor(params: DoctorParams = {}, signal?: AbortSignal): Promise<CoreDoctorResult> {
     return this.call(signal, () => this.core.doctor(params, { signal }));
   }
 
