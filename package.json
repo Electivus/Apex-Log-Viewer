@@ -56,7 +56,7 @@
     "test:integration": "pnpm run test:scripts && pnpm run pretest && node scripts/run-tests-cli.js --scope=integration --install-deps --timeout=900000",
     "test:all": "pnpm run test:webview && pnpm run test:extension:node && pnpm run test:scripts && pnpm run pretest && node scripts/run-tests-cli.js --scope=all",
     "test:linux-deps": "bash scripts/install-linux-deps.sh",
-    "test:unit:ci": "pnpm run test:webview --ci --runInBand && pnpm run test:e2e:utils && pnpm run test:extension:node && pnpm run test:scripts && pnpm run pretest && node scripts/run-tests-cli.js --scope=unit --vscode=stable",
+    "test:unit:ci": "pnpm run test:webview --ci --runInBand && node --test scripts/tmp-glob-coverage-probe.test.js && pnpm run test:e2e:utils && pnpm run test:extension:node && pnpm run test:scripts && pnpm run pretest && node scripts/run-tests-cli.js --scope=unit --vscode=stable",
     "test:extension:node": "node scripts/run-node-tests.js",
     "test:integration:ci": "pnpm run test:scripts && pnpm run pretest && node scripts/run-tests-cli.js --scope=integration --vscode=stable --install-deps --timeout=900000",
     "test:webview": "pnpm run build:protocol && jest --config jest.config.webview.cjs",
