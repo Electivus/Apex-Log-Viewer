@@ -19,10 +19,10 @@ trustPolicyExclude:
   - 'undici-types@6.21.0'
 
 overrides:
-  # babel-plugin-istanbul 8 asks for test-exclude 7, which asks for the deprecated glob 10 and,
-  # through it, the deprecated minimatch 9. Remove this override once test-exclude no longer asks
-  # for glob 10. #1380 tracks the move to glob 14 and minimatch 11.
-  'test-exclude@7>glob': '^13.0.6'
+  # Jest, Mocha and test-exclude 8 ask for glob 13, and test-exclude 7 asks for the deprecated glob 10.
+  # GHSA-qxr8-q827-836c and GHSA-c6wh-w8c3-cv3g have no fix below glob 14.0.6. Remove this override
+  # once none of them asks for a glob below 14.0.6. #1380 tracks that and the move to minimatch 11.
+  glob: '^14.0.6'
 
 supportedArchitectures:
   os:
