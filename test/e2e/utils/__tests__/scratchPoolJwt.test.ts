@@ -6,6 +6,7 @@ import { createPoolLease } from '../poolLease';
 import { ensureScratchOrg } from '../scratchOrg';
 import { runSfJson } from '../sfCli';
 import { __resetToolingCachesForTests, __setToolingConnectionFactoryForTests } from '../tooling';
+import { fetchUrl, textOf } from '../text';
 
 jest.mock('../sfCli', () => ({ runSfJson: jest.fn() }));
 const cli = jest.mocked(runSfJson);
@@ -127,9 +128,9 @@ describe('JWT pool consumer through CLI and REST adapters', () => {
     });
     fetchSpy = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input, options) => {
       expect(existsSync(keyFile)).toBe(true);
-      const url = String(input);
+      const url = fetchUrl(input);
       const operation = url.split('/').pop()!;
-      const body = options?.body ? JSON.parse(String(options.body)) : undefined;
+      const body = options?.body ? JSON.parse(textOf(options.body)) : undefined;
       requests.push({ operation, body });
       if (url.includes('/query/')) return response({ records: [{ SeedVersion__c: 'seed-v1' }] });
       if (operation === 'acquire')
@@ -163,7 +164,7 @@ describe('JWT pool consumer through CLI and REST adapters', () => {
     async source => {
       const request = fetchSpy.getMockImplementation()!;
       fetchSpy.mockImplementation(async (input, options) => {
-        const url = String(input);
+        const url = fetchUrl(input);
         if (url.includes('/sobjects/ScratchOrgInfo/stale-info')) return response([{ errorCode: 'NOT_FOUND' }], 404);
         if (options?.method === 'DELETE') throw new Error('Historical signup must not be deleted again');
         if (url.includes('/sobjects/ScratchOrgInfo/old-info')) return response({ Id: 'old-info', Status: 'Deleted' });
@@ -204,7 +205,7 @@ describe('JWT pool consumer through CLI and REST adapters', () => {
       leaseToken: 'fixture-lease', needsCreate: true, scratchOrgInfoId: 'old-info', scratchAuthUrl: authUrl
     });
     fetchSpy.mockImplementation(async (input, options) => {
-      const url = String(input);
+      const url = fetchUrl(input);
       const decoded = decodeURIComponent(url);
       if (url.endsWith('/acquire')) return acquire();
       if (options?.method === 'DELETE') {
@@ -268,7 +269,7 @@ describe('JWT pool consumer through CLI and REST adapters', () => {
       const events: string[] = [];
       const request = fetchSpy.getMockImplementation()!;
       fetchSpy.mockImplementation(async (input, options) => {
-        const url = String(input);
+        const url = fetchUrl(input);
         if (url.endsWith('/acquire')) {
           events.push('acquire');
           const slot = slots.shift();
@@ -278,7 +279,7 @@ describe('JWT pool consumer through CLI and REST adapters', () => {
         if (url.includes('/sobjects/ScratchOrgInfo/foreign-info')) {
           return response({ Id: 'foreign-info', Status: 'Active' });
         }
-        if (url.endsWith('/release')) events.push(`release:${JSON.parse(String(options?.body)).slotKey}`);
+        if (url.endsWith('/release')) events.push(`release:${JSON.parse(textOf(options?.body)).slotKey}`);
         return request(input, options);
       });
       return events;
@@ -345,7 +346,7 @@ describe('JWT pool consumer through CLI and REST adapters', () => {
       scratchAuthUrl: authUrl
     });
     fetchSpy.mockImplementation(async (input, options) => {
-      const url = String(input);
+      const url = fetchUrl(input);
       if (options?.method === 'DELETE' || (scenario === 'denied' && url.includes('/sobjects/ScratchOrgInfo/'))) {
         return response([{ errorCode: 'INSUFFICIENT_ACCESS' }], 403);
       }
@@ -374,7 +375,7 @@ describe('JWT pool consumer through CLI and REST adapters', () => {
   test.each([{}, { records: [] }, { done: false, records: [] }])('rejects incomplete fallback scratch inventory: %j', async inventory => {
     const request = fetchSpy.getMockImplementation()!;
     fetchSpy.mockImplementation(async (input, options) => {
-      const url = String(input);
+      const url = fetchUrl(input);
       if (decodeURIComponent(url).includes('FROM ScratchOrgInfo')) return response(inventory);
       if (url.endsWith('/acquire')) return response({ ok: true, poolKey: 'isolated', slotKey: 'slot-01',
         scratchAlias: 'ISOLATED_01', leaseToken: 'fixture-lease', needsCreate: true });
@@ -391,7 +392,7 @@ describe('JWT pool consumer through CLI and REST adapters', () => {
       const request = fetchSpy.getMockImplementation()!;
       let expired = false;
       fetchSpy.mockImplementation(async (input, options) => {
-        if (String(input).endsWith(`/${operation}`) && !expired) {
+        if (fetchUrl(input).endsWith(`/${operation}`) && !expired) {
           expired = true;
           return response([{ errorCode: 'INVALID_SESSION_ID', message: 'private token' }], 401);
         }
@@ -430,7 +431,7 @@ describe('JWT pool consumer through CLI and REST adapters', () => {
     });
     let rejectedOnce = false;
     fetchSpy.mockImplementation(async (input, options) => {
-      if (String(input).endsWith('/heartbeat') && !rejectedOnce) {
+      if (fetchUrl(input).endsWith('/heartbeat') && !rejectedOnce) {
         rejectedOnce = true;
         notifyStarted();
         await pendingHeartbeat;
@@ -470,7 +471,7 @@ describe('JWT pool consumer through CLI and REST adapters', () => {
       scratchAuthUrl: authUrl
     });
     fetchSpy.mockImplementation(async (input, options) => {
-      if (String(input).endsWith('/acquire')) return acquire();
+      if (fetchUrl(input).endsWith('/acquire')) return acquire();
       if (options?.method === 'DELETE')
         return response(
           [

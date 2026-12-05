@@ -1,6 +1,7 @@
 import { Connection } from '@jsforce/jsforce-node';
 import { DEFAULT_TRACE_FLAG_LOG_TYPE } from '../../../packages/protocol/src/debugFlagsTypes';
 import { runSfJson } from './sfCli';
+import { textOf } from './text';
 import { timeE2eStep } from './timing';
 
 export type OrgAuth = {
@@ -133,7 +134,10 @@ function rememberOrgAuthTarget(targetOrg: string, auth: OrgAuth, env?: NodeJS.Pr
 }
 
 function isUsableSecret(value: unknown): value is string {
-  const text = String(value || '').trim();
+  if (typeof value !== 'string') {
+    return false;
+  }
+  const text = value.trim();
   if (!text) {
     return false;
   }
@@ -183,7 +187,7 @@ function isAuthFailure(status: number | undefined, detail: string): boolean {
 function isToolingAuthError(error: unknown): boolean {
   const statusCode = typeof (error as any)?.statusCode === 'number' ? Number((error as any).statusCode) : undefined;
   const errorCode = String((error as any)?.errorCode || '');
-  const message = String(error instanceof Error ? error.message : error || '');
+  const message = error instanceof Error ? error.message : textOf(error);
   return isAuthFailure(statusCode, `${errorCode} ${message}`.trim());
 }
 

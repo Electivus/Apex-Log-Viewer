@@ -23,6 +23,7 @@ import {
   waitForDebugFlagsUserSearchAvailability,
   type OrgAuth
 } from '../tooling';
+import { fetchUrl, textOf } from '../text';
 
 type MockFetchResponse = {
   status: number;
@@ -107,7 +108,7 @@ describe('ensureDebugFlagsTestUser', () => {
     };
 
     globalThis.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
+      const url = fetchUrl(input);
       const method = String(init?.method || 'GET').toUpperCase();
 
       if (method === 'GET' && url.includes('/query?q=')) {
@@ -162,7 +163,7 @@ describe('ensureDebugFlagsTestUser', () => {
     const calls: string[] = [];
 
     globalThis.fetch = jest.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
+      const url = fetchUrl(input);
       calls.push(url);
       return responseFrom({
         status: 200,
@@ -349,7 +350,7 @@ describe('ensureDebugFlagsTestUser', () => {
 
     globalThis.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       calls += 1;
-      const url = String(input);
+      const url = fetchUrl(input);
       const method = String(init?.method || 'GET').toUpperCase();
       const soql = decodeURIComponent(url.slice(url.indexOf('?q=') + 3));
 
@@ -400,7 +401,7 @@ describe('ensureDebugFlagsTestUser', () => {
 
     globalThis.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       calls += 1;
-      const url = String(input);
+      const url = fetchUrl(input);
       const method = String(init?.method || 'GET').toUpperCase();
       const soql = url.includes('?q=') ? decodeURIComponent(url.slice(url.indexOf('?q=') + 3)) : '';
 
@@ -482,7 +483,7 @@ describe('ensureDebugFlagsTestUser', () => {
     const createdLogTypes: unknown[] = [];
 
     globalThis.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
+      const url = fetchUrl(input);
       const method = String(init?.method || 'GET').toUpperCase();
       const soql = url.includes('?q=') ? decodeURIComponent(url.slice(url.indexOf('?q=') + 3)) : '';
 
@@ -497,7 +498,7 @@ describe('ensureDebugFlagsTestUser', () => {
         return responseFrom({ status: 200, body: { records: [] } });
       }
       if (method === 'POST' && url.endsWith('/tooling/sobjects/TraceFlag')) {
-        createdLogTypes.push(JSON.parse(String(init?.body)).LogType);
+        createdLogTypes.push(JSON.parse(textOf(init?.body)).LogType);
         return responseFrom({ status: 201, body: { success: true, id: '7tf000000000002AAA' } });
       }
       throw new Error(`Unexpected request ${method} ${url}`);
@@ -526,7 +527,7 @@ describe('ensureDebugFlagsTestUser', () => {
     try {
       globalThis.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         calls += 1;
-        const url = String(input);
+        const url = fetchUrl(input);
         const method = String(init?.method || 'GET').toUpperCase();
         const soql = decodeURIComponent(url.slice(url.indexOf('?q=') + 3));
 
@@ -721,7 +722,7 @@ describe('ensureDebugFlagsTestUser', () => {
     };
 
     globalThis.fetch = jest.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
+      const url = fetchUrl(input);
       const soql = decodeURIComponent(url.slice(url.indexOf('?q=') + 3));
 
       if (isSpecialTargetUserResolutionQuery(soql, 'CloudIntegrationUser')) {
@@ -752,7 +753,7 @@ describe('ensureDebugFlagsTestUser', () => {
     };
 
     globalThis.fetch = jest.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
+      const url = fetchUrl(input);
       const soql = decodeURIComponent(url.slice(url.indexOf('?q=') + 3));
 
       if (isSpecialTargetUserResolutionQuery(soql, 'CloudIntegrationUser')) {
@@ -783,7 +784,7 @@ describe('ensureDebugFlagsTestUser', () => {
     };
 
     globalThis.fetch = jest.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
+      const url = fetchUrl(input);
       const soql = decodeURIComponent(url.slice(url.indexOf('?q=') + 3));
       if (isSpecialTargetUserResolutionQuery(soql, 'CloudIntegrationUser')) {
         return responseFrom({
@@ -848,7 +849,7 @@ describe('waitForDebugFlagsUserSearchAvailability', () => {
     let searchCalls = 0;
 
     globalThis.fetch = jest.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
+      const url = fetchUrl(input);
       const soql = decodeURIComponent(url.slice(url.indexOf('?q=') + 3));
       if (soql.includes("Username LIKE '%alv.debugflags.example%'")) {
         searchCalls += 1;

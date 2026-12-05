@@ -6,6 +6,8 @@ import tsParser from '@typescript-eslint/parser';
 import eslintConfigPrettier from 'eslint-config-prettier';
 import reactHooks from 'eslint-plugin-react-hooks';
 
+import { PROJECTS } from './scripts/check-types.mjs';
+
 const tsconfigRootDir = path.dirname(fileURLToPath(import.meta.url));
 const untranslatedWebviewText =
   'Text a user reads comes from the webview messages: add the key with its English and pt-BR text to Messages in packages/webview/src/i18n.ts (or its table under packages/webview/src/i18n/) and render it from t.';
@@ -51,14 +53,6 @@ const untranslatedHostSyntax = [
   `CallExpression[callee.property.name=/^(withProgress|showQuickPick|showInputBox)$/] Property[key.name=/^(title|placeHolder|prompt)$/][value.type=${untranslatedValue}]`
 ].map(selector => ({ selector, message: untranslatedHostText }));
 const editorWebviewOwner = 'apps/vscode-extension/src/host/utils/editorTabs.ts';
-const typeAwareProjects = [
-  './tsconfig.extension.json',
-  './tsconfig.test.json',
-  './tsconfig.webview-tests.json',
-  './packages/core/tsconfig.json',
-  './packages/protocol/tsconfig.json',
-  './packages/sf-plugin/tsconfig.json'
-];
 
 export default [
   {
@@ -87,18 +81,24 @@ export default [
     }
   },
   {
-    files: ['apps/vscode-extension/src/**/*.{ts,tsx}', 'packages/{core,protocol,sf-plugin,webview}/src/**/*.{ts,tsx}'],
+    // check-types fails on a tracked TypeScript file that none of PROJECTS includes, so every file here has its types.
+    files: ['**/*.{ts,tsx,mts,cts}'],
     plugins: {
       '@typescript-eslint': typescriptEslint
     },
     languageOptions: {
       parserOptions: {
-        project: typeAwareProjects,
+        project: PROJECTS,
         tsconfigRootDir
       }
     },
     rules: {
-      '@typescript-eslint/no-base-to-string': 'error',
+      '@typescript-eslint/no-base-to-string': 'error'
+    }
+  },
+  {
+    files: ['apps/vscode-extension/src/**/*.{ts,tsx}', 'packages/{core,protocol,sf-plugin,webview}/src/**/*.{ts,tsx}'],
+    rules: {
       '@typescript-eslint/no-floating-promises': 'error',
       '@typescript-eslint/no-misused-promises': 'error',
       '@typescript-eslint/naming-convention': [

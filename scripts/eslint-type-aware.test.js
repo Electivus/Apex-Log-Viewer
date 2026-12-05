@@ -53,3 +53,21 @@ test("lint reports a name a script calls without importing it", async () => {
     [{ ruleId: "no-undef", line: 2 }],
   );
 });
+
+test("lint applies no-base-to-string to every tracked TypeScript file", async () => {
+  const { ESLint } = require("eslint");
+  const { trackedCodeFiles } = await import("./lint.mjs");
+  const eslint = new ESLint({ cwd: repoRoot });
+  const off = [];
+  for (const file of trackedCodeFiles(repoRoot)) {
+    if (/\.(?:[cm]?ts|tsx)$/.test(file)) {
+      // undefined: ESLint ignores the file.
+      const config = await eslint.calculateConfigForFile(file);
+      if (config && config.rules?.["@typescript-eslint/no-base-to-string"]?.[0] !== 2) {
+        off.push(file);
+      }
+    }
+  }
+
+  assert.deepEqual(off, []);
+});

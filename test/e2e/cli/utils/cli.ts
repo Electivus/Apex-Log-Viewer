@@ -151,7 +151,7 @@ export async function runAlvCli(args: string[], options: CliExecOptions = {}): P
           stderr: stderrText,
           stdoutJson,
           stderrJson,
-          errorMessage: execError.message || String(error),
+          errorMessage: execError.message || execError.name,
           signal: execError.signal || undefined
         });
       }
