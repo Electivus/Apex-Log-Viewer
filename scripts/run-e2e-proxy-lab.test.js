@@ -750,6 +750,52 @@ test('parseProxyLabArgs supports equals syntax and command delimiter', () => {
   });
 });
 
+function runLab(args) {
+  return spawnSync(process.execPath, [path.join(__dirname, 'run-e2e-proxy-lab.js'), ...args], {
+    env: { ...process.env, DOCKER: 'alv-compose-must-not-start' },
+    encoding: 'utf8'
+  });
+}
+
+test('--help and -h print the options and environment variables and exit 0 without starting Docker', () => {
+  for (const args of [
+    ['--help'],
+    ['-h'],
+    ['--', '--help'],
+    ['--sf-cli-package', '@salesforce/cli@nightly', '--', '-h']
+  ]) {
+    const result = runLab(args);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stderr, '');
+    assert.match(result.stdout, /^Usage:/);
+    for (const name of ['--sf-cli-package', '--help', 'DOCKER', 'ALV_E2E_PROXY_LAB_COMMAND', 'SF_DEVHUB_CLIENT_ID']) {
+      assert.ok(result.stdout.includes(name), `usage names ${name}`);
+    }
+  }
+});
+
+test('a flag where the child command should start fails with the usage and starts nothing', () => {
+  for (const [args, message] of [
+    [['--bogus'], 'Unknown option --bogus.'],
+    [['-x', 'node', '--version'], 'Unknown option -x.'],
+    [['--bogus', '--', 'node', '--version'], 'Unknown option --bogus.'],
+    [['--', '--sf-cli-package', '@salesforce/cli@nightly', 'node'], 'cannot start with the flag --sf-cli-package.']
+  ]) {
+    const result = runLab(args);
+    assert.equal(result.status, 1);
+    assert.ok(result.stderr.includes(message), result.stderr);
+    assert.match(result.stderr, /\nUsage:\n/);
+    assert.doesNotMatch(result.stderr, /Failed to start/);
+  }
+  for (const command of [
+    ['node', '--version'],
+    ['pnpm', 'run', 'test:e2e', '--help']
+  ]) {
+    assert.deepEqual(parseProxyLabArgs(command).commandArgs, command);
+    assert.deepEqual(parseProxyLabArgs(['--', ...command]).commandArgs, command);
+  }
+});
+
 test('parseProxyLabArgs requires a Salesforce CLI package value', () => {
   assert.throws(() => parseProxyLabArgs(['--sf-cli-package']), /--sf-cli-package requires a package specifier/);
 });

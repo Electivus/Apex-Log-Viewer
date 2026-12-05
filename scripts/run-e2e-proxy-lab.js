@@ -22,6 +22,40 @@ const HOST_VOLUME_MOUNTPOINTS = [
 ];
 const SALESFORCE_CLI_PACKAGE_PATTERN = /^@salesforce\/cli@(?:\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?|nightly)$/;
 
+const HELP_FLAGS = new Set(['--help', '-h']);
+const USAGE = `Usage:
+  node scripts/run-e2e-proxy-lab.js [options] [--] [command...]
+  pnpm run test:e2e:proxy-lab [options] -- [command...]
+
+Runs the command in the Docker Compose proxy lab, where the runner reaches the
+internet only through an authenticated MITM proxy. Without a command, the lab
+runs ALV_E2E_PROXY_LAB_COMMAND, or pnpm run test:e2e when that is unset.
+
+Options, before the command and before "--":
+  --sf-cli-package <spec>  Salesforce CLI package the runner installs: @salesforce/cli
+                           at an exact version, or @salesforce/cli@nightly.
+  -h, --help               Print this text and exit.
+
+After the first word of the command, -h, --help and flags the lab does not know
+go to the command.
+
+Environment:
+  DOCKER                               Container engine binary. Default: docker.
+  ALV_E2E_PROXY_LAB_COMMAND            Shell command to run when no command is given.
+  ALV_E2E_PROXY_LAB_UPSTREAM_CA_FILE   PEM bundle of an upstream TLS inspector, mounted
+                                       read-only into the proxy. Default: SSL_CERT_FILE.
+  ALV_E2E_PROXY_LAB_PROXY_URL          Proxy URL the runner uses, for negative tests.
+  ALV_E2E_PROXY_LAB_SKIP_PNPM_INSTALL  1 skips pnpm install in the runner.
+  ALV_E2E_PROXY_LAB_HOST_UID,
+  ALV_E2E_PROXY_LAB_HOST_GID           Owner the runner restores on the files it
+                                       generates. Default: the current user.
+  SF_DEVHUB_CLIENT_ID, SF_DEVHUB_USERNAME, SF_DEVHUB_LOGIN_URL, and
+  SF_DEVHUB_PRIVATE_KEY or SF_DEVHUB_PRIVATE_KEY_FILE
+                                       Dev Hub JWT inputs. A command that uses a
+                                       real org fails without all of them.
+
+See "Corporate proxy lab" in docs/TESTING.md and docs/DEVHUB_JWT.md.`;
+
 function normalizeSalesforceCliPackage(value) {
   const packageName = String(value || '').trim();
   if (!SALESFORCE_CLI_PACKAGE_PATTERN.test(packageName)) {
@@ -82,7 +116,13 @@ function parseProxyLabArgs(argv = []) {
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === '--') {
-      commandArgs.push(...argv.slice(index + 1));
+      const rest = argv.slice(index + 1);
+      // pnpm passes its own "--" on, so "pnpm run test:e2e:proxy-lab -- --help" arrives as ["--", "--help"].
+      if (commandArgs.length === 0 && rest[0]?.startsWith('-')) {
+        if (HELP_FLAGS.has(rest[0])) return { help: true };
+        throw new Error(`The command cannot start with the flag ${rest[0]}. Lab options go before "--".\n\n${USAGE}`);
+      }
+      commandArgs.push(...rest);
       break;
     }
     if (arg === '--sf-cli-package') {
@@ -101,6 +141,10 @@ function parseProxyLabArgs(argv = []) {
       }
       sfCliPackage = normalizeSalesforceCliPackage(value);
       continue;
+    }
+    if (commandArgs.length === 0 && arg.startsWith('-')) {
+      if (HELP_FLAGS.has(arg)) return { help: true };
+      throw new Error(`Unknown option ${arg}.\n\n${USAGE}`);
     }
     commandArgs.push(arg);
   }
@@ -160,6 +204,10 @@ async function main({
   const repoRoot = path.join(__dirname, '..');
   const docker = env.DOCKER || 'docker';
   const parsedArgs = parseProxyLabArgs(argv);
+  if (parsedArgs.help) {
+    console.log(USAGE);
+    return 0;
+  }
   const config = requestedCommandRequiresDevHub(parsedArgs.commandArgs, env)
     ? resolveDevHubConfig({ ...env, CI: 'true' })
     : undefined;
