@@ -351,7 +351,7 @@ jobs:
     if: github.repository == 'Electivus/Apex-Log-Viewer'
     needs: prepare_publish
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     environment: marketplace
     permissions:
       contents: read
@@ -427,13 +427,21 @@ jobs:
             fi
           done
 
+      - name: Wait until the Marketplace serves the version
+        env:
+          VERSION: ${{ needs.prepare_publish.outputs.version }}
+        shell: bash
+        run: node scripts/wait-for-registry-version.mjs marketplace "${VERSION}" ./*.vsix
+
   publish_open_vsx:
     name: Publish to Open VSX
     if: github.repository == 'Electivus/Apex-Log-Viewer'
     needs: prepare_publish
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     environment: marketplace
+    env:
+      HAS_OVSX_PAT: ${{ secrets.OVSX_PAT != '' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -488,3 +496,10 @@ jobs:
               pnpm dlx ovsx publish --pat "${OVSX_PAT}" --packagePath "${FILE}" --skip-duplicate
             fi
           done
+
+      - name: Wait until Open VSX serves the version
+        if: env.HAS_OVSX_PAT == 'true'
+        env:
+          VERSION: ${{ needs.prepare_publish.outputs.version }}
+        shell: bash
+        run: node scripts/wait-for-registry-version.mjs open-vsx "${VERSION}" ./*.vsix
