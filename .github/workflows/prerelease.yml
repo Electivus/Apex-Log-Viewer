@@ -405,7 +405,7 @@ jobs:
     needs: [assemble_release, prepare, check_changes]
     if: github.repository == 'Electivus/Apex-Log-Viewer' && needs.check_changes.outputs.has_changes == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     environment: marketplace
     permissions:
       contents: read
@@ -470,13 +470,21 @@ jobs:
             fi
           done
 
+      - name: Wait until the Marketplace serves the version
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        shell: bash
+        run: node scripts/wait-for-registry-version.mjs marketplace "${VERSION}" ./*.vsix
+
   publish_open_vsx:
     name: Publish to Open VSX (pre-release channel)
     needs: [assemble_release, prepare, check_changes]
     if: github.repository == 'Electivus/Apex-Log-Viewer' && needs.check_changes.outputs.has_changes == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     environment: marketplace
+    env:
+      HAS_OVSX_PAT: ${{ secrets.OVSX_PAT != '' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -524,6 +532,13 @@ jobs:
             echo "Publishing ${FILE} to Open VSX"
             pnpm dlx ovsx publish --pat "${OVSX_PAT}" --packagePath "${FILE}" --pre-release --skip-duplicate
           done
+
+      - name: Wait until Open VSX serves the version
+        if: env.HAS_OVSX_PAT == 'true'
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        shell: bash
+        run: node scripts/wait-for-registry-version.mjs open-vsx "${VERSION}" ./*.vsix
 
   rollback_prerelease:
     name: Roll back GitHub pre-release (if assembly failed)
