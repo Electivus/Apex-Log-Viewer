@@ -487,20 +487,113 @@ test('sf plugin release job outlasts the wait for npm to serve the tarball', asy
   );
 });
 
-test('prerelease Open VSX publish skips already published target artifacts', () => {
-  const publishJob = readWorkflowJob('.github/workflows/prerelease.yml', 'publish_open_vsx');
+const OPEN_VSX_FILES = [
+  'apex-log-viewer-0.58.0-darwin-arm64.vsix',
+  'apex-log-viewer-0.58.0-linux-x64.vsix',
+  'apex-log-viewer-0.58.0-win32-x64.vsix'
+];
 
-  assert.match(
-    publishJob,
-    /OUTPUT=\$\(pnpm dlx ovsx publish --pat "\$\{OVSX_PAT\}" --packagePath "\$\{FILE\}" --pre-release 2>&1\)/,
-    'expected Open VSX publish output to be captured for duplicate-version handling'
+// Answers like ovsx 1.4.0: the registry rejects a version and target it already has with
+// "Extension <id> is already published.", and `--skip-duplicate` turns only that rejection into a
+// success (lib/publish.js, publishExtensionFile).
+const FAKE_OVSX = `
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+if (args.slice(0, 3).join(' ') !== 'dlx ovsx publish') {
+  console.error('unexpected command: pnpm ' + args.join(' '));
+  process.exit(2);
+}
+const file = args[args.indexOf('--packagePath') + 1];
+const state = JSON.parse(fs.readFileSync(process.env.FAKE_OVSX_STATE, 'utf8'));
+if (state.rejected.includes(file)) {
+  console.error('\\u274c  The server responded with status 401: Unauthorized');
+  process.exit(1);
+}
+if (state.published.includes(file)) {
+  const message = 'Extension electivus.apex-log-viewer (' + file + ') v0.58.0 is already published.';
+  if (args.includes('--skip-duplicate')) {
+    console.log(message + ' Skipping publish.');
+    process.exit(0);
+  }
+  console.error('\\u274c  ' + message);
+  process.exit(1);
+}
+state.published.push(file);
+fs.writeFileSync(process.env.FAKE_OVSX_STATE, JSON.stringify(state));
+console.log('Published ' + file);
+`;
+
+function runOpenVsxPublish(workflowPath, stepName, preRelease, openVsx) {
+  const step = yaml
+    .parse(readFile(workflowPath))
+    .jobs.publish_open_vsx.steps.find(candidate => candidate.name === stepName);
+  assert.ok(step, `expected ${workflowPath} publish_open_vsx to have the step "${stepName}"`);
+  assert.equal(step.shell, 'bash');
+  const expressions = {
+    '${{ secrets.OVSX_PAT }}': 'test-pat',
+    '${{ needs.prepare_publish.outputs.pre_release }}': String(preRelease),
+    '${{ needs.prepare_publish.outputs.version }}': '0.58.0'
+  };
+  const stepEnv = Object.fromEntries(
+    Object.entries(step.env || {}).map(([key, value]) => {
+      assert.ok(value in expressions, `test cannot resolve ${key}: ${value}`);
+      return [key, expressions[value]];
+    })
   );
-  assert.match(
-    publishJob,
-    /grep -F "is already published\."[\s\S]*?Skipping \$\{FILE\}; Open VSX already has this version and target\./,
-    'expected duplicate Open VSX target publishes to be skipped instead of failing the workflow'
-  );
-});
+
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'alv-open-vsx-'));
+  try {
+    const binDir = path.join(workDir, 'bin');
+    fs.mkdirSync(binDir);
+    const fakeOvsx = path.join(workDir, 'fake-ovsx.js');
+    fs.writeFileSync(fakeOvsx, FAKE_OVSX);
+    fs.writeFileSync(path.join(binDir, 'pnpm'), `#!/bin/sh\nexec "${process.execPath}" "${fakeOvsx}" "$@"\n`, {
+      mode: 0o755
+    });
+    for (const file of OPEN_VSX_FILES) {
+      fs.writeFileSync(path.join(workDir, file), 'vsix');
+    }
+    const statePath = path.join(workDir, 'open-vsx.json');
+    fs.writeFileSync(statePath, JSON.stringify({ published: [], rejected: [], ...openVsx }));
+
+    const result = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', step.run], {
+      cwd: workDir,
+      env: { PATH: `${binDir}${path.delimiter}${process.env.PATH}`, FAKE_OVSX_STATE: statePath, ...stepEnv },
+      encoding: 'utf8',
+      timeout: 10_000
+    });
+    assert.ifError(result.error);
+    return {
+      status: result.status,
+      output: `${result.stdout}\n${result.stderr}`,
+      published: JSON.parse(fs.readFileSync(statePath, 'utf8')).published
+    };
+  } finally {
+    fs.rmSync(workDir, { recursive: true, force: true });
+  }
+}
+
+for (const [workflowPath, stepName, preRelease] of [
+  ['.github/workflows/release.yml', 'Publish to Open VSX from VSIX artifact', false],
+  ['.github/workflows/release.yml', 'Publish to Open VSX from VSIX artifact', true],
+  ['.github/workflows/prerelease.yml', 'Publish pre-release to Open VSX from VSIX', true]
+]) {
+  const channel = preRelease ? 'pre-release' : 'stable';
+
+  test(`${workflowPath} ${channel} Open VSX rerun publishes the files after one Open VSX already has`, bashOnly, () => {
+    const run = runOpenVsxPublish(workflowPath, stepName, preRelease, { published: [OPEN_VSX_FILES[0]] });
+
+    assert.equal(run.status, 0, run.output);
+    assert.deepEqual([...run.published].sort(), OPEN_VSX_FILES, run.output);
+  });
+
+  test(`${workflowPath} ${channel} Open VSX publish still fails on any other rejection`, bashOnly, () => {
+    const run = runOpenVsxPublish(workflowPath, stepName, preRelease, { rejected: [OPEN_VSX_FILES[1]] });
+
+    assert.notEqual(run.status, 0, run.output);
+    assert.match(run.output, /status 401/);
+  });
+}
 
 for (const [workflowPath, jobName] of [
   ['.github/workflows/prerelease.yml', 'publish_marketplace'],

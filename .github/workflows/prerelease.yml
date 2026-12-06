@@ -522,18 +522,7 @@ jobs:
           fi
           for FILE in "${FILES[@]}"; do
             echo "Publishing ${FILE} to Open VSX"
-            set +e
-            OUTPUT=$(pnpm dlx ovsx publish --pat "${OVSX_PAT}" --packagePath "${FILE}" --pre-release 2>&1)
-            STATUS=$?
-            set -e
-            echo "$OUTPUT"
-            if [ "$STATUS" -ne 0 ]; then
-              if echo "$OUTPUT" | grep -F "is already published." >/dev/null 2>&1; then
-                echo "Skipping ${FILE}; Open VSX already has this version and target."
-                continue
-              fi
-              exit "$STATUS"
-            fi
+            pnpm dlx ovsx publish --pat "${OVSX_PAT}" --packagePath "${FILE}" --pre-release --skip-duplicate
           done
 
   rollback_prerelease:
