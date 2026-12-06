@@ -48,6 +48,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          # A pull request checks out its merge commit; depth 2 keeps the first parent, the base branch.
+          fetch-depth: 2
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -83,6 +85,10 @@ jobs:
 
       - name: Type-check and lint
         run: pnpm run compile
+        env:
+          # The commit scripts/check-test-suites.mjs takes the allowed baseline entries from. A pull request compares
+          # with the base branch. A push to main or a manual run has no base and compares with itself.
+          ALV_BASELINE_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || 'HEAD' }}
 
       - name: Verify generated agent plugin
         run: pnpm run check:agent-plugin

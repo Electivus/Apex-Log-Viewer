@@ -81,7 +81,7 @@ async function workspaceWithSyncedOrgs(t: test.TestContext, synced = Object.keys
   for (const username of synced) {
     assert.equal((await core.log.sync({ targetOrg: username, workspaceRoot: workspace })).status, 'success');
   }
-  core.dispose();
+  await core.dispose();
   return workspace;
 }
 

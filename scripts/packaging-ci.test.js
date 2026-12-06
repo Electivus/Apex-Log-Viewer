@@ -84,16 +84,6 @@ for (const workflowPath of ['.github/workflows/release.yml', '.github/workflows/
   });
 }
 
-test('test:scripts covers the prerelease version computation regression suite', () => {
-  const rootPackageJson = JSON.parse(readFile('package.json'));
-
-  assert.match(
-    String(rootPackageJson.scripts?.['test:scripts'] || ''),
-    /\bscripts\/compute-prerelease-version\.test\.js\b/,
-    'expected the prerelease version regression test to run in the default script test suite'
-  );
-});
-
 test('prerelease workflow computes the next publish version via the dedicated helper script', () => {
   const workflowSource = readFile('.github/workflows/prerelease.yml');
 

@@ -37,7 +37,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## tree-sitter-sfapex
 
-The Apex log diagnostic matching behavior in `packages/sf-plugin/src/logTriage.ts`
+The Apex log diagnostic matching behavior in `packages/core/src/logTriage.ts`
 is derived from `sflog/triage.js` in
 [tree-sitter-sfapex](https://github.com/manoelcalixto/tree-sitter-sfapex),
 which is distributed under the following license:

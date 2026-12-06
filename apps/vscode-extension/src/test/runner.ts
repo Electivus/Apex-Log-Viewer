@@ -6,19 +6,8 @@ import { installNetworkGuard } from './networkGuard';
 
 // Use CommonJS import to align with Mocha's programmatic API
 const Mocha = require('mocha');
-
-function collectTests(dir: string, acc: string[] = []): string[] {
-  const entries = fs.readdirSync(dir, { withFileTypes: true });
-  for (const e of entries) {
-    const p = path.join(dir, e.name);
-    if (e.isDirectory()) {
-      collectTests(p, acc);
-    } else if (/\.test\.ts$/.test(e.name)) {
-      acc.push(p);
-    }
-  }
-  return acc;
-}
+// The same walk finds the Node-only tests, and scripts/check-test-suites.mjs reads it to learn what this runner runs.
+const { collectTests } = require('../../../../scripts/run-node-tests.js') as { collectTests(dir: string): string[] };
 
 function registerTypeScriptLoader(repoRoot: string): void {
   const previousTs = require.extensions['.ts'];

@@ -62,20 +62,39 @@ test('lint reports a name a script calls without importing it', async () => {
   );
 });
 
-test('lint applies no-base-to-string to every tracked TypeScript file', async () => {
+test('lint applies each typescript-eslint rule to every tracked TypeScript file', async () => {
   const { ESLint } = require('eslint');
   const { trackedCodeFiles } = await import('./lint.mjs');
   const eslint = new ESLint({ cwd: repoRoot });
-  const off = [];
+  const severities = new Map();
   for (const file of trackedCodeFiles(repoRoot)) {
     if (/\.(?:[cm]?ts|tsx)$/.test(file)) {
       // undefined: ESLint ignores the file.
       const config = await eslint.calculateConfigForFile(file);
-      if (config && config.rules?.['@typescript-eslint/no-base-to-string']?.[0] !== 2) {
-        off.push(file);
+      if (config) {
+        const rules = Object.entries(config.rules ?? {}).filter(([rule]) => rule.startsWith('@typescript-eslint/'));
+        severities.set(file, new Map(rules.map(([rule, [severity]]) => [rule, severity])));
+      }
+    }
+  }
+  const strongest = new Map();
+  for (const rules of severities.values()) {
+    for (const [rule, severity] of rules) {
+      strongest.set(rule, Math.max(severity, strongest.get(rule) ?? 0));
+    }
+  }
+  const weaker = [];
+  for (const [file, rules] of severities) {
+    for (const [rule, severity] of strongest) {
+      if ((rules.get(rule) ?? 0) < severity) {
+        weaker.push(`${file}: ${rule}`);
       }
     }
   }
 
-  assert.deepEqual(off, []);
+  assert.deepEqual(
+    weaker,
+    [],
+    "A typescript-eslint rule is weaker in these files than elsewhere. Set it in eslint.config.mjs's block for '**/*.{ts,tsx,mts,cts}', not in a block for some folders."
+  );
 });

@@ -153,16 +153,6 @@ test('direct CI selects the generic keychain only for macOS and propagates it to
   }
 });
 
-test('package.json test:scripts includes the CLI real-org workflow guard', () => {
-  const packageJson = JSON.parse(read('package.json'));
-
-  assert.match(
-    String(packageJson.scripts?.['test:scripts'] || ''),
-    /\bscripts\/cli-e2e-workflow\.test\.js\b/,
-    'expected the CLI real-org workflow guard to run in the default script suite'
-  );
-});
-
 test('manual JWT lifecycle proof requires an explicit expected Dev Hub and keeps normal PR runs unchanged', () => {
   const workflow = readWorkflow();
   const input = workflow.on.workflow_dispatch.inputs.jwt_smoke_devhub_org_id;
