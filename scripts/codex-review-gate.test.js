@@ -158,13 +158,12 @@ test('Codex review gate workflow serializes per pull request at job level', () =
   const workflow = YAML.parse(fs.readFileSync(WORKFLOW_PATH, 'utf8'));
   assert.equal(workflow.concurrency, undefined);
   assert.equal(workflow.jobs.gate.concurrency['cancel-in-progress'], false);
-  assert.match(workflow.jobs.gate.concurrency.group, /github\.event\.pull_request\.number/);
   assert.match(workflow.jobs.gate.concurrency.group, /github\.event\.issue\.number/);
 });
 
-test('Codex review gate workflow reacts to pushes, Codex comments and manual runs', () => {
+test('Codex review gate workflow reacts to Codex comments and manual runs only', () => {
   const workflow = YAML.parse(fs.readFileSync(WORKFLOW_PATH, 'utf8'));
-  assert.deepEqual(workflow.on.pull_request_target.types, ['opened', 'reopened', 'synchronize', 'ready_for_review']);
+  assert.deepEqual(Object.keys(workflow.on), ['issue_comment', 'workflow_dispatch']);
   assert.deepEqual(workflow.on.issue_comment.types, ['created', 'edited']);
   assert.equal(workflow.on.workflow_dispatch.inputs.pull_request.required, true);
 

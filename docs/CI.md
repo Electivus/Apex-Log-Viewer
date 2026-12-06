@@ -67,13 +67,13 @@ Concurrency: Most workflows use concurrency groups to avoid duplicate runs per r
 
 Every pull request receives independent verification. Codex review is optional. Do not request it or wait for it before proceeding with that verification or evaluating the required checks.
 
-`.github/workflows/codex-review-gate.yml` publishes a commit status named `Codex review` on every pull request head. This status is advisory and is not a required check in the repository's ruleset. A watcher must inspect the required checks rather than wait for every status to finish.
+`.github/workflows/codex-review-gate.yml` publishes a commit status named `Codex review` on a pull request head once Codex comments on it. This status is advisory and is not a required check in the repository's ruleset. A watcher must inspect the required checks rather than wait for every status to finish.
 
-- `pending`: Codex has not answered for this head yet, or its review is still running. This can remain pending indefinitely and does not block a merge.
+- `pending`: Codex's newest comment covers an older head, or its review is still running. A head Codex has not commented on yet has no status at all. This can remain pending indefinitely and does not block a merge.
 - `failure`: Codex reported unresolved findings on this head. Assess each finding on its merits during independent verification.
-- `success`: Codex completed a review of this head with no unresolved findings. Dependabot pull requests are always `success` because Codex does not review them. Neither result replaces independent verification.
+- `success`: Codex completed a review of this head with no unresolved findings. Codex does not review Dependabot pull requests, so they get no status unless someone runs the workflow by hand, which publishes `success`. Neither result replaces independent verification.
 
-The status comes from the machine-readable state in the Codex summary comment, which only the Codex bot can supply. The workflow reruns when Codex edits that comment and when a push arrives. It does not request a review or poll. An absent or pending optional review does not call for a manual review request, workflow rerun or administrative merge override.
+The status comes from the machine-readable state in the Codex summary comment, which only the Codex bot can supply. The workflow runs when Codex creates or edits that comment, and by hand through `workflow_dispatch`. It does not run on a push: its `pull_request_target` trigger was removed after every such run failed at startup (#1631). It does not request a review or poll. An absent or pending optional review does not call for a manual review request, workflow rerun or administrative merge override.
 
 The workflow runs from the default branch, so a fork cannot change its code. A fork's own workflow can still publish a check with the same name, so green checks on a fork pull request never replace reading the diff.
 
