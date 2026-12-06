@@ -3,12 +3,6 @@ name: Codex review gate
 # This workflow runs from the default branch with write scope, so it must never
 # check out or run pull request code.
 on:
-  pull_request_target:
-    types:
-      - opened
-      - reopened
-      - synchronize
-      - ready_for_review
   issue_comment:
     types:
       - created
@@ -35,7 +29,7 @@ jobs:
     # Job level, so a run skipped by the if above never replaces a queued evaluation. Runs
     # serialize, which lets the last one read the newest state and keeps a slow older run from overwriting it.
     concurrency:
-      group: codex-review-gate-${{ github.event.pull_request.number || github.event.issue.number || inputs.pull_request }}
+      group: codex-review-gate-${{ github.event.issue.number || inputs.pull_request }}
       cancel-in-progress: false
     permissions:
       contents: read
@@ -58,4 +52,4 @@ jobs:
         run: node scripts/codex-review-gate.js
         env:
           GH_TOKEN: ${{ github.token }}
-          PULL_REQUEST: ${{ github.event.pull_request.number || github.event.issue.number || inputs.pull_request }}
+          PULL_REQUEST: ${{ github.event.issue.number || inputs.pull_request }}
