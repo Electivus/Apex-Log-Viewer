@@ -233,6 +233,24 @@ test('a registry error or network failure is retried until the limit', async () 
   assert.equal(requests[2].url, 'https://open-vsx.org/api/electivus/apex-log-viewer/linux-x64/0.58.0');
 });
 
+test('a request that never answers is cut at the deadline and reported', { timeout: 10_000 }, async () => {
+  const fetchImpl = (url, init) =>
+    new Promise((resolve, reject) => init.signal?.addEventListener('abort', () => reject(init.signal.reason)));
+
+  await assert.rejects(
+    waitForRegistryVersion({
+      registry: 'open-vsx',
+      version: '0.58.0',
+      targets: ['linux-x64'],
+      fetchImpl,
+      ...fakeClock(),
+      timeoutMs: 50,
+      logger: quiet
+    }),
+    /does not serve 0\.58\.0 after 0s for: linux-x64 \(request failed: /
+  );
+});
+
 test('the wait gives up after 30 minutes by default', async () => {
   const clock = fakeClock();
   const { fetchImpl } = fakeRegistry([{ status: 404, body: {} }]);

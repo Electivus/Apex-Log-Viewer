@@ -11,6 +11,7 @@ const FLAG_INCLUDE_VERSIONS = 1;
 
 const TIMEOUT_MS = 30 * 60_000;
 const INTERVAL_MS = 30_000;
+const REQUEST_TIMEOUT_MS = 60_000;
 
 const VSIX_TARGET = /-((?:win32|linux|alpine|darwin)-(?:x64|arm64|armhf)|web)\.vsix$/;
 
@@ -18,9 +19,10 @@ const VSIX_TARGET = /-((?:win32|linux|alpine|darwin)-(?:x64|arm64|armhf)|web)\.v
 const REGISTRIES = {
   marketplace: {
     name: 'VS Code Marketplace',
-    async check(version, targets, fetchImpl) {
+    async check(version, targets, fetchImpl, signal) {
       const response = await fetchImpl(MARKETPLACE_QUERY_URL, {
         method: 'POST',
+        signal,
         headers: { 'Content-Type': 'application/json', Accept: 'application/json;api-version=3.0-preview.1' },
         body: JSON.stringify({
           filters: [
@@ -59,11 +61,12 @@ const REGISTRIES = {
   },
   'open-vsx': {
     name: 'Open VSX',
-    async check(version, targets, fetchImpl) {
+    async check(version, targets, fetchImpl, signal) {
       const states = await Promise.all(
         targets.map(async target => {
           const response = await fetchImpl(`${OPEN_VSX_API_URL}/${PUBLISHER}/${EXTENSION}/${target}/${version}`, {
-            headers: { Accept: 'application/json' }
+            headers: { Accept: 'application/json' },
+            signal
           });
           return [target, response.ok ? null : `HTTP ${response.status}`];
         })
@@ -105,7 +108,8 @@ export async function waitForRegistryVersion({
   for (;;) {
     let missing;
     try {
-      const states = await definition.check(version, targets, fetchImpl);
+      const signal = AbortSignal.timeout(Math.max(1, Math.min(deadline - now(), REQUEST_TIMEOUT_MS)));
+      const states = await definition.check(version, targets, fetchImpl, signal);
       missing = [...states].filter(([, reason]) => reason !== null);
     } catch (error) {
       missing = targets.map(target => [target, `request failed: ${error instanceof Error ? error.message : error}`]);
