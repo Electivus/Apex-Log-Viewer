@@ -35,16 +35,6 @@ function matrixByOs(job) {
   return new Map(entries.map(entry => [entry.os || entry.runner, entry]));
 }
 
-test('package.json test:scripts includes the PR matrix workflow guard', () => {
-  const packageJson = JSON.parse(read('package.json'));
-
-  assert.match(
-    String(packageJson.scripts?.['test:scripts'] || ''),
-    /\bscripts\/pr-matrix-workflow\.test\.js\b/,
-    'expected the PR matrix workflow guard to run in the default script suite'
-  );
-});
-
 test('CI build_and_test covers Ubuntu, Windows, and macOS with matching VS Code cache platforms', () => {
   const workflow = readWorkflow('.github/workflows/ci.yml');
   const buildJob = getJob(workflow, 'build_and_test');

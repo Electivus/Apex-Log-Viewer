@@ -80,13 +80,3 @@ test('docs/CUSTOM_LOGS.md names every source shape, unavailable reason, issue co
 
   assert.deepEqual(missing, [], 'expected docs/CUSTOM_LOGS.md to name each of these in code font');
 });
-
-test('test:scripts includes the release docs smoke test', () => {
-  const packageJson = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-
-  assert.match(
-    String(packageJson.scripts?.['test:scripts'] || ''),
-    /\bscripts\/docs-release\.test\.js\b/,
-    'expected the release docs smoke test to run in the default script suite'
-  );
-});

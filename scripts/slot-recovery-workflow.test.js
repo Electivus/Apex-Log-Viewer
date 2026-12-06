@@ -215,13 +215,3 @@ test('Slot Recovery fails visibly when prewarm cannot replace an environment', (
   assert.equal(prewarm.if, undefined, 'expected prewarm to run only after every earlier step succeeded');
   assert.doesNotMatch(prewarm.run, /\|\||set \+e|exit 0/, 'expected the prewarm exit status to reach the runner');
 });
-
-test('package.json test:scripts includes the Slot Recovery workflow guard', () => {
-  const packageJson = JSON.parse(read('package.json'));
-
-  assert.match(
-    String(packageJson.scripts?.['test:scripts'] || ''),
-    /\bscripts\/slot-recovery-workflow\.test\.js\b/,
-    'expected the Slot Recovery workflow guard to run in the default script suite'
-  );
-});

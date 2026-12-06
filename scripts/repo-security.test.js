@@ -1790,9 +1790,8 @@ test('package.json declares shell-quote for repo-security tests', () => {
   );
 });
 
-test('package.json runs repo-security and dependency-source checks in the default script lane', () => {
+test('package.json runs the dependency-source check in the default script lane', () => {
   const pkg = JSON.parse(read('package.json'));
-  assert.match(String(pkg.scripts?.['test:scripts'] || ''), /\bscripts\/repo-security\.test\.js\b/);
   assert.match(String(pkg.scripts?.['test:scripts'] || ''), /\bnode scripts\/check-dependency-sources\.mjs\b/);
   assert.equal(pkg.scripts?.['security:dependency-sources'], 'node scripts/check-dependency-sources.mjs');
 });

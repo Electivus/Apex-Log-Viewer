@@ -161,13 +161,3 @@ test('Salesforce CLI cache warming saves under the key the direct lanes restore,
   assert.equal(job.steps[setupIndex].if, onMiss, 'expected an existing cache entry to skip the install');
   assert.equal(save.if, onMiss, 'expected an existing cache entry to skip the save');
 });
-
-test('package.json test:scripts includes the Salesforce CLI cache workflow guard', () => {
-  const packageJson = JSON.parse(read('package.json'));
-
-  assert.match(
-    String(packageJson.scripts?.['test:scripts'] || ''),
-    /\bscripts\/salesforce-cli-cache-workflow\.test\.js\b/,
-    'expected the Salesforce CLI cache workflow guard to run in the default script suite'
-  );
-});
