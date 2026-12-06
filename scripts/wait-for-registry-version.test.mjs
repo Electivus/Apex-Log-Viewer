@@ -11,6 +11,20 @@ import { targetsFromVsixFiles, waitForRegistryVersion } from './wait-for-registr
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TARGETS = ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-arm64', 'win32-x64'];
 const VSIX_FILES = TARGETS.map(target => `apex-log-viewer-0.58.0-stable-${target}.vsix`);
+const WORKFLOWS = {
+  'release.yml': {
+    versionExpression: '${{ needs.prepare_publish.outputs.version }}',
+    version: '0.58.0',
+    files: VSIX_FILES,
+    openVsxPublish: 'Publish to Open VSX from VSIX artifact'
+  },
+  'prerelease.yml': {
+    versionExpression: '${{ needs.prepare.outputs.version }}',
+    version: '0.59.1',
+    files: TARGETS.map(target => `apex-log-viewer-0.59.1-pre-20261206-1a2b3c4-${target}.vsix`),
+    openVsxPublish: 'Publish pre-release to Open VSX from VSIX'
+  }
+};
 const bashOnly = { skip: process.platform === 'win32' && 'runs Ubuntu workflow steps in bash' };
 
 // Answers like the two registries, from a list of snapshots: poll N sees snapshots[N] (the last one repeats).
@@ -32,9 +46,9 @@ globalThis.fetch = async url => {
     polls.marketplace += 1;
     return reply(200, { results: [{ extensions: [{ versions }] }] });
   }
-  const match = /^https:\\/\\/open-vsx\\.org\\/api\\/electivus\\/apex-log-viewer\\/([^/]+)\\/0\\.58\\.0$/.exec(url);
+  const match = /^https:\\/\\/open-vsx\\.org\\/api\\/electivus\\/apex-log-viewer\\/([^/]+)\\/([^/]+)$/.exec(url);
   if (match) {
-    const served = snapshot('openVsx').openVsx.includes(match[1]);
+    const served = match[2] === process.env.VERSION && snapshot('openVsx').openVsx.includes(match[1]);
     if (match[1] === 'win32-x64') polls.openVsx += 1;
     return reply(served ? 200 : 404, {});
   }
@@ -51,12 +65,15 @@ function validated(version, targets, flags = 'validated') {
   return targets.map(targetPlatform => ({ version, targetPlatform, flags }));
 }
 
-function runWaitStep(jobName, stepName, snapshots) {
-  const step = yaml
-    .parse(fs.readFileSync(path.join(repoRoot, '.github/workflows/release.yml'), 'utf8'))
-    .jobs[jobName].steps.find(candidate => candidate.name === stepName);
-  assert.ok(step, `expected release.yml ${jobName} to have the step "${stepName}"`);
-  assert.equal(step.env.VERSION, '${{ needs.prepare_publish.outputs.version }}');
+function readWorkflow(workflow) {
+  return yaml.parse(fs.readFileSync(path.join(repoRoot, '.github/workflows', workflow), 'utf8'));
+}
+
+function runWaitStep(workflow, jobName, stepName, snapshots) {
+  const { versionExpression, version, files } = WORKFLOWS[workflow];
+  const step = readWorkflow(workflow).jobs[jobName].steps.find(candidate => candidate.name === stepName);
+  assert.ok(step, `expected ${workflow} ${jobName} to have the step "${stepName}"`);
+  assert.equal(step.env.VERSION, versionExpression);
 
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'alv-registry-wait-'));
   try {
@@ -65,7 +82,7 @@ function runWaitStep(jobName, stepName, snapshots) {
       path.join(repoRoot, 'scripts/wait-for-registry-version.mjs'),
       path.join(workDir, 'scripts/wait-for-registry-version.mjs')
     );
-    for (const file of VSIX_FILES) {
+    for (const file of files) {
       fs.writeFileSync(path.join(workDir, file), 'vsix');
     }
     const preload = path.join(workDir, 'fake-registries.cjs');
@@ -79,7 +96,7 @@ function runWaitStep(jobName, stepName, snapshots) {
         PATH: process.env.PATH,
         NODE_OPTIONS: `--require ${preload}`,
         FAKE_REGISTRY_STATE: statePath,
-        VERSION: '0.58.0'
+        VERSION: version
       },
       encoding: 'utf8',
       timeout: 30_000
@@ -94,57 +111,70 @@ function runWaitStep(jobName, stepName, snapshots) {
 const MARKETPLACE = ['publish_marketplace', 'Wait until the Marketplace serves the version'];
 const OPEN_VSX = ['publish_open_vsx', 'Wait until Open VSX serves the version'];
 
-test('release Marketplace publish job succeeds once every target is listed and validated', bashOnly, () => {
-  const run = runWaitStep(...MARKETPLACE, [
-    { marketplace: [] },
-    { marketplace: validated('0.58.0', TARGETS, '') },
-    { marketplace: validated('0.58.0', TARGETS) }
-  ]);
+for (const [workflow, { version, openVsxPublish }] of Object.entries(WORKFLOWS)) {
+  const escaped = version.replaceAll('.', '\\.');
 
-  assert.equal(run.status, 0, run.output);
-  assert.match(run.output, /win32-x64 \(listed, not validated/);
-});
+  test(`${workflow} Marketplace publish job succeeds once every target is listed and validated`, bashOnly, () => {
+    const run = runWaitStep(workflow, ...MARKETPLACE, [
+      { marketplace: [] },
+      { marketplace: validated(version, TARGETS, '') },
+      { marketplace: validated(version, TARGETS) }
+    ]);
 
-test('release Marketplace publish job fails naming the targets the Marketplace never validates', bashOnly, () => {
-  const run = runWaitStep(...MARKETPLACE, [
-    { marketplace: [...validated('0.58.0', TARGETS.slice(0, 5)), ...validated('0.58.0', ['win32-x64'], '')] }
-  ]);
-
-  assert.notEqual(run.status, 0, run.output);
-  assert.match(run.output, /does not serve 0\.58\.0 after \d+s for: win32-x64 \(listed, not validated/);
-  assert.doesNotMatch(run.output.split('after')[1], /linux-x64/);
-});
-
-test('release Open VSX publish job succeeds once every target answers 200', bashOnly, () => {
-  const run = runWaitStep(...OPEN_VSX, [{ openVsx: [] }, { openVsx: TARGETS.slice(0, 2) }, { openVsx: TARGETS }]);
-
-  assert.equal(run.status, 0, run.output);
-});
-
-test('release Open VSX publish job fails naming the targets Open VSX never serves', bashOnly, () => {
-  const run = runWaitStep(...OPEN_VSX, [{ openVsx: TARGETS.filter(target => target !== 'linux-arm64') }]);
-
-  assert.notEqual(run.status, 0, run.output);
-  assert.match(run.output, /Open VSX does not serve 0\.58\.0 after \d+s for: linux-arm64 \(HTTP 404\)$/m);
-});
-
-test('Open VSX wait runs only when the publish step had a token to publish with', () => {
-  const job = yaml.parse(fs.readFileSync(path.join(repoRoot, '.github/workflows/release.yml'), 'utf8')).jobs
-    .publish_open_vsx;
-  const publish = job.steps.findIndex(step => step.name === 'Publish to Open VSX from VSIX artifact');
-  const wait = job.steps.findIndex(step => step.name === OPEN_VSX[1]);
-
-  assert.ok(publish >= 0 && wait > publish, 'expected the wait to follow the publish');
-  assert.equal(job.env.HAS_OVSX_PAT, "${{ secrets.OVSX_PAT != '' }}");
-  assert.equal(job.steps[wait].if, "env.HAS_OVSX_PAT == 'true'");
-});
-
-for (const jobName of ['publish_marketplace', 'publish_open_vsx']) {
-  test(`release ${jobName} job timeout leaves room for the 30-minute wait`, () => {
-    const job = yaml.parse(fs.readFileSync(path.join(repoRoot, '.github/workflows/release.yml'), 'utf8')).jobs[jobName];
-
-    assert.ok(job['timeout-minutes'] >= 40, `timeout-minutes is ${job['timeout-minutes']}`);
+    assert.equal(run.status, 0, run.output);
+    assert.match(run.output, /win32-x64 \(listed, not validated/);
   });
+
+  test(`${workflow} Marketplace publish job fails naming the targets the Marketplace never validates`, bashOnly, () => {
+    const run = runWaitStep(workflow, ...MARKETPLACE, [
+      { marketplace: [...validated(version, TARGETS.slice(0, 5)), ...validated(version, ['win32-x64'], '')] }
+    ]);
+
+    assert.notEqual(run.status, 0, run.output);
+    assert.match(
+      run.output,
+      new RegExp(`does not serve ${escaped} after \\d+s for: win32-x64 \\(listed, not validated`)
+    );
+    assert.doesNotMatch(run.output.split('after')[1], /linux-x64/);
+  });
+
+  test(`${workflow} Open VSX publish job succeeds once every target answers 200`, bashOnly, () => {
+    const run = runWaitStep(workflow, ...OPEN_VSX, [
+      { openVsx: [] },
+      { openVsx: TARGETS.slice(0, 2) },
+      { openVsx: TARGETS }
+    ]);
+
+    assert.equal(run.status, 0, run.output);
+  });
+
+  test(`${workflow} Open VSX publish job fails naming the targets Open VSX never serves`, bashOnly, () => {
+    const run = runWaitStep(workflow, ...OPEN_VSX, [{ openVsx: TARGETS.filter(target => target !== 'linux-arm64') }]);
+
+    assert.notEqual(run.status, 0, run.output);
+    assert.match(
+      run.output,
+      new RegExp(`Open VSX does not serve ${escaped} after \\d+s for: linux-arm64 \\(HTTP 404\\)$`, 'm')
+    );
+  });
+
+  test(`${workflow} Open VSX wait runs only when the publish step had a token to publish with`, () => {
+    const job = readWorkflow(workflow).jobs.publish_open_vsx;
+    const publish = job.steps.findIndex(step => step.name === openVsxPublish);
+    const wait = job.steps.findIndex(step => step.name === OPEN_VSX[1]);
+
+    assert.ok(publish >= 0 && wait > publish, 'expected the wait to follow the publish');
+    assert.equal(job.env.HAS_OVSX_PAT, "${{ secrets.OVSX_PAT != '' }}");
+    assert.equal(job.steps[wait].if, "env.HAS_OVSX_PAT == 'true'");
+  });
+
+  for (const jobName of ['publish_marketplace', 'publish_open_vsx']) {
+    test(`${workflow} ${jobName} job timeout leaves room for the 30-minute wait`, () => {
+      const job = readWorkflow(workflow).jobs[jobName];
+
+      assert.ok(job['timeout-minutes'] >= 40, `timeout-minutes is ${job['timeout-minutes']}`);
+    });
+  }
 }
 
 function fakeRegistry(responses) {
