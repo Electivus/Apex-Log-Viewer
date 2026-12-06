@@ -140,7 +140,7 @@ jobs:
     name: Publish npm package
     needs: [validate_tag, package_plugin]
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     permissions:
       contents: read
       id-token: write
@@ -169,7 +169,7 @@ jobs:
           name: sf-plugin-npm-package
           path: dist/sf-plugin-npm
 
-      - name: Publish sf plugin package
+      - name: Publish sf plugin package and wait until npm serves its tarball
         run: node scripts/publish-npm-package-if-needed.mjs ./dist/sf-plugin-npm --tag "${NPM_DIST_TAG}" --access public
 
   github_release:
