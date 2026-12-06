@@ -31,6 +31,7 @@ How it works
   - Even minor → stable → `vsce publish`.
 - Marketplace jobs authenticate with GitHub OIDC and `vsce publish --azure-credential`; missing identity configuration or authorization fails the job instead of silently skipping publication.
 - If `OVSX_PAT` is present, it publishes the same VSIX artifacts to Open VSX.
+- After the upload, each publish job waits up to 30 minutes until its registry serves the version for every target (Marketplace: flagged `validated`; Open VSX: HTTP 200), then fails naming the missing targets. A green Release run means both registries serve the version. A rerun waits for the version it already published instead of failing.
 - The extension bundles private `@alv/core` directly and packages with `--no-dependencies`; the VSIX contains no Salesforce CLI plugin runner. The npm plugin is built and released independently over the same core.
 
 Quick recipes
