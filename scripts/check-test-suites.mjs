@@ -3,7 +3,8 @@
 // the fix it guards breaks (#1644, and the verify skill's debugFlagsStep.test.mjs from #1359).
 // Each suite asks its own runner which files it runs, so a suite here cannot claim a file its runner skips.
 // scripts/test-suites-baseline.json lists the files CI did not run when this check started, each with its reason.
-// It may only shrink: the check also fails on an entry that CI now runs or that is gone.
+// It may only shrink: the check fails on an entry that the base commit's baseline lacks, and on an entry that CI now
+// runs or that is gone. The base commit is ALV_BASELINE_BASE, else where HEAD left origin/main.
 import { execFileSync } from 'node:child_process';
 import { globSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -109,17 +110,72 @@ export function findUnrunTests(root, baseline, suites = SUITES) {
   };
 }
 
+/** The commit the baseline may only shrink from: `env.ALV_BASELINE_BASE`, else where HEAD left origin/main. */
+export function baseCommit(root, env) {
+  const base = env.ALV_BASELINE_BASE;
+  const args = base ? ['rev-parse', '--verify', '--quiet', `${base}^{commit}`] : ['merge-base', 'HEAD', 'origin/main'];
+  try {
+    return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    throw new Error(
+      `git ${args.join(' ')} found no commit to compare the baseline with. Fetch main from GitHub into origin/main, ` +
+        'or set ALV_BASELINE_BASE to the commit your branch starts from.'
+    );
+  }
+}
+
+/** Baseline entries that the base commit's baseline lacks. None when the base has no baseline: it starts here. */
+export function newExceptions(root, baselinePath, baseline, commit) {
+  const atBase = execFileSync('git', ['ls-tree', '--name-only', commit, '--', baselinePath], {
+    cwd: root,
+    encoding: 'utf8'
+  });
+  if (atBase.trim() === '') {
+    return [];
+  }
+  const allowed = JSON.parse(
+    execFileSync('git', ['show', `${commit}:${baselinePath}`], { cwd: root, encoding: 'utf8' })
+  );
+  return Object.keys(baseline).filter(file => !(file in allowed));
+}
+
 function main() {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const baselinePath = 'scripts/test-suites-baseline.json';
-  const { added, stale } = findUnrunTests(root, readJson(path.join(root, baselinePath)));
+  const baseline = readJson(path.join(root, baselinePath));
+  let base;
+  try {
+    base = baseCommit(root, process.env);
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+    return;
+  }
+  const unapproved = newExceptions(root, baselinePath, baseline, base);
+  const { added, stale } = findUnrunTests(root, baseline);
+  const askForException = [
+    `If CI cannot run a file, ask a repository administrator to approve its entry in ${baselinePath}: a new entry`,
+    "fails this check, and the pull request merges only through the administrator's bypass of the required checks."
+  ];
+  if (unapproved.length > 0) {
+    console.error(
+      [
+        `${baselinePath} may only shrink. The base commit has no entry for these files:`,
+        ...unapproved.map(file => `  ${file}`),
+        'Remove each entry and make a suite CI runs find the file, the way SUITES of scripts/check-test-suites.mjs',
+        'lists them.',
+        ...askForException
+      ].join('\n')
+    );
+  }
   if (added.length > 0) {
     console.error(
       [
         'CI runs no suite that finds these test files, so a pull request that breaks what they check still passes:',
         ...added.map(file => `  ${file}`),
         'Name each file the way a suite in SUITES of scripts/check-test-suites.mjs finds its tests, or add a suite',
-        'there whose `run` command a workflow in .github/workflows runs.'
+        'there whose `run` command a workflow in .github/workflows runs.',
+        ...askForException
       ].join('\n')
     );
   }
@@ -131,7 +187,7 @@ function main() {
       ].join('\n')
     );
   }
-  process.exitCode = added.length > 0 || stale.length > 0 ? 1 : 0;
+  process.exitCode = unapproved.length > 0 || added.length > 0 || stale.length > 0 ? 1 : 0;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

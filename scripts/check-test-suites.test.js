@@ -58,3 +58,55 @@ test('a baseline entry keeps its file from failing, and an entry for a file that
 
   assert.deepEqual(findUnrunTests(root, baseline, suites), { added: [], stale: ['units/parse.test.js'] });
 });
+
+function commitBaseline(t, baseline) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'alv-check-test-suites-base-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const git = (...args) =>
+    execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], {
+      cwd: root,
+      encoding: 'utf8'
+    }).trim();
+  git('init', '-q');
+  fs.writeFileSync(path.join(root, 'README.md'), 'base\n');
+  if (baseline) {
+    fs.mkdirSync(path.join(root, 'scripts'));
+    fs.writeFileSync(path.join(root, 'scripts', 'baseline.json'), JSON.stringify(baseline));
+  }
+  git('add', '.');
+  git('commit', '-q', '-m', 'base');
+  return root;
+}
+
+test('an entry the base commit lacks is new, while dropping one is not', async t => {
+  const { baseCommit, newExceptions } = await loadCheck();
+  const root = commitBaseline(t, { 'lab/load.lab.spec.ts': 'run on demand', 'browser/tail.test.mjs': 'needs Chrome' });
+  const base = baseCommit(root, { ALV_BASELINE_BASE: 'HEAD' });
+  const grown = { 'lab/load.lab.spec.ts': 'run on demand', 'skill/debugFlagsStep.test.mjs': 'not run yet' };
+
+  assert.deepEqual(newExceptions(root, 'scripts/baseline.json', grown, base), ['skill/debugFlagsStep.test.mjs']);
+  assert.deepEqual(newExceptions(root, 'scripts/baseline.json', { 'lab/load.lab.spec.ts': 'run' }, base), []);
+});
+
+test('a base commit with no baseline allows every entry, since the baseline starts there', async t => {
+  const { baseCommit, newExceptions } = await loadCheck();
+  const root = commitBaseline(t, undefined);
+
+  assert.deepEqual(
+    newExceptions(
+      root,
+      'scripts/baseline.json',
+      { 'lab/load.lab.spec.ts': 'run on demand' },
+      baseCommit(root, { ALV_BASELINE_BASE: 'HEAD' })
+    ),
+    []
+  );
+});
+
+test('without a base commit the check fails and says how to give it one', async t => {
+  const { baseCommit } = await loadCheck();
+  const root = commitBaseline(t, {});
+
+  assert.throws(() => baseCommit(root, {}), /origin\/main.*ALV_BASELINE_BASE/s);
+  assert.throws(() => baseCommit(root, { ALV_BASELINE_BASE: 'HEAD^1' }), /ALV_BASELINE_BASE/);
+});
