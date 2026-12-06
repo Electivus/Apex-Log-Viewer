@@ -27,7 +27,7 @@ await fs.writeFile(
 const config = await Config.load({ root: hostRoot });
 
 test.after(async () => {
-  core.dispose();
+  await core.dispose();
   await fs.rm(hostRoot, { recursive: true, force: true });
 });
 

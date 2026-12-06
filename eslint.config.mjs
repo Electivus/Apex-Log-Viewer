@@ -93,13 +93,14 @@ export default [
       }
     },
     rules: {
-      '@typescript-eslint/no-base-to-string': 'error'
-    }
-  },
-  {
-    files: ['apps/vscode-extension/src/**/*.{ts,tsx}', 'packages/{core,protocol,sf-plugin,webview}/src/**/*.{ts,tsx}'],
-    rules: {
-      '@typescript-eslint/no-floating-promises': 'error',
+      '@typescript-eslint/no-base-to-string': 'error',
+      '@typescript-eslint/no-floating-promises': [
+        'error',
+        {
+          // node:test's test() returns a promise that the runner awaits.
+          allowForKnownSafeCalls: [{ from: 'package', package: 'node:test', name: ['test', 'it', 'describe', 'suite'] }]
+        }
+      ],
       '@typescript-eslint/no-misused-promises': 'error',
       '@typescript-eslint/naming-convention': [
         'warn',

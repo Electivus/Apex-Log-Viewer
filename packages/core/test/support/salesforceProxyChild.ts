@@ -49,7 +49,7 @@ async function main(): Promise<void> {
     if (settings) configureSalesforceProxy(JSON.parse(settings));
     console.log(JSON.stringify(await search(core, username)));
   } finally {
-    core.dispose();
+    await core.dispose();
   }
 }
 

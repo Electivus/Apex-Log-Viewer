@@ -335,7 +335,7 @@ async function executeScenario(scenario: ConformanceScenario, workspaceRoot: str
       }
     };
   } finally {
-    core.dispose();
+    await core.dispose();
     processDouble.assertSatisfied();
     httpDouble.assertSatisfied();
   }

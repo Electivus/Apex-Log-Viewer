@@ -119,7 +119,7 @@ test('core triages locally cached logs without requiring the CLI plugin', async 
 
   assert.equal(result[0]?.summary.hasErrors, true);
   assert.equal(result[0]?.summary.primaryReason, 'Fatal exception');
-  core.dispose();
+  await core.dispose();
 });
 
 test('core reports cancellation through its stable error and instrumentation contract', async () => {
@@ -163,7 +163,7 @@ test('core instruments the public Apex Log Lifecycle seam', async () => {
     assert.equal(result.localPath, localPath);
     assert.deepEqual(events, [{ method: 'log.lifecycle.requireLocalPath', outcome: 'ok' }]);
   } finally {
-    core.dispose();
+    await core.dispose();
     await fs.rm(workspaceRoot, { recursive: true, force: true });
   }
 });
@@ -184,7 +184,7 @@ test('core lifecycle instrumentation preserves its stable cancellation error', a
     );
     assert.deepEqual(events, [{ method: 'log.lifecycle.status', outcome: 'cancelled' }]);
   } finally {
-    core.dispose();
+    await core.dispose();
   }
 });
 
@@ -363,7 +363,7 @@ test('core log read uses the shared Apex Log Lifecycle seam', async () => {
     assert.equal(result.body, 'core lifecycle body');
     assert.equal(result.path.endsWith(`${logId}.log`), true);
   } finally {
-    core.dispose();
+    await core.dispose();
     await fs.rm(workspaceRoot, { recursive: true, force: true });
   }
 });
@@ -402,7 +402,7 @@ test('core log sync preserves its public result while using the shared lifecycle
     assert.equal(again.checkpointAdvanced, false);
     assert.equal(again.lastSyncedLogId, logId);
   } finally {
-    core.dispose();
+    await core.dispose();
     await fs.rm(workspaceRoot, { recursive: true, force: true });
   }
 });
@@ -452,7 +452,7 @@ test('core log sync reports the listing and each saved log through onProgress', 
     );
     assert.equal(again.cached, 2);
   } finally {
-    core.dispose();
+    await core.dispose();
     await fs.rm(workspaceRoot, { recursive: true, force: true });
   }
 });
@@ -497,7 +497,7 @@ test('core log sync progress does not count downloads that were cancelled', asyn
       [{ phase: 'saving', completed: 0, total: 3 }]
     );
   } finally {
-    core.dispose();
+    await core.dispose();
     await fs.rm(workspaceRoot, { recursive: true, force: true });
   }
 });
@@ -529,7 +529,7 @@ test('core log status maps lifecycle state to the compatibility DTO', async () =
     assert.equal(result.cachedCount, 0);
     assert.equal(result.lastSyncedLogId, logId);
   } finally {
-    core.dispose();
+    await core.dispose();
     await fs.rm(workspaceRoot, { recursive: true, force: true });
   }
 });
@@ -560,7 +560,7 @@ test('core log status preserves state existence after a successful empty sync', 
     assert.equal(status.hasState, true);
     assert.equal(status.lastSyncCompletedAt === undefined, false);
   } finally {
-    core.dispose();
+    await core.dispose();
     await fs.rm(workspaceRoot, { recursive: true, force: true });
   }
 });
@@ -588,7 +588,7 @@ test('core log triage preserves its DTO while using lifecycle acquisition', asyn
     assert.equal(result[0]?.summary.hasErrors, true);
     assert.equal(result[0]?.summary.primaryReason, 'Fatal exception');
   } finally {
-    core.dispose();
+    await core.dispose();
     await fs.rm(workspaceRoot, { recursive: true, force: true });
   }
 });
