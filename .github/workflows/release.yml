@@ -482,9 +482,9 @@ jobs:
           for FILE in "${FILES[@]}"; do
             if [ "${PRE_RELEASE}" = "true" ]; then
               echo "Publishing pre-release ${VERSION} to Open VSX from ${FILE}"
-              pnpm dlx ovsx publish --pat "${OVSX_PAT}" --packagePath "${FILE}" --pre-release
+              pnpm dlx ovsx publish --pat "${OVSX_PAT}" --packagePath "${FILE}" --pre-release --skip-duplicate
             else
               echo "Publishing stable ${VERSION} to Open VSX from ${FILE}"
-              pnpm dlx ovsx publish --pat "${OVSX_PAT}" --packagePath "${FILE}"
+              pnpm dlx ovsx publish --pat "${OVSX_PAT}" --packagePath "${FILE}" --skip-duplicate
             fi
           done
