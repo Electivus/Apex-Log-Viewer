@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { pathToFileURL } = require('node:url');
 const yaml = require('yaml');
 
 const repoRoot = path.join(__dirname, '..');
@@ -470,6 +471,19 @@ test('sf plugin release workflow publishes matching sf-plugin-v tags through npm
     publishJob,
     /id-token:\s+write[\s\S]*?node scripts\/publish-npm-package-if-needed\.mjs \.\/dist\/sf-plugin-npm --tag "\$\{NPM_DIST_TAG\}" --access public/,
     'expected npm publish to use the skip-if-present script from the staged plugin package'
+  );
+});
+
+test('sf plugin release job outlasts the wait for npm to serve the tarball', async () => {
+  const { TARBALL_WAIT_TIMEOUT_MS } = await import(
+    pathToFileURL(path.join(repoRoot, 'scripts/publish-npm-package-if-needed.mjs')).href
+  );
+  const workflow = yaml.parse(readFile('.github/workflows/sf-plugin-release.yml'));
+  const timeoutMinutes = workflow.jobs.publish_npm['timeout-minutes'];
+
+  assert.ok(
+    timeoutMinutes * 60_000 >= TARBALL_WAIT_TIMEOUT_MS + 10 * 60_000,
+    `expected publish_npm timeout-minutes (${timeoutMinutes}) to leave ten minutes beyond the tarball wait, so the job reports why it failed instead of being cancelled`
   );
 });
 

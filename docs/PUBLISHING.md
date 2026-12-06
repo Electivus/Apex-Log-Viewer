@@ -47,7 +47,7 @@ Quick recipes
 - Prepare a plugin npm release:
   - Bump `packages/sf-plugin/package.json` when the plugin package is published independently.
   - Open and merge a release PR, then push a matching tag such as `sf-plugin-v0.2.0`.
-  - The `.github/workflows/sf-plugin-release.yml` workflow validates that the tag version matches the package manifest, runs `pnpm run test:sf-plugin`, `pnpm run test:sf-plugin:package`, `pnpm run build:sf-plugin`, and `pnpm run stage:sf-plugin-npm`, then publishes the staged package to npm through Trusted Publishing/OIDC.
+  - The `.github/workflows/sf-plugin-release.yml` workflow validates that the tag version matches the package manifest, runs `pnpm run test:sf-plugin`, `pnpm run test:sf-plugin:package`, `pnpm run build:sf-plugin`, and `pnpm run stage:sf-plugin-npm`, then publishes the staged package to npm through Trusted Publishing/OIDC. The publish job then waits up to 15 minutes until npm serves the version's tarball, and fails if it does not; the GitHub release is created only after that. A rerun skips the publish and waits again.
   - For a manual publication, dispatch the SF Plugin Release workflow with both `--ref sf-plugin-vX.Y.Z` and `-f tag_name=sf-plugin-vX.Y.Z`. The tag must contain this workflow. Branch dispatches are rejected; every job checks out the immutable triggering SHA, so tag input cannot select code to execute in the default branch cache scope.
   - The staging step removes the plugin's workspace-only `private` marker, copies plugin artifacts including the portable `skills/` catalog and offline installation README, and materializes private `@alv/core` under `node_modules/@alv/core` as a bundled dependency.
 
