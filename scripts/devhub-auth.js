@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
 const { createPrivateKey } = require('node:crypto');
+const { stripVTControlCharacters } = require('node:util');
 
 const JWT_FIELDS = [
   'SF_DEVHUB_CLIENT_ID',
@@ -52,7 +53,37 @@ function safeSfFailureMessage(error, fallback = 'Salesforce CLI credential opera
     ['CERT_', 'Check the approved corporate CA trust configuration.']
   ];
   const diagnostic = diagnostics.find(([code]) => message.includes(code));
-  return diagnostic ? `${fallback} ${diagnostic[1]}` : fallback;
+  const identity = sfErrorIdentity(message);
+  return [fallback, diagnostic?.[1], identity && `sf error: ${identity}.`].filter(Boolean).join(' ');
+}
+
+// The error name and signup error code of an `sf --json` failure identify its
+// cause without the free text, which can carry usernames, record IDs and URLs.
+function sfErrorIdentity(output) {
+  const envelope = parseSfErrorEnvelope(stripVTControlCharacters(output));
+  if (!envelope) {
+    return '';
+  }
+  const name =
+    typeof envelope.name === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(envelope.name) ? envelope.name : '';
+  const text = [envelope.message, ...(Array.isArray(envelope.actions) ? envelope.actions : [])]
+    .filter(item => typeof item === 'string')
+    .join('\n');
+  const signupCode = /\berror code:? ((?:C|S|SH|T)-\d{4})\b/i.exec(text)?.[1] || '';
+  return [name, signupCode].filter(Boolean).join(' ');
+}
+
+function parseSfErrorEnvelope(output) {
+  const start = output.indexOf('{');
+  for (let end = output.lastIndexOf('}'); start !== -1 && end > start; end = output.lastIndexOf('}', end - 1)) {
+    try {
+      const parsed = JSON.parse(output.slice(start, end + 1));
+      return parsed && typeof parsed === 'object' ? parsed : undefined;
+    } catch {
+      // Trailing stderr can hold braces too; try the next shorter candidate.
+    }
+  }
+  return undefined;
 }
 
 function resolveDevHubConfig(env = process.env, { required = true, allowLocalAlias = false } = {}) {

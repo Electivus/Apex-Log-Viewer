@@ -259,15 +259,17 @@ async function runSfJson(args, options = {}) {
     env.SF_TEMP_SHOW_SECRETS = 'true';
   }
   const finalArgs = [...args, '--json'];
+  const firstFlag = args.findIndex(arg => arg.startsWith('-'));
+  const command = (firstFlag === -1 ? args : args.slice(0, firstFlag)).join(' ');
   try {
     const { stdout } = await execFileAsync(executable, finalArgs, { ...options, env });
     const parsed = JSON.parse(stripVTControlCharacters(stdout || '{}'));
     if (parsed && typeof parsed.status === 'number' && parsed.status !== 0) {
-      throw new Error(parsed.message || `Salesforce CLI exited with status ${parsed.status}.`);
+      throw new Error(stdout);
     }
     return parsed;
   } catch (error) {
-    throw new Error(safeSfFailureMessage(error, 'Salesforce CLI pool operation failed.'));
+    throw new Error(safeSfFailureMessage(error, `Salesforce CLI pool operation '${command}' failed.`));
   }
 }
 
