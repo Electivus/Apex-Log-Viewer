@@ -99,7 +99,7 @@
   },
   "devDependencies": {
     "@jsforce/jsforce-node": "3.13.4",
-    "@playwright/test": "^1.65.0",
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/cli": "^4.3.5",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
