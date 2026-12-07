@@ -137,7 +137,7 @@
     "react-dom": "^19.3.1",
     "react-window": "^2.5.4",
     "semver": "^7.8.6",
-    "sharp": "^0.35.5",
+    "sharp": "^0.35.6",
     "shell-quote": "^1.12.0",
     "skills": "1.9.0",
     "tailwindcss": "^4.3.5",
