@@ -35,7 +35,11 @@ Check the counterexample against the production catalog order and the list call 
 
 ## Keep the check in sync
 
-Last compared with `2061228883b5eeaf2dc954e4c28d6e4b43096897`:
+Sync commit: `c964135abc4c5ffaf045673ac3431a58655f1a82`
+
+The check was last confirmed to describe the covered files below at that commit. Tooling reads the `Sync commit:` line to count the commits that touched them, so keep it on its own line in that form.
+
+Covered files:
 
 - `packages/core/src/runtime.ts`: `buildApexLogListSoql` orders rows by `StartTime DESC, Id DESC`; `log.sync` selects incremental mode by default.
 - `packages/core/src/logLifecycle.ts`: `createApexLogLifecycle().sync` reads the old checkpoint before `listLogs`, waits for materialization, then selects a checkpoint under `withSyncStateLock`. The checker reads it through `status` and obtains the saved bodies through `availableLocalPaths`.
