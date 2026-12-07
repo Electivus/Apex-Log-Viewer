@@ -39,10 +39,10 @@ Sync commit: `c964135abc4c5ffaf045673ac3431a58655f1a82`
 
 The check was last confirmed to describe the covered files below at that commit. Tooling reads the `Sync commit:` line to count the commits that touched them, so keep it on its own line in that form.
 
-Covered files:
-
-- `packages/core/src/runtime.ts`: `buildApexLogListSoql` orders rows by `StartTime DESC, Id DESC`; `log.sync` selects incremental mode by default.
-- `packages/core/src/logLifecycle.ts`: `createApexLogLifecycle().sync` reads the old checkpoint before `listLogs`, waits for materialization, then selects a checkpoint under `withSyncStateLock`. The checker reads it through `status` and obtains the saved bodies through `availableLocalPaths`.
-- `packages/sf-plugin/src/commands/electivus/log/sync.ts`: `LogSync.run` passes `--force-full` to core. The flag defaults to false.
+| Covered files                                           | What the check relies on                                                                                                                                                                                                                                      |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/core/src/runtime.ts`                          | `buildApexLogListSoql` orders rows by `StartTime DESC, Id DESC`; `log.sync` selects incremental mode by default.                                                                                                                                              |
+| `packages/core/src/logLifecycle.ts`                     | `createApexLogLifecycle().sync` reads the old checkpoint before `listLogs`, waits for materialization, then selects a checkpoint under `withSyncStateLock`. The checker reads it through `status` and obtains the saved bodies through `availableLocalPaths`. |
+| `packages/sf-plugin/src/commands/electivus/log/sync.ts` | `LogSync.run` passes `--force-full` to core. The flag defaults to false.                                                                                                                                                                                      |
 
 After a change to one of these paths, confirm the catalog order, where `sync` reads the checkpoint, and which saved state a retry can see. Adapt the input and expected behavior if the contract changed. In a scratch copy, remove `successful &&` from `candidateIsNewer` in `logLifecycle.ts` and rerun the command. It must report a body still missing after the retry. Restore the unmodified source in scratch and rerun before advancing the sync commit. Use `/pstack:maintain-formal-verification-skill` if the code changed without this check.
