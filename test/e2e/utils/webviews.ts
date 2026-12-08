@@ -114,8 +114,8 @@ const CLICK_ARRIVAL_MS = 1_000;
 type WatchedDocument = Document & { trustedClick: Promise<void> };
 
 /**
- * Clicks `target`, an element inside a webview, and clicks again only while the element's document has received no
- * trusted click.
+ * Clicks `target`, an element inside a webview, and clicks again only when a listener in the element's document saw
+ * no trusted click within `CLICK_ARRIVAL_MS`.
  *
  * VS Code webviews are out-of-process iframes, and Chromium routes a click to one of them by the hit-test data of the
  * last frame the workbench drew, not by the current DOM. Right after a webview appears or its layout changes, that
@@ -123,12 +123,12 @@ type WatchedDocument = Document & { trustedClick: Promise<void> };
  * Playwright's `click()` resolves all the same: it checks only the events that reach the element's document, and it
  * takes no event as success.
  *
- * Before each click, a capture listener in the element's document waits for one trusted click. A click it saw is
- * never sent again, so a toggle flips once. The helper holds the document, not the element, so a click that removes
- * or re-renders the element (Start turning into Stop) still reads its answer. When the document is gone after the
- * click, for example because the click made VS Code replace the content, the helper cannot tell and does not click
- * again. There is no `force`: Playwright's checks keep a click from counting when it lands on whatever lies behind a
- * disabled or covered element. `attempts` bounds the clicks; `timeout` goes to each lookup and click.
+ * Before each click, a capture listener in the element's document waits for one trusted click. Once it sees one
+ * within `CLICK_ARRIVAL_MS`, the helper does not click again. The helper holds the document, not the element, so a
+ * click that removes or re-renders the element (Start turning into Stop) still reads its answer. When the document is
+ * gone after the click, for example because the click made VS Code replace the content, the helper cannot tell and
+ * does not click again. There is no `force`: Playwright's checks keep a click from counting when it lands on whatever
+ * lies behind a disabled or covered element. `attempts` bounds the clicks; `timeout` goes to each lookup and click.
  */
 export async function clickInWebview(
   target: Locator,
