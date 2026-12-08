@@ -4,7 +4,7 @@ Maintainer quick start
 
 1. Configure the Marketplace publisher's dedicated managed identity and GitHub OIDC using [Marketplace authentication](MARKETPLACE_OIDC.md).
 2. Create an Open VSX namespace + PAT, add secret `OVSX_PAT` in GitHub.
-3. For extension releases, update `CHANGELOG.md` manually and bump `apps/vscode-extension/package.json` in a release PR, then push a tag `vX.Y.Z` on its merge commit.
+3. For a stable extension release, update `CHANGELOG.md` manually and bump `apps/vscode-extension/package.json` in a release PR, then push a tag `vX.Y.Z` on its merge commit. For a pre-release, dispatch the Pre-release workflow instead: it computes the next odd-minor version and creates its tag when it publishes the GitHub pre-release.
 4. The Release workflow on the tag builds, attaches the `.vsix`, and publishes to Marketplace using OIDC after the `marketplace` environment approval. Open VSX publishing requires `OVSX_PAT`.
 5. For plugin-only npm releases, bump `packages/sf-plugin/package.json`, merge the release PR, and push a tag `sf-plugin-vX.Y.Z`; the SF Plugin Release workflow validates, stages, publishes to npm, and creates the GitHub release.
 6. Alternatively, publish the extension locally with `pnpm run vsce:publish` (or `:pre`) and `pnpm dlx ovsx publish`.
@@ -20,7 +20,7 @@ Prerequisites
 
 - Create a VS Code Marketplace publisher and authorize its dedicated managed identity as Contributor.
 - Configure the three `MARKETPLACE_AZURE_*` variables in the protected `marketplace` environment; see [Marketplace authentication](MARKETPLACE_OIDC.md).
-- Create a namespace + PAT on Open VSX.
+- Create a namespace on Open VSX and a PAT from a user who can publish to that namespace.
 - Add the PAT as the repository secret `OVSX_PAT` (Settings → Secrets and variables → Actions).
 
 How it works
@@ -31,17 +31,10 @@ How it works
   - Even minor → stable → `vsce publish`.
 - Marketplace jobs authenticate with GitHub OIDC and `vsce publish --azure-credential`; missing identity configuration or authorization fails the job instead of silently skipping publication.
 - If `OVSX_PAT` is present, it publishes the same VSIX artifacts to Open VSX.
-- After the upload, each publish job waits up to 30 minutes until its registry serves the version for every target (Marketplace: flagged `validated`; Open VSX: HTTP 200), then fails naming the missing targets. The manual Pre-release workflow (`.github/workflows/prerelease.yml`) waits the same way for its pre-release version. A green run means both configured registries serve the version: without `OVSX_PAT`, the Open VSX publish and its wait are skipped. A rerun waits for the version it already published instead of failing.
+- After the upload, each publish job waits up to 30 minutes until its registry serves the version for every target (Marketplace: flagged `validated`; Open VSX: HTTP 200), then fails naming the missing targets. The manual Pre-release workflow (`.github/workflows/prerelease.yml`) waits the same way for its pre-release version. Without `OVSX_PAT`, the Open VSX publish and its wait are skipped. A rerun waits for the version it already published instead of failing.
 - The extension bundles private `@alv/core` directly and packages with `--no-dependencies`; the VSIX contains no Salesforce CLI plugin runner. The npm plugin is built and released independently over the same core.
 
 Quick recipes
-
-- Prepare a stable release (automated):
-  - Merge feature/fix PRs using Conventional Commits.
-  - Bump `apps/vscode-extension/package.json` and push tag `vX.Y.Z`; CI builds and publishes.
-
-- Prepare a pre‑release (odd minor channel):
-  - Bump `apps/vscode-extension/package.json` to the next odd minor/patch, commit, and tag; CI packages with the pre-release channel.
 
 - Prepare a plugin npm release:
   - Bump `packages/sf-plugin/package.json` when the plugin package is published independently.

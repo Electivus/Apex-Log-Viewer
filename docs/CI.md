@@ -171,4 +171,4 @@ When the three Azure OIDC secrets and the required telemetry target variables ar
 
 ## Releases
 
-The release steps for the extension and the Salesforce CLI plugin are in [PUBLISHING.md](PUBLISHING.md), and the Marketplace identity setup is in [Marketplace authentication](MARKETPLACE_OIDC.md). Only the Marketplace publishing and verification jobs receive `id-token: write`.
+The release steps for the extension and the Salesforce CLI plugin are in [PUBLISHING.md](PUBLISHING.md), and the Marketplace identity setup is in [Marketplace authentication](MARKETPLACE_OIDC.md). In the Release and Pre-release workflows, only the Marketplace publishing and verification jobs receive `id-token: write`.
