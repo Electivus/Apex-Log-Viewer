@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
-const { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
+const { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
@@ -811,21 +811,34 @@ test(
   { skip: process.platform !== 'win32' && 'Only Windows refuses to remove a file that a process holds open' },
   async () => {
     const profile = mkdtempSync(path.join(tmpdir(), 'alv-vscode-'));
+    // rmSync removes a directory's entries in the order Windows lists them and stops at the first one it cannot
+    // remove, so each attempt removes `attempt` and then fails on `held`. The holder lets go only once `attempt` is
+    // gone, so the first attempt always fails and only a retry can remove the profile.
+    const attempt = path.join(profile, 'attempt');
     const held = path.join(profile, 'held');
+    writeFileSync(attempt, '');
     writeFileSync(held, '');
+    const quoted = file => `'${file.replace(/'/g, "''")}'`;
     // Opened with FileShare.None, as a Windows process can, so nothing can delete the file until it is closed.
     const holder = spawn('powershell.exe', [
       '-NoProfile',
       '-Command',
-      `$f = [IO.File]::Open('${held.replace(/'/g, "''")}', 'Open', 'Read', 'None'); Write-Output open; Start-Sleep -Milliseconds 1000; $f.Close()`
+      `$ErrorActionPreference = 'Stop'; $f = [IO.File]::Open(${quoted(held)}, 'Open', 'Read', 'None'); Write-Output open; while ([IO.File]::Exists(${quoted(attempt)})) { Start-Sleep -Milliseconds 10 }; $f.Close()`
     ]);
     let holderStderr = '';
     holder.stderr.on('data', chunk => (holderStderr += chunk));
     try {
       await holderOpened(holder, () => holderStderr);
-      assert.throws(() => rmSync(profile, { recursive: true, force: true }), /EBUSY|EPERM/);
+      const exited = once(holder, 'exit');
+      assert.throws(() => rmSync(held), /EBUSY|EPERM/);
+      assert.deepEqual(
+        readdirSync(profile),
+        ['attempt', 'held'],
+        'rmSync reaches the attempt marker before the held file'
+      );
       require('./run-tests.js').removeTestProfile(profile);
       assert.equal(existsSync(profile), false);
+      assert.deepEqual(await exited, [0, null], `The holder let go of the file on its own: ${holderStderr}`);
     } finally {
       holder.kill();
       rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
