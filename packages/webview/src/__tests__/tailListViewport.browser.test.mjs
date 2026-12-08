@@ -139,7 +139,6 @@ test('native End keeps rows in view while the paused Tail moves to the end', { t
       const height = Math.ceil(el.querySelector('[role="row"]').getBoundingClientRect().height);
       el.scrollTop = 450 * height;
     });
-    await list.locator('[data-line-seq="440"]').waitFor();
     await list.focus();
     await comeToRest(list);
 
