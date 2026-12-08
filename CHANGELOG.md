@@ -4,6 +4,7 @@
 
 ### Fixes
 
+- Tail: with **Auto-scroll** off, a fast touch drag up over long lines no longer sometimes jumps the lines in view ahead of the finger or leaves the top of the list empty. The list could draw a long line above the view and remove it again in the same step, before measuring it, while the browser had already moved the scroll position by the line's real height. The list now measures each line the first time it draws it (#1644).
 - `sf electivus doctor` reports the installed plugin's version in `runtimeVersion`. Plugin releases 0.2.0 to 0.6.0 reported `0.0.0`, or, when `sf` ran inside an npm script, the version of the project that ran the script. The `apex-log-viewer-cli` Agent Skill reads this version before it relies on a command (#1649).
 - `sf electivus --help` describes each topic, such as `log` and `custom-log`, by what its commands do together. It used to describe each with the summary of its first command, so `electivus log` read as a topic that only deletes logs. `sf electivus <topic> --help` opens with the same description (#1648).
 - `sf electivus tooling get --help` names every form `--path` takes: a Tooling API path, a path that starts with `/`, or a URL on the org's instance. It used to name only a relative Tooling API path. The `apex-log-viewer-cli` Agent Skill no longer suggests `tooling get` for read-only work, since a GET can change the org.
