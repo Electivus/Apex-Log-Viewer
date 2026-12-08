@@ -5,9 +5,22 @@
 ### Fixes
 
 - Tail: with **Auto-scroll** off, a fast touch drag up over long lines no longer sometimes jumps the lines in view ahead of the finger or leaves the top of the list empty. The list could draw a long line above the view and remove it again in the same step, before measuring it, while the browser had already moved the scroll position by the line's real height. The list now measures each line the first time it draws it (#1644).
+
+## [SF Plugin 0.6.1](https://github.com/Electivus/Apex-Log-Viewer/compare/sf-plugin-v0.6.0...sf-plugin-v0.6.1) (2026-12-08)
+
+Patch release of `@electivus/plugin-electivus` on the npm `latest` dist-tag. It fixes the version that `doctor` reports and the help of `sf electivus` and `tooling get`. No command, flag or output field is added or removed. Install or update with `sf plugins install @electivus/plugin-electivus@latest`.
+
+### Fixes
+
 - `sf electivus doctor` reports the installed plugin's version in `runtimeVersion`. Plugin releases 0.2.0 to 0.6.0 reported `0.0.0`, or, when `sf` ran inside an npm script, the version of the project that ran the script. The `apex-log-viewer-cli` Agent Skill reads this version before it relies on a command (#1649).
 - `sf electivus --help` describes each topic, such as `log` and `custom-log`, by what its commands do together. It used to describe each with the summary of its first command, so `electivus log` read as a topic that only deletes logs. `sf electivus <topic> --help` opens with the same description (#1648).
-- `sf electivus tooling get --help` names every form `--path` takes: a Tooling API path, a path that starts with `/`, or a URL on the org's instance. It used to name only a relative Tooling API path. The `apex-log-viewer-cli` Agent Skill no longer suggests `tooling get` for read-only work, since a GET can change the org.
+- `sf electivus tooling get --help` names every form `--path` takes: a Tooling API path such as `sobjects/ApexLog/<id>`, a path that starts with `/`, or a URL on the org's instance. It used to name only a relative Tooling API path, and its summary called the command read-only although a GET can change the org (#1678).
+- The bundled `apex-log-viewer-cli` Agent Skill no longer suggests `tooling get` for read-only work, since a GET can change the org. It still points to `tooling query` (#1678).
+
+### Maintenance
+
+- Dependencies: the plugin now requires `@salesforce/core` 9.6.0 or newer and `@oclif/core` 5.1.15 or newer. The bundled core takes `@jsforce/jsforce-node` 3.13.4 and `undici` 8.14.0 (#1614, #1620, #1663, #1671).
+- Release: the SF Plugin Release workflow creates the GitHub release only after npm serves the new version's tarball. For 0.6.0 the release appeared while `sf plugins install` still could not download the package, for several minutes (#1650).
 
 ## [0.58.0](https://github.com/Electivus/Apex-Log-Viewer/compare/v0.56.1...v0.58.0) (2026-12-05)
 
