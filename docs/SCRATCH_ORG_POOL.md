@@ -64,7 +64,7 @@ A lease that expires without being released, whether a Pool Lease or a maintenan
 
 The Slot Recovery workflow (`.github/workflows/slot-recovery.yml`) runs `prewarm` for `SF_SCRATCH_POOL_NAME` outside any Real Org E2E run, so a lease almost never waits for scratch creation. It runs after every completed E2E workflow run, whatever its conclusion, hourly, and on manual dispatch. Overlapping triggers collapse into one run at a time. It never runs `reconcile`.
 
-A run fails when prewarm cannot create a scratch org, for example at the Dev Hub's daily signup limit; the next trigger retries the remaining retired slots. The error, which `LastError__c` also records, names the `sf` command that failed, the `sf` error name and any signup error code (such as `C-9999`), but not the CLI's free text, which can hold usernames, record IDs and URLs.
+A run fails when prewarm cannot create a scratch org, for example at the Dev Hub's daily signup limit; the next trigger retries the remaining retired slots. The error, which `LastError__c` also records, names the `sf` command that failed and, when `sf` returns a recognizable JSON error envelope, the `sf` error name and any signup error code (such as `C-9999`), but not the CLI's free text, which can hold usernames, record IDs and URLs.
 
 A run also fails when prewarm cannot delete a slot's scratch org. Prewarm warms the other slots first, and then fails with an `INSUFFICIENT_ACCESS` error that names each denied slot. If a signup failure stops the run after a denied delete, the error shows both. Every later run retries the denied slots and fails until the scratch org is deleted; see [Slot ownership](#slot-ownership).
 

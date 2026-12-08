@@ -411,7 +411,7 @@ for (const [label, envelope, expected] of [
   [
     'an unrecognized signup error code',
     sfErrorEnvelope('SfError', 'The request to create a scratch org failed with error code: C-9996.'),
-    /'org create scratch' failed\. sf error: SfError C-9996\./
+    "Salesforce CLI pool operation 'org create scratch' failed. sf error: SfError C-9996."
   ],
   [
     'a signup error without a code',
@@ -419,7 +419,7 @@ for (const [label, envelope, expected] of [
       'signupFailedUnknown',
       "An unknown server error occurred. Include the information from 'sfdx force:data:record:get -s ScratchOrgInfo -i 2SR000000000001 -u operator@example.com'."
     ),
-    /'org create scratch' failed\. sf error: signupFailedUnknown\./
+    "Salesforce CLI pool operation 'org create scratch' failed. sf error: signupFailedUnknown."
   ]
 ]) {
   test(`prewarm names the sf command and error for ${label} without its free text`, async t => {
@@ -438,11 +438,10 @@ for (const [label, envelope, expected] of [
       return child;
     };
     await assert.rejects(main(['prewarm', '--pool-key', 'isolated'], dependencies), error => {
-      assert.match(error.message, expected);
-      assert.doesNotMatch(error.message, /operator@example\.com|private-refresh|https:|\/home\/runner|2SR0/);
+      assert.equal(error.message, expected);
       return true;
     });
-    assert.match(state.slot.LastError__c, expected);
+    assert.equal(state.slot.LastError__c, expected);
     assert.equal(state.slot.LastRunResult__c, 'prewarm_failed');
     assert.equal(state.slot.LeaseState__c, 'available');
   });
