@@ -34,7 +34,7 @@ test('creates, updates and deletes DebugLevel records from the manager UI', asyn
     await debugFlagsFrame.locator('[data-testid="debug-level-manager"]').waitFor({ state: 'visible', timeout: 60_000 });
     const newDebugLevelButton = debugFlagsFrame.locator('[data-testid="debug-level-manager-new"]');
     await expect(newDebugLevelButton).toBeEnabled({ timeout: 120_000 });
-    await clickInWebview(newDebugLevelButton, { force: true });
+    await clickInWebview(newDebugLevelButton);
 
     await debugFlagsFrame.locator('[data-testid="debug-level-draft-developer-name"]').fill(createdDeveloperName);
     await debugFlagsFrame.locator('[data-testid="debug-level-draft-master-label"]').fill(createdLabel);

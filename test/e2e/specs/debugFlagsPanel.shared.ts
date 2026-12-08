@@ -108,7 +108,7 @@ export async function openDebugFlagsFromLogs(vscodePage: Page): Promise<Locator>
   await expect(openDebugFlags).toBeEnabled({ timeout: 180_000 });
   await dismissAllNotifications(vscodePage);
   await closeQuickInputIfOpen(vscodePage);
-  await clickInWebview(openDebugFlags, { force: true });
+  await clickInWebview(openDebugFlags);
   return await waitForDebugFlagsFrame(vscodePage, 180_000);
 }
 

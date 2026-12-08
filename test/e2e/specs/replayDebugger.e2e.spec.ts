@@ -36,7 +36,7 @@ test('launches replay debugger from logs table without missing-extension toast',
   await replayButton.waitFor({ state: 'visible', timeout: 60_000 });
   await dismissAllNotifications(vscodePage);
   await closeQuickInputIfOpen(vscodePage);
-  await clickInWebview(replayButton, { force: true });
+  await clickInWebview(replayButton);
 
   // Historically we surfaced a toast claiming Replay Debugger was unavailable even when installed,
   // because the dependent extension registers commands at activation time.

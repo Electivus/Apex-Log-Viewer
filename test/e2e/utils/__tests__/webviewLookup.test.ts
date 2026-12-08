@@ -356,6 +356,23 @@ describe('clickInWebview, when the click reaches the document', () => {
     await playwrightExpect.poll(() => clickedMessages(page)).toEqual(['logs-v1']);
   });
 
+  test('waits for the element to take clicks instead of counting a click on what covers it', async () => {
+    await openWorkbench(page, 'covered', { webviews: [{ name: 'logs-webview', copy: 'logs', active: logsContent }] });
+    const logs = webviewWith(page, 'logs-open-debug-flags');
+    await logs.locator(TOOLBAR).evaluate(button => {
+      const cover = button.ownerDocument.createElement('div');
+      cover.style.cssText = 'position: fixed; inset: 0';
+      button.ownerDocument.body.append(cover);
+      // Longer than the helper waits for a click to arrive, so a retry cannot hide a click counted on the cover.
+      setTimeout(() => cover.remove(), 2_500);
+    });
+
+    await clickInWebview(logs.locator(TOOLBAR), { timeout: 5_000 });
+
+    expect(await logs.evaluate(body => body.dataset.buttonClicks)).toBe('1');
+    await playwrightExpect.poll(() => clickedMessages(page)).toEqual(['logs-v1']);
+  });
+
   test('does not click the new content when the click makes VS Code replace the old one', async () => {
     await openWorkbench(page, 'replaced-by-click', {
       webviews: [

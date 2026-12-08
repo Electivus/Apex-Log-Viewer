@@ -127,13 +127,14 @@ type WatchedDocument = Document & { trustedClick: Promise<void> };
  * never sent again, so a toggle flips once. The helper holds the document, not the element, so a click that removes
  * or re-renders the element (Start turning into Stop) still reads its answer. When the document is gone after the
  * click, for example because the click made VS Code replace the content, the helper cannot tell and does not click
- * again. `attempts` bounds the clicks; `timeout` goes to each lookup and click, and `force` to each click.
+ * again. There is no `force`: Playwright's checks keep a click from counting when it lands on whatever lies behind a
+ * disabled or covered element. `attempts` bounds the clicks; `timeout` goes to each lookup and click.
  */
 export async function clickInWebview(
   target: Locator,
-  options: { attempts?: number; timeout?: number; force?: boolean } = {}
+  options: { attempts?: number; timeout?: number } = {}
 ): Promise<void> {
-  const { attempts = 3, timeout, force } = options;
+  const { attempts = 3, timeout } = options;
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     const doc = await target.evaluateHandle(element => element.ownerDocument, undefined, { timeout });
     try {
@@ -148,7 +149,7 @@ export async function clickInWebview(
           watched.addEventListener('click', listener, true);
         });
       });
-      await target.click({ timeout, force });
+      await target.click({ timeout });
       const arrival = await doc
         .evaluate(
           (watched, waitMs) =>
