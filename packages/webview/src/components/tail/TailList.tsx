@@ -377,6 +377,65 @@ function useKeepLineInPlace(
   }, [rowHeight, filteredIndexes, firstLineSeq, follow, listElement, onScrollMoved]);
 }
 
+/** Frames in a row with the same offset after which a native scroll counts as over. */
+const SCROLL_STILL_FRAMES = 3;
+
+/**
+ * While the view does not follow the end, has the List render the rows for a native scroll's offset, such as End's or
+ * a dragged scrollbar thumb's, in the frame that shows it, whenever the rendered rows no longer cover the view. The
+ * List picks its rows in its scroll event and renders them a frame later. Chromium on Linux also animates End and
+ * moves each frame's offset after that frame's scroll event, so the rows are checked before each paint instead, from
+ * an input or a scroll until the offset has stayed still for a few frames.
+ */
+function useRowsInViewWhileScrolling(listElement: HTMLElement | null, followRef: React.RefObject<boolean>) {
+  useEffect(() => {
+    const element = listElement;
+    if (!element) return;
+    let frame = 0;
+    let stillFrames = 0;
+    let checkedTop = Number.NaN;
+    const check = () => {
+      frame = 0;
+      if (followRef.current) return;
+      const top = element.scrollTop;
+      if (top === checkedTop) {
+        if (++stillFrames >= SCROLL_STILL_FRAMES) return;
+      } else {
+        checkedTop = top;
+        stillFrames = 0;
+        const rows = element.querySelectorAll('[data-line-seq]');
+        const first = rows[0];
+        const last = rows[rows.length - 1];
+        const viewport = element.getBoundingClientRect();
+        if (
+          first &&
+          last &&
+          // Under a pixel is rounding, not a band without rows.
+          (first.getBoundingClientRect().top > viewport.top + 1 ||
+            last.getBoundingClientRect().bottom < viewport.bottom - 1)
+        ) {
+          // The List reads the offset again and renders its rows now, without taking over the scroll or rendering
+          // more rows than it would for that offset.
+          flushSync(() => element.dispatchEvent(new Event('scroll')));
+        }
+      }
+      frame = requestAnimationFrame(check);
+    };
+    const watch = (event: Event) => {
+      if (!event.isTrusted || followRef.current) return;
+      checkedTop = Number.NaN;
+      stillFrames = 0;
+      frame ||= requestAnimationFrame(check);
+    };
+    const starts = ['scroll', 'keydown', 'wheel', 'pointerdown'];
+    starts.forEach(type => element.addEventListener(type, watch, { passive: true }));
+    return () => {
+      cancelAnimationFrame(frame);
+      starts.forEach(type => element.removeEventListener(type, watch));
+    };
+  }, [listElement, followRef]);
+}
+
 /**
  * The List places each row with a transform, at the offset the heights it holds add up to. A row above the view that
  * is measured for the first time then moves every row below it, and the browser does not count a transform as a row
@@ -477,6 +536,7 @@ export function TailList({
     element.dispatchEvent(new Event('scroll'));
   }, []);
   useKeepLineInPlace(rowHeight, filteredIndexes, firstLineSeq, follow, listElement, onScrollMoved);
+  useRowsInViewWhileScrolling(listElement, followRef);
 
   // The list takes the height the panel leaves under the toolbar. When a short, narrow panel cannot fit a wrapped
   // toolbar, the root scrolls instead and the list keeps its minimum height, so no control or row is clipped.
@@ -545,27 +605,8 @@ export function TailList({
   React.useEffect(() => {
     const el = listElement;
     if (!el) return;
-    const onScroll = (event: Event) => {
+    const onScroll = () => {
       const top = el.scrollTop;
-      if (event.isTrusted && !followRef.current && top !== lastTopRef.current) {
-        const rows = el.querySelectorAll('[data-line-seq]');
-        const first = rows[0];
-        const last = rows[rows.length - 1];
-        const viewport = el.getBoundingClientRect();
-        if (
-          first &&
-          last &&
-          // Under a pixel is rounding, not a band without rows.
-          (first.getBoundingClientRect().top > viewport.top + 1 ||
-            last.getBoundingClientRect().bottom < viewport.bottom - 1)
-        ) {
-          // A native scroll, such as a dragged scrollbar thumb or End, has gone past the rendered rows, so part of
-          // the view has none. Let react-window read the new offset synchronously, in time for this frame, without
-          // taking over the gesture or increasing the number of mounted rows.
-          flushSync(() => el.dispatchEvent(new Event('scroll')));
-          return;
-        }
-      }
       const atBottom = el.scrollHeight - (top + el.clientHeight) <= AT_BOTTOM_THRESHOLD;
       stuckRef.current = atBottom;
       lastTopRef.current = top;
