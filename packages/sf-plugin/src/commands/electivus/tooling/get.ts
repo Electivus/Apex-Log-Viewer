@@ -4,7 +4,7 @@ import { core } from '../../../core.js';
 import { targetOrgFlag } from '../../../flags.js';
 
 export default class ToolingGet extends AlvCommand<unknown> {
-  public static override readonly summary = 'Perform a read-only Tooling API GET request.';
+  public static override readonly summary = 'Send a GET request to a Tooling API path or another path on the org.';
   public static override readonly flags = {
     path: Flags.string({ required: true, summary: 'Relative Tooling API path.' }),
     'target-org': targetOrgFlag

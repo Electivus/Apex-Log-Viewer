@@ -53,7 +53,33 @@
     "topicSeparator": " ",
     "topics": {
       "electivus": {
-        "description": "Electivus Salesforce tools."
+        "description": "Electivus Salesforce tools.",
+        "subtopics": {
+          "custom-log": {
+            "description": "Find an org's application log sources, such as Nebula Logger, and list and read their transactions and entries."
+          },
+          "debug-level": {
+            "description": "List, get, create, update and delete debug levels."
+          },
+          "log": {
+            "description": "List, sync, read and triage Apex logs, check the local log store, and delete logs from the org."
+          },
+          "org": {
+            "description": "List authenticated orgs and resolve an org alias or username."
+          },
+          "skill": {
+            "description": "Install the Agent Skills bundled with the plugin."
+          },
+          "tooling": {
+            "description": "Send GET requests to the org and run Tooling API SOQL queries."
+          },
+          "trace-flag": {
+            "description": "Show, create, update and remove trace flags for a user or system target."
+          },
+          "user": {
+            "description": "Find the users to target with a trace flag."
+          }
+        }
       }
     },
     "flexibleTaxonomy": false
