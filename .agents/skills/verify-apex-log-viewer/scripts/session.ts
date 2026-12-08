@@ -27,7 +27,7 @@ import {
   resolveVsCodeLocale
 } from '../../../../test/e2e/utils/vscode';
 import { openDebugFlagsFromLogs } from '../../../../test/e2e/specs/debugFlagsPanel.shared';
-import { shownWebview } from '../../../../test/e2e/utils/webviews';
+import { clickInWebview, shownWebview } from '../../../../test/e2e/utils/webviews';
 
 type Phase = 'starting' | 'ready' | 'stopping' | 'stopped' | 'failed';
 
@@ -200,11 +200,7 @@ async function openDebugFlagsFromLogsAfterClosing(): Promise<Locator> {
   return await openDebugFlagsFromLogs(requirePage());
 }
 
-/**
- * Right after `Tail Logs` reveals the panel, a forced click on the Tail toolbar is lost (seen twice in a row),
- * so click with Playwright's actionability checks first, then fall back to Enter and a DOM click.
- */
-async function openDebugFlagsFromTailWithRetry(): Promise<Locator> {
+async function openDebugFlagsFromTail(): Promise<Locator> {
   const vscodePage = requirePage();
   const alias = state.org?.alias;
   await closeDebugFlagsEditor();
@@ -220,23 +216,8 @@ async function openDebugFlagsFromTailWithRetry(): Promise<Locator> {
       `Refusing to open Apex Debug Flags, which inherits Tail's org, unless Tail shows the session org '${alias}'`
     ).toHaveText(alias, { timeout: 30_000 });
   }
-  const attempts = [
-    () => button.click({ timeout: 15_000 }),
-    async () => {
-      await button.focus();
-      await button.press('Enter');
-    },
-    () => button.evaluate((element: HTMLButtonElement) => element.click())
-  ];
-  let frame: Locator | undefined;
-  for (const attempt of attempts) {
-    await attempt().catch(() => {});
-    frame = await frameWith(DEBUG_FLAGS_FRAME, 10_000).catch(() => undefined);
-    if (frame) {
-      break;
-    }
-  }
-  frame ??= await frameWith(DEBUG_FLAGS_FRAME, 60_000);
+  await clickInWebview(button, { timeout: 15_000 });
+  const frame = await frameWith(DEBUG_FLAGS_FRAME, 60_000);
   if (alias) {
     const orgSelect = frame.getByTestId('debug-flags-org-select');
     await expect(orgSelect, `Apex Debug Flags must target the session org '${alias}'`).toHaveText(alias, {
@@ -327,10 +308,10 @@ function createHelpers() {
           : '[data-testid="custom-log-viewer-root"]',
         timeoutMs
       ),
-    // Clicks into a webview can be swallowed while it takes focus; these retry with keyboard and DOM clicks, and
-    // close an open Debug Flags editor first so the frame they return is the one their click opened.
+    // These close an open Debug Flags editor first, so the frame they return is the one their click opened.
     openDebugFlagsFromLogs: openDebugFlagsFromLogsAfterClosing,
-    openDebugFlagsFromTail: openDebugFlagsFromTailWithRetry,
+    openDebugFlagsFromTail,
+    clickInWebview,
     shot,
     saveEvidence: async (name: string, content: unknown): Promise<string> => {
       const isText = typeof content === 'string';

@@ -1,7 +1,7 @@
 import { test, expect } from '../fixtures/alvE2E';
 import { runCommandWhenAvailable } from '../utils/commandPalette';
 import { closeQuickInputIfOpen, dismissAllNotifications } from '../utils/notifications';
-import { webviewWith } from '../utils/webviews';
+import { clickInWebview, webviewWith } from '../utils/webviews';
 
 test('searches a gitignored Apex log body and opens it in the Log Viewer panel', async ({ vscodePage, seededLog }) => {
   // Activate the extension by running a contributed command.
@@ -25,7 +25,7 @@ test('searches a gitignored Apex log body and opens it in the Log Viewer panel',
 
   await dismissAllNotifications(vscodePage);
   await closeQuickInputIfOpen(vscodePage);
-  await matchingRow.click();
+  await clickInWebview(matchingRow);
 
   const viewerFrame = webviewWith(vscodePage, 'log-viewer');
   await expect(viewerFrame.getByTestId('log-viewer')).toBeVisible({ timeout: 180_000 });

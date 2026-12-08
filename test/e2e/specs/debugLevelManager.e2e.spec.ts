@@ -8,6 +8,7 @@ import {
   getOrgAuth,
   removeUserDebugTraceFlags
 } from '../utils/tooling';
+import { clickInWebview } from '../utils/webviews';
 import { openDebugFlagsFromLogs } from './debugFlagsPanel.shared';
 
 async function waitForManagerReady(debugFlagsFrame: Locator): Promise<void> {
@@ -33,7 +34,7 @@ test('creates, updates and deletes DebugLevel records from the manager UI', asyn
     await debugFlagsFrame.locator('[data-testid="debug-level-manager"]').waitFor({ state: 'visible', timeout: 60_000 });
     const newDebugLevelButton = debugFlagsFrame.locator('[data-testid="debug-level-manager-new"]');
     await expect(newDebugLevelButton).toBeEnabled({ timeout: 120_000 });
-    await newDebugLevelButton.click({ force: true });
+    await clickInWebview(newDebugLevelButton);
 
     await debugFlagsFrame.locator('[data-testid="debug-level-draft-developer-name"]').fill(createdDeveloperName);
     await debugFlagsFrame.locator('[data-testid="debug-level-draft-master-label"]').fill(createdLabel);

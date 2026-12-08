@@ -1,7 +1,7 @@
 import { expect, test } from '../fixtures/alvE2E';
 import { ensureE2eTraceFlag, executeAnonymousApex, getOrgAuth } from '../utils/tooling';
 import { runCommand } from '../utils/commandPalette';
-import { expectWebviewWithout, waitForWebviewClickTarget, webviewWith } from '../utils/webviews';
+import { clickInWebview, expectWebviewWithout, webviewWith } from '../utils/webviews';
 
 test('Tail opened before Logs targets the workspace org and shows a log written right after Start', async ({
   vscodePage,
@@ -19,15 +19,13 @@ test('Tail opened before Logs targets the workspace org and shows a log written 
   await runCommand(vscodePage, 'View: Toggle Maximized Panel');
   const start = tail.getByRole('button', { name: 'Start' });
   const stop = tail.getByRole('button', { name: 'Stop' });
-  // The palette returns before the panel is maximized and drawn again; a click sent before that never reaches the
-  // webview, and Tail never starts.
+  // The palette returns before the panel is maximized, so wait for the new layout before aiming at Start.
   await expect(vscodePage.locator('div.quick-input-widget')).toBeHidden({ timeout: 30_000 });
   await expect(vscodePage.locator('.part.editor')).toBeHidden({ timeout: 30_000 });
   await expect(start).toBeEnabled({ timeout: 60_000 });
-  await waitForWebviewClickTarget(vscodePage, start);
 
   const marker = `ALV_TAIL_START_WINDOW_${Date.now()}`;
-  await start.click();
+  await clickInWebview(start);
   await executeAnonymousApex(auth, `System.debug('${marker}');`);
   try {
     await expect(stop).toBeVisible({ timeout: 60_000 });

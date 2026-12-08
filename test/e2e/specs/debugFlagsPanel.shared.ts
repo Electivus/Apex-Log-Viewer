@@ -6,7 +6,7 @@ import {
   resolveSpecialTraceFlagTarget,
   type SpecialTraceFlagTargetType
 } from '../utils/tooling';
-import { shownWebview, webviewWith } from '../utils/webviews';
+import { clickInWebview, shownWebview, webviewWith } from '../utils/webviews';
 
 const SPECIAL_TARGET_UI: Record<SpecialTraceFlagTargetType, { buttonTestId: string; expectedLabel: string }> = {
   automatedProcess: {
@@ -49,14 +49,6 @@ export async function waitForDebugFlagsFrame(page: Page, timeoutMs: number): Pro
   const debugFlags = webviewWith(page, 'debug-flags-user-search');
   await expect(debugFlags.getByTestId('debug-flags-user-search')).toBeVisible({ timeout: timeoutMs });
   return debugFlags;
-}
-
-async function tryWaitForDebugFlagsFrame(page: Page, timeoutMs: number): Promise<Locator | undefined> {
-  try {
-    return await waitForDebugFlagsFrame(page, timeoutMs);
-  } catch {
-    return undefined;
-  }
 }
 
 async function countDebugFlagsFrames(page: Page): Promise<number> {
@@ -116,29 +108,13 @@ export async function openDebugFlagsFromLogs(vscodePage: Page): Promise<Locator>
   await expect(openDebugFlags).toBeEnabled({ timeout: 180_000 });
   await dismissAllNotifications(vscodePage);
   await closeQuickInputIfOpen(vscodePage);
-  await openDebugFlags.click({ force: true });
-
-  const initialFrame = await tryWaitForDebugFlagsFrame(vscodePage, 10_000);
-  if (initialFrame) {
-    return initialFrame;
-  }
-
-  await openDebugFlags.focus().catch(() => {});
-  await openDebugFlags.press('Enter').catch(() => {});
-
-  const keyboardFrame = await tryWaitForDebugFlagsFrame(vscodePage, 10_000);
-  if (keyboardFrame) {
-    return keyboardFrame;
-  }
-
-  await openDebugFlags.evaluate((button: HTMLButtonElement) => button.click()).catch(() => {});
+  await clickInWebview(openDebugFlags);
   return await waitForDebugFlagsFrame(vscodePage, 180_000);
 }
 
 /**
  * Proves that the Tail toolbar button opens Apex Debug Flags: the editor that `openDebugFlagsFromLogs` left open is
- * closed first. Right after `Tail Logs` reveals the panel, a forced click on the button was lost twice in a row, so
- * this clicks with Playwright's actionability checks, then falls back to Enter and a DOM click.
+ * closed first.
  */
 export async function openDebugFlagsFromTail(vscodePage: Page): Promise<Locator> {
   await closeDebugFlagsEditor(vscodePage);
@@ -149,22 +125,7 @@ export async function openDebugFlagsFromTail(vscodePage: Page): Promise<Locator>
   await expect(openDebugFlags).toBeEnabled({ timeout: 180_000 });
   await dismissAllNotifications(vscodePage);
   await closeQuickInputIfOpen(vscodePage);
-
-  const attempts = [
-    () => openDebugFlags.click({ timeout: 15_000 }),
-    async () => {
-      await openDebugFlags.focus();
-      await openDebugFlags.press('Enter');
-    },
-    () => openDebugFlags.evaluate((button: HTMLButtonElement) => button.click())
-  ];
-  for (const attempt of attempts) {
-    await attempt().catch(() => {});
-    const frame = await tryWaitForDebugFlagsFrame(vscodePage, 10_000);
-    if (frame) {
-      return frame;
-    }
-  }
+  await clickInWebview(openDebugFlags, { timeout: 15_000 });
   return await waitForDebugFlagsFrame(vscodePage, 180_000);
 }
 
@@ -183,7 +144,7 @@ export async function assertSpecialTargetBehavior(
   const targetButton = debugFlagsFrame.locator(`[data-testid="${ui.buttonTestId}"]`);
 
   await expect(targetButton).toBeEnabled({ timeout: 180_000 });
-  await targetButton.click();
+  await clickInWebview(targetButton);
   await expect(selectedTargetLabel).toContainText(ui.expectedLabel, { timeout: 60_000 });
 
   if (!resolvedTarget) {
