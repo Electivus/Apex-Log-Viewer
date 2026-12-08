@@ -319,7 +319,7 @@ describe('clickInWebview, when a click lands in the workbench document instead',
   });
 });
 
-describe('clickInWebview, when the click reaches the document', () => {
+describe("clickInWebview, when the document's listener sees the click within 1 s", () => {
   test('does not click again, so a toggle flips once', async () => {
     await openWorkbench(page, 'toggle', {
       webviews: [{ name: 'logs-webview', copy: 'logs', active: { ...logsContent, toggle: true } }]
