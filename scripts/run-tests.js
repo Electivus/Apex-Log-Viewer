@@ -206,7 +206,7 @@ function watchInterrupts() {
 // EBUSY or EPERM. rmSync retries those errors.
 function removeTestProfile(profileDir) {
   try {
-    rmSync(profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    rmSync(profileDir, { recursive: true, force: true, maxRetries: 0, retryDelay: 100 });
   } catch (error) {
     console.warn(`[test-runner] Could not remove the test profile ${profileDir}; remove it yourself:`, error.message);
   }
