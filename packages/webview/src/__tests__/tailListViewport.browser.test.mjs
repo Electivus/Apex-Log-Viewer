@@ -8,13 +8,14 @@ const media = process.env.TAIL_MEDIA_DIR ?? path.resolve('apps/vscode-extension/
 
 /**
  * Runs `use` on the built Tail in Chrome: 1,000 lines, of which 430 to 454 wrap, shown at the end and then paused.
- * `scrollbar` gives the list a scrollbar with a thumb to hold, as a VS Code webview has.
+ * `scrollbar` gives the list a scrollbar with a thumb to hold, as a VS Code webview has. `args` go to Chrome.
  */
-async function withPausedTail(use, { scrollbar = false } = {}) {
+async function withPausedTail(use, { scrollbar = false, args = [] } = {}) {
   const browser = await chromium.launch({
     ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
     // Headless Chrome is started without scrollbars unless that default is dropped.
-    ...(scrollbar ? { ignoreDefaultArgs: ['--hide-scrollbars'] } : {})
+    ...(scrollbar ? { ignoreDefaultArgs: ['--hide-scrollbars'] } : {}),
+    args
   });
   try {
     const page = await browser.newPage({ viewport: { width: 700, height: 600 } });
@@ -102,10 +103,29 @@ const sampleBeforePaint = list =>
     };
   });
 
-const paint = (page, frames) =>
-  page.evaluate(async count => {
-    for (let frame = 0; frame < count; frame++) await new Promise(resolve => requestAnimationFrame(resolve));
-  }, frames);
+/**
+ * Waits until the list is at rest: the scroll offset and every rendered row stay where they are for three frames in a
+ * row, and the extra rows a fast scroll renders around the view have left again (at rest the list renders under 40).
+ * A scroll, a row measured for the first time and the render that follows each show as a change.
+ */
+const comeToRest = list =>
+  list.evaluate(async el => {
+    const state = () =>
+      JSON.stringify([
+        el.scrollTop,
+        Array.from(el.querySelectorAll('[role="row"]'), row => [
+          row.getAttribute('data-line-seq'),
+          row.getBoundingClientRect().top
+        ])
+      ]);
+    let last = state();
+    for (let still = 0; still < 3 || el.querySelectorAll('[role="row"]').length >= 40;) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      const now = state();
+      still = now === last ? still + 1 : 0;
+      last = now;
+    }
+  });
 
 /** Where `line` sits in the viewport: 0 at its top edge. Null while the line has no row. */
 const topOf = (list, line) =>
@@ -114,28 +134,21 @@ const topOf = (list, line) =>
     return row ? row.getBoundingClientRect().top - el.getBoundingClientRect().top : null;
   }, line);
 
-const renderedLines = list =>
-  list.evaluate(el =>
-    Array.from(el.querySelectorAll('[role="row"]'), row => Number(row.getAttribute('data-line-seq')))
-  );
-
-test('native End keeps rows in view while the paused Tail moves to the end', { timeout: 15_000 }, () =>
+test('native End keeps rows in view while the paused Tail moves to the end', { timeout: 30_000 }, () =>
   withPausedTail(async ({ page, list }) => {
     await list.evaluate(el => {
       const height = Math.ceil(el.querySelector('[role="row"]').getBoundingClientRect().height);
       el.scrollTop = 450 * height;
     });
-    await list.locator('[data-line-seq="440"]').waitFor();
     await list.focus();
+    await comeToRest(list);
 
     await sampleBeforePaint(list);
     const start = await list.evaluate(el => el.scrollTop);
     await page.keyboard.press('End');
     await page.getByText('Line 999 short').waitFor();
-    const end = await list.evaluate(async el => {
-      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      return { top: el.scrollTop, limit: el.scrollHeight - el.clientHeight };
-    });
+    await comeToRest(list);
+    const end = await list.evaluate(el => ({ top: el.scrollTop, limit: el.scrollHeight - el.clientHeight }));
     const samples = await page.evaluate(() => window.stopSampling());
 
     assert.ok(end.top > start, 'End must move the native scroll offset');
@@ -160,23 +173,28 @@ test('native End keeps rows in view while the paused Tail moves to the end', { t
  * Puts `line`, which sits below the wrapped lines, at the top of the view without giving any wrapped line a row, so
  * that the List still counts them at one row's height. Returns where the line ended up, within a pixel of 0.
  */
-async function bringToTopUnderUnmeasuredRows(page, list, line) {
-  const viewport = await list.boundingBox();
-  await page.mouse.move(viewport.x + viewport.width / 2, viewport.y + viewport.height / 2);
-  // Jump to below the line, far enough that the rows a fast scroll adds stay clear of the wrapped lines, and let
-  // those rows leave again. Then come up with the wheel, in steps too small to add them back.
-  await list.evaluate((el, seq) => {
-    el.scrollTop = (seq + 30) * el.querySelector('[role="row"]').getBoundingClientRect().height;
+async function bringToTopUnderUnmeasuredRows(list, line) {
+  const heightBefore = await list.evaluate(el => el.scrollHeight);
+  const wrappedRows = await list.evaluate(async (el, seq) => {
+    const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+    const rendered = () =>
+      Array.from(el.querySelectorAll('[role="row"]'), row => Number(row.getAttribute('data-line-seq')));
+    const height = el.querySelector('[role="row"]').getBoundingClientRect().height;
+    // Jump to below the line, far enough that the rows a fast scroll adds stay clear of the wrapped lines, and let
+    // those rows leave again. Then come up one step per frame, too small for the list to add them back.
+    el.scrollTop = (seq + 30) * height;
+    while (!rendered().includes(seq + 30) || rendered().length >= 40) await frame();
+    const seen = new Set();
+    for (const target = seq * height; el.scrollTop > target;) {
+      el.scrollTop = Math.max(target, el.scrollTop - 30);
+      await frame();
+      rendered().forEach(rowLine => seen.add(rowLine));
+    }
+    return [...seen].filter(rowLine => rowLine <= 454);
   }, line);
-  await list.locator(`[data-line-seq="${line + 30}"]`).waitFor();
-  await page.waitForFunction(() => document.querySelectorAll('[role="list"] [role="row"]').length < 40);
-  for (let top = await topOf(list, line); top === null || Math.abs(top) >= 1; top = await topOf(list, line)) {
-    const from = await list.evaluate(el => el.scrollTop);
-    await page.mouse.wheel(0, top === null ? -30 : Math.max(-30, Math.min(30, top)));
-    await page.waitForFunction(before => document.querySelector('[role="list"]').scrollTop !== before, from);
-    await paint(page, 4);
-    assert.ok(Math.min(...(await renderedLines(list))) > 454, 'no wrapped line may have a row yet');
-  }
+  await comeToRest(list);
+  assert.deepEqual(wrappedRows, [], 'no wrapped line may have a row yet');
+  assert.equal(await list.evaluate(el => el.scrollHeight), heightBefore, 'no wrapped line may be measured yet');
   return topOf(list, line);
 }
 
@@ -185,15 +203,19 @@ test('a line in view moves with the wheel while wrapped rows above it are measur
     const LINE = 470;
     const NOTCH = 40;
     const NOTCHES = 10;
-    const start = await bringToTopUnderUnmeasuredRows(page, list, LINE);
+    const start = await bringToTopUnderUnmeasuredRows(list, LINE);
+    assert.ok(Math.abs(start) < 1, `line ${LINE} must start at the top of the view, not ${start} px from it`);
     const heightBefore = await list.evaluate(el => el.scrollHeight);
+    const viewport = await list.boundingBox();
+    await page.mouse.move(viewport.x + viewport.width / 2, viewport.y + viewport.height / 2);
 
     await sampleBeforePaint(list);
     for (let notch = 1; notch <= NOTCHES; notch++) {
+      const from = await list.evaluate(el => el.scrollTop);
       await page.mouse.wheel(0, -NOTCH);
-      await paint(page, 8);
+      await page.waitForFunction(before => document.querySelector('[role="list"]').scrollTop !== before, from);
+      await comeToRest(list);
     }
-    await paint(page, 30);
     const samples = await page.evaluate(() => window.stopSampling());
 
     assert.ok(
@@ -215,13 +237,18 @@ test('a line in view moves with the wheel while wrapped rows above it are measur
   })
 );
 
+// Chrome resamples a touch drag to the time of each frame, so in this fast drag a slow frame left the lines from 66 px
+// short of the finger to 93 px past it. Without resampling they move exactly as far. With this flag Chrome ignores
+// the --disable-features list Playwright passes; the page here needs none of those.
+const NO_TOUCH_RESAMPLING = { args: ['--disable-features=ResamplingScrollEvents'] };
+
 test(
   'a touch drag moves the lines in view as far as the finger while wrapped rows are measured',
   { timeout: 30_000 },
   () =>
     withPausedTail(async ({ page, list }) => {
       const DISTANCE = 400;
-      await bringToTopUnderUnmeasuredRows(page, list, 470);
+      await bringToTopUnderUnmeasuredRows(list, 470);
       const heightBefore = await list.evaluate(el => el.scrollHeight);
       const viewport = await list.boundingBox();
 
@@ -235,7 +262,7 @@ test(
         speed: 2400,
         gestureSourceType: 'touch'
       });
-      await paint(page, 30);
+      await comeToRest(list);
       const samples = await page.evaluate(() => window.stopSampling());
 
       assert.ok(
@@ -253,20 +280,15 @@ test(
         [],
         'every frame must show lines of the frame before, moved together the way the finger goes'
       );
+      // A wrapped row measured above the view without the browser holding the lines in view moves them about 157 px.
       const total = steps.reduce((sum, step) => sum + step.most, 0);
-      assert.ok(Math.abs(total - DISTANCE) <= 12, `the lines must move ${DISTANCE} px with the finger, not ${total}`);
-    })
+      assert.ok(Math.abs(total - DISTANCE) <= 1, `the lines must move ${DISTANCE} px with the finger, not ${total}`);
+    }, NO_TOUCH_RESAMPLING)
 );
 
 test('a dragged scrollbar thumb shows rows over the whole view in every frame', { timeout: 30_000 }, () =>
   withPausedTail(
     async ({ page, list }) => {
-      // A fast scroll makes the list render more rows around the view for a moment, which would hide the fault.
-      // Give that render time to land, then wait for those rows to leave: at rest the list renders under 40.
-      const comeToRest = async () => {
-        await paint(page, 20);
-        await page.waitForFunction(() => document.querySelectorAll('[role="list"] [role="row"]').length < 40);
-      };
       // Halfway down the list the thumb's center is the track's center, whatever the thumb's length.
       const thumb = await list.evaluate(el => {
         el.scrollTop = Math.round((el.scrollHeight - el.clientHeight) / 2);
@@ -278,15 +300,22 @@ test('a dragged scrollbar thumb shows rows over the whole view in every frame', 
           height: el.clientHeight
         };
       });
-      await comeToRest();
+      // A fast scroll makes the list render more rows around the view for a moment, which would hide the fault, so
+      // each move starts from rest.
+      await comeToRest(list);
 
       await sampleBeforePaint(list);
       await page.mouse.move(thumb.x, thumb.y);
       await page.mouse.down();
       // Each move takes the view most of the way past the rows the list has around it, down and then back up.
-      for (const pixels of [6, 12, 18, 12, 6, 0]) {
+      for (const [move, pixels] of [6, 12, 18, 12, 6, 0].entries()) {
+        const from = await list.evaluate(el => el.scrollTop);
         await page.mouse.move(thumb.x, thumb.y + pixels);
-        await comeToRest();
+        // Chrome scrolls for the first move of a held thumb only when the next move comes.
+        if (move > 0) {
+          await page.waitForFunction(before => document.querySelector('[role="list"]').scrollTop !== before, from);
+        }
+        await comeToRest(list);
       }
       await page.mouse.up();
       const samples = await page.evaluate(() => window.stopSampling());

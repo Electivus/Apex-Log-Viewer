@@ -1,4 +1,3 @@
 {
-  "packages/webview/src/__tests__/tailListViewport.browser.test.mjs": "Needs Chrome and the built webview. Its touch-drag test failed 2 of 4 local runs, so CI does not run it yet (#1644).",
   "test/e2e/lab/hostCongestion.lab.spec.ts": "Real-org lab run on demand with pnpm run test:lab:host-congestion. It measures, it does not guard a fix (docs/TESTING.md#extension-host-congestion-lab)."
 }

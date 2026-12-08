@@ -112,6 +112,44 @@ jobs:
             *) pnpm run test:unit:ci ;;
           esac
 
+  tail_browser:
+    name: Tail Browser Tests
+    # Linux Chromium animates End a frame ahead of the scroll event and does not scroll for a synthesized touch
+    # gesture, so two of the four tests fail there (#1681).
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js from .nvmrc
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .nvmrc
+
+      - name: Enforce dependency source policy
+        run: node scripts/check-dependency-sources.mjs
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      # The Chromium build that the locked @playwright/test version names, so the browser changes only with the lockfile.
+      - name: Install Chromium for Playwright
+        run: pnpm exec playwright install --no-shell chromium
+
+      - name: Run Tail browser tests
+        run: |
+          CHROME_PATH="$(node -e "process.stdout.write(require('@playwright/test').chromium.executablePath())")"
+          export CHROME_PATH
+          pnpm run test:webview:browser
+
   smoke_vsix:
     name: VSIX Smoke Test
     needs: build_and_test

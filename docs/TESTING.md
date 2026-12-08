@@ -25,7 +25,7 @@ Run `pnpm run test:conformance` to execute the v1 scenarios through `createApexL
 ## Commands
 
 - `pnpm run test:webview`: executes the React webview suites under Jest with a jsdom environment (fast, no VS Code host required).
-- To check scrolling in the built Tail, run `pnpm run build:webview` and `node --test packages/webview/src/__tests__/tailListViewport.browser.test.mjs`. The tests use installed Chrome, or a Chromium executable selected with `CHROME_PATH`. They cover native End, a dragged scrollbar thumb, and wheel and touch scrolling up over wrapped rows that are measured for the first time. They sample the rows before each paint and rely on the browser's layout and scroll anchoring, which jsdom does not have. CI does not run them.
+- `pnpm run test:webview:browser` builds the webview and checks scrolling in the built Tail with `packages/webview/src/__tests__/tailListViewport.browser.test.mjs`. The tests use installed Chrome, or a Chromium executable selected with `CHROME_PATH`. They cover native End, a dragged scrollbar thumb, and wheel and touch scrolling up over wrapped rows that are measured for the first time. They sample the rows before each paint and rely on the browser's layout and scroll anchoring, which jsdom does not have. CI runs them in the `Tail Browser Tests` job on macOS, with the Chromium build that the locked `@playwright/test` version installs. In Linux Chromium the End and touch-drag tests fail, on `main` too (#1681).
 - `pnpm run test:extension:node`: executes Node-only extension tests under Mocha without launching VS Code.
 - `pnpm run test:conformance`: executes the core behavioral contract scenarios through its public facade.
 - `pnpm run test:unit`: fast path; runs Jest first and then the VS Code-hosted unit scope.

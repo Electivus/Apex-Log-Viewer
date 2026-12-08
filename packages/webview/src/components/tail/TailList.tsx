@@ -57,6 +57,14 @@ const lineSeqAt = (index: number, { filteredIndexes, firstLineSeq }: LineSeqSour
 
 const tailRowKey = (index: number, rowProps: TailRowProps) => lineSeqAt(index, rowProps) ?? `index-${index}`;
 
+const lineSeqOf = (row: Element) => Number(row.getAttribute('data-line-seq') ?? Number.NaN);
+
+/** A row's line and height as `record` takes them: none while the row has no line or no height. */
+const rowSize = (row: Element, size: number) => {
+  const seq = lineSeqOf(row);
+  return Number.isInteger(seq) && size > 0 ? [[seq, size] as const] : [];
+};
+
 /**
  * Measured row heights by line sequence number. It also counts the lines at each height, so that a line not measured
  * yet can count the most common height: most log lines fit on one row, so a new line usually measures what it was
@@ -188,20 +196,25 @@ function useLineRowHeights(
   const observeRowElements = useCallback(
     (elements: Element[] | NodeListOf<Element>) => {
       observerRef.current ??= new ResizeObserver(entries =>
-        record(
-          entries.flatMap(({ target, borderBoxSize }) => {
-            const seq = Number(target.getAttribute('data-line-seq') ?? Number.NaN);
-            const size = borderBoxSize[0]?.blockSize ?? 0;
-            return Number.isInteger(seq) && size > 0 ? [[seq, size] as const] : [];
-          })
-        )
+        record(entries.flatMap(({ target, borderBoxSize }) => rowSize(target, borderBoxSize[0]?.blockSize ?? 0)))
       );
       const observer = observerRef.current;
       const rows = Array.from(elements);
+      // The List can render a row and re-render it away in the same task, before the observer reports it, after the
+      // browser anchored the view to the row's real height. A row seen for the first time is measured now instead.
+      // While the view follows the end the browser anchors nothing, and measuring here as well as in the observer
+      // makes the List rebuild its row positions more often per batch of lines.
+      if (!follow) {
+        record(
+          rows.flatMap(row =>
+            heights.get(lineSeqOf(row)) === undefined ? rowSize(row, row.getBoundingClientRect().height) : []
+          )
+        );
+      }
       rows.forEach(row => observer.observe(row));
       return () => rows.forEach(row => observer.unobserve(row));
     },
-    [record]
+    [follow, heights, record]
   );
 
   useEffect(() => () => observerRef.current?.disconnect(), []);

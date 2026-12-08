@@ -19,6 +19,7 @@ export const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 /** `run` is the command as CI writes it. The other key names the runner and where it finds its files. */
 export const SUITES = [
   { run: 'pnpm run test:webview', jest: 'jest.config.webview.cjs' },
+  { run: 'pnpm run test:webview:browser', nodeTest: ['.', 'test:webview:browser'] },
   { run: 'pnpm run test:e2e:utils', jest: 'jest.config.e2e-utils.cjs' },
   { run: 'pnpm run test:extension:node', walk: 'apps/vscode-extension/src/node-test' },
   { run: 'node scripts/run-tests-cli.js', walk: 'apps/vscode-extension/src/test' },
