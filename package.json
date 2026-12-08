@@ -60,6 +60,7 @@
     "test:extension:node": "node scripts/run-node-tests.js",
     "test:integration:ci": "pnpm run test:scripts && pnpm run pretest && node scripts/run-tests-cli.js --scope=integration --vscode=stable --install-deps --timeout=900000",
     "test:webview": "pnpm run build:protocol && jest --config jest.config.webview.cjs",
+    "test:webview:browser": "pnpm run build:webview && node --test packages/webview/src/__tests__/tailListViewport.browser.test.mjs",
     "test:e2e:utils": "jest --config jest.config.e2e-utils.cjs --runInBand",
     "test:webview:watch": "pnpm run test:webview --watch",
     "test:ci": "pnpm run test:unit:ci && pnpm run test:integration:ci",
