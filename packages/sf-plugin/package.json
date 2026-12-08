@@ -71,7 +71,7 @@
             "description": "Install the Agent Skills bundled with the plugin."
           },
           "tooling": {
-            "description": "Run read-only Tooling API requests and SOQL queries."
+            "description": "Send GET requests to the org and run Tooling API SOQL queries."
           },
           "trace-flag": {
             "description": "Show, create, update and remove trace flags for a user or system target."

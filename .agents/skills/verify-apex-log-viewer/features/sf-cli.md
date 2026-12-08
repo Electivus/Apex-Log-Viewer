@@ -10,7 +10,7 @@ The `sf electivus` Salesforce CLI plugin exposes the same core as the extension,
 - `cli-trace-flag` covers `trace-flag status`, `apply` and `remove`. Each takes `--log-type DEVELOPER_LOG|USER_DEBUG` (default `DEVELOPER_LOG`) and echoes `result.logType`. Without a target flag the target is the current user; `--user-id`, `--current-user`, `--automated-process` and `--platform-integration` are mutually exclusive. `status` also reports `otherLogType` and a warning when the other type's flag matters. `remove` deletes every flag of the chosen type on the target, expired ones included.
 - `cli-debug-level` covers `debug-level list`, `get`, `create`, `update` and `delete`.
 - `cli-custom-log` covers `custom-log sources`, `list`, `get` and `entry` (see [custom-logs.md](./custom-logs.md)). For transaction sources, `list --entries` returns entry rows with their transaction in `row.log` and header columns in `logColumns`. Pass `row.log.id` to `get --log-id` and `row.id` to `entry --entry-id`. Without `--entries`, list returns headers. Entry-only sources keep their existing rows.
-- `cli-org-user-tooling` covers `org list`, `org resolve`, `user search`, `tooling query` and `tooling get` (read-only).
+- `cli-org-user-tooling` covers `org list`, `org resolve`, `user search`, `tooling query` and `tooling get`.
 - `cli-doctor` (`doctor`) checks the runtime, the org auth and the local log store.
 - `cli-skill-install` (`skill install --agent <a>|--skills-dir <dir> [--skill <name>…|--all] [--global] [--dry-run] [--force]`) copies the bundled Agent Skills.
 
