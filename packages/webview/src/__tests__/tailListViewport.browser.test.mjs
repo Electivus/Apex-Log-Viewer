@@ -237,9 +237,9 @@ test('a line in view moves with the wheel while wrapped rows above it are measur
   })
 );
 
-// Chrome resamples a touch drag to the time of each frame, so in this fast drag a slow frame left the lines from 66 px
-// short of the finger to 93 px past it. Without resampling they move exactly as far. With this flag Chrome ignores
-// the --disable-features list Playwright passes; the page here needs none of those.
+// Chrome resamples a touch drag to the time of each frame, so in Linux Chromium the lines ended up to 20 px past the
+// finger in this drag. Without resampling they move exactly as far. With this flag Chrome ignores the
+// --disable-features list Playwright passes; the page here needs none of those.
 const NO_TOUCH_RESAMPLING = { args: ['--disable-features=ResamplingScrollEvents'] };
 
 test(
@@ -248,22 +248,31 @@ test(
   () =>
     withPausedTail(async ({ page, list }) => {
       const DISTANCE = 400;
+      const STEP = 40;
       await bringToTopUnderUnmeasuredRows(list, 470);
-      const heightBefore = await list.evaluate(el => el.scrollHeight);
       const viewport = await list.boundingBox();
+      const devtools = await page.context().newCDPSession(page);
+      const touch = (type, y) =>
+        devtools.send('Input.dispatchTouchEvent', {
+          type,
+          touchPoints: y === undefined ? [] : [{ x: viewport.x + viewport.width / 2, y: viewport.y + 40 + y }]
+        });
+      // The lines follow the finger once it has moved past the touch slop, which the first move does.
+      await touch('touchStart', 0);
+      await touch('touchMove', STEP);
+      await comeToRest(list);
+      const heightBefore = await list.evaluate(el => el.scrollHeight);
 
       await sampleBeforePaint(list);
-      // Fast enough that the list widens the rows it renders and measures many wrapped rows in one frame.
-      const devtools = await page.context().newCDPSession(page);
-      await devtools.send('Input.synthesizeScrollGesture', {
-        x: viewport.x + viewport.width / 2,
-        y: viewport.y + 40,
-        yDistance: DISTANCE,
-        speed: 2400,
-        gestureSourceType: 'touch'
-      });
+      // Fast enough that the list widens the rows it renders and measures many wrapped rows in one frame. The finger
+      // stops before it lifts, so the lines end where it put them, with no fling after it.
+      for (let y = 2 * STEP; y <= STEP + DISTANCE; y += STEP) {
+        await touch('touchMove', y);
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+      }
       await comeToRest(list);
       const samples = await page.evaluate(() => window.stopSampling());
+      await touch('touchEnd');
 
       assert.ok(
         (await list.evaluate(el => el.scrollHeight)) > heightBefore,
