@@ -8,13 +8,14 @@ const media = process.env.TAIL_MEDIA_DIR ?? path.resolve('apps/vscode-extension/
 
 /**
  * Runs `use` on the built Tail in Chrome: 1,000 lines, of which 430 to 454 wrap, shown at the end and then paused.
- * `scrollbar` gives the list a scrollbar with a thumb to hold, as a VS Code webview has.
+ * `scrollbar` gives the list a scrollbar with a thumb to hold, as a VS Code webview has. `args` go to Chrome.
  */
-async function withPausedTail(use, { scrollbar = false } = {}) {
+async function withPausedTail(use, { scrollbar = false, args = [] } = {}) {
   const browser = await chromium.launch({
     ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
     // Headless Chrome is started without scrollbars unless that default is dropped.
-    ...(scrollbar ? { ignoreDefaultArgs: ['--hide-scrollbars'] } : {})
+    ...(scrollbar ? { ignoreDefaultArgs: ['--hide-scrollbars'] } : {}),
+    args
   });
   try {
     const page = await browser.newPage({ viewport: { width: 700, height: 600 } });
@@ -236,6 +237,11 @@ test('a line in view moves with the wheel while wrapped rows above it are measur
   })
 );
 
+// Chrome resamples a touch drag to the time of each frame, so in this fast drag a slow frame left the lines from 66 px
+// short of the finger to 93 px past it. Without resampling they move exactly as far. With this flag Chrome ignores
+// the --disable-features list Playwright passes; the page here needs none of those.
+const NO_TOUCH_RESAMPLING = { args: ['--disable-features=ResamplingScrollEvents'] };
+
 test(
   'a touch drag moves the lines in view as far as the finger while wrapped rows are measured',
   { timeout: 30_000 },
@@ -274,11 +280,10 @@ test(
         [],
         'every frame must show lines of the frame before, moved together the way the finger goes'
       );
-      // Chrome resamples touch scrolls and can carry this one up to 19 px past the finger. A wrapped row measured
-      // above the view without the browser holding the lines in view moves them about 157 px.
+      // A wrapped row measured above the view without the browser holding the lines in view moves them about 157 px.
       const total = steps.reduce((sum, step) => sum + step.most, 0);
-      assert.ok(Math.abs(total - DISTANCE) <= 24, `the lines must move ${DISTANCE} px with the finger, not ${total}`);
-    })
+      assert.ok(Math.abs(total - DISTANCE) <= 1, `the lines must move ${DISTANCE} px with the finger, not ${total}`);
+    }, NO_TOUCH_RESAMPLING)
 );
 
 test('a dragged scrollbar thumb shows rows over the whole view in every frame', { timeout: 30_000 }, () =>
