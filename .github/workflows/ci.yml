@@ -114,7 +114,9 @@ jobs:
 
   tail_browser:
     name: Tail Browser Tests
-    runs-on: ubuntu-latest
+    # Linux Chromium animates End a frame ahead of the scroll event and does not scroll for a synthesized touch
+    # gesture, so two of the four tests fail there (#1681).
+    runs-on: macos-latest
     timeout-minutes: 20
     steps:
       - name: Checkout
@@ -140,7 +142,7 @@ jobs:
 
       # The Chromium build that the locked @playwright/test version names, so the browser changes only with the lockfile.
       - name: Install Chromium for Playwright
-        run: pnpm exec playwright install --with-deps --no-shell chromium
+        run: pnpm exec playwright install --no-shell chromium
 
       - name: Run Tail browser tests
         run: |
