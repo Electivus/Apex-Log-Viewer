@@ -202,15 +202,19 @@ function useLineRowHeights(
       const rows = Array.from(elements);
       // The List can render a row and re-render it away in the same task, before the observer reports it, after the
       // browser anchored the view to the row's real height. A row seen for the first time is measured now instead.
-      record(
-        rows.flatMap(row =>
-          heights.get(lineSeqOf(row)) === undefined ? rowSize(row, row.getBoundingClientRect().height) : []
-        )
-      );
+      // While the view follows the end the browser anchors nothing, and measuring here as well as in the observer
+      // makes the List rebuild its row positions more often per batch of lines.
+      if (!follow) {
+        record(
+          rows.flatMap(row =>
+            heights.get(lineSeqOf(row)) === undefined ? rowSize(row, row.getBoundingClientRect().height) : []
+          )
+        );
+      }
       rows.forEach(row => observer.observe(row));
       return () => rows.forEach(row => observer.unobserve(row));
     },
-    [heights, record]
+    [follow, heights, record]
   );
 
   useEffect(() => () => observerRef.current?.disconnect(), []);
