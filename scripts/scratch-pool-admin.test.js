@@ -390,6 +390,63 @@ test('prewarm failure releases its maintenance lease with recoverable secret-saf
   );
 });
 
+// Shaped like the JSON that `sf --json` writes to stdout for a failed command (SfCommandError.toJson).
+function sfErrorEnvelope(name, message) {
+  return JSON.stringify({
+    name,
+    message,
+    exitCode: 1,
+    actions: [`See https://developer.salesforce.com/docs for information on ${message}`],
+    context: 'CreateScratch',
+    stack: `${name}: ${message}\n    at /home/runner/.local/sf/node_modules/@salesforce/core/lib/org/scratchOrgErrorCodes.js:127:19`,
+    cause: `force://PlatformCLI::private-refresh@scratch.example.com`,
+    warnings: [],
+    code: name,
+    status: 1,
+    commandName: 'CreateScratch'
+  });
+}
+
+for (const [label, envelope, expected] of [
+  [
+    'an unrecognized signup error code',
+    sfErrorEnvelope('SfError', 'The request to create a scratch org failed with error code: C-9996.'),
+    "Salesforce CLI pool operation 'org create scratch' failed. sf error: SfError C-9996."
+  ],
+  [
+    'a signup error without a code',
+    sfErrorEnvelope(
+      'signupFailedUnknown',
+      "An unknown server error occurred. Include the information from 'sfdx force:data:record:get -s ScratchOrgInfo -i 2SR000000000001 -u operator@example.com'."
+    ),
+    "Salesforce CLI pool operation 'org create scratch' failed. sf error: signupFailedUnknown."
+  ]
+]) {
+  test(`prewarm names the sf command and error for ${label} without its free text`, async t => {
+    const { state, dependencies } = poolSalesforce(t);
+    const spawnFixture = dependencies.spawnImpl;
+    dependencies.spawnImpl = (file, args, options) => {
+      if (args.slice(0, 3).join(' ') !== 'org create scratch') return spawnFixture(file, args, options);
+      const child = new EventEmitter();
+      child.stdout = new EventEmitter();
+      child.stderr = new EventEmitter();
+      queueMicrotask(() => {
+        child.stdout.emit('data', `\u001b[1m${envelope}\u001b[22m`);
+        child.stderr.emit('data', 'Warning: a newer Salesforce CLI version is available.');
+        child.emit('close', 1);
+      });
+      return child;
+    };
+    await assert.rejects(main(['prewarm', '--pool-key', 'isolated'], dependencies), error => {
+      assert.equal(error.message, expected);
+      return true;
+    });
+    assert.equal(state.slot.LastError__c, expected);
+    assert.equal(state.slot.LastRunResult__c, 'prewarm_failed');
+    assert.equal(state.slot.LeaseState__c, 'available');
+  });
+}
+
 test('prewarm preserves an existing scratch credential when its owner must perform deletion', async t => {
   const { state, dependencies } = poolSalesforce(t);
   state.created = true;
