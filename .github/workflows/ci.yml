@@ -113,10 +113,12 @@ jobs:
           esac
 
   tail_browser:
-    name: Tail Browser Tests
-    # Linux Chromium animates End a frame ahead of the scroll event and does not scroll for a synthesized touch
-    # gesture, so two of the four tests fail there (#1681).
-    runs-on: macos-latest
+    name: Tail Browser Tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - name: Checkout
