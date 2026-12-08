@@ -6,7 +6,11 @@ import { targetOrgFlag } from '../../../flags.js';
 export default class ToolingGet extends AlvCommand<unknown> {
   public static override readonly summary = 'Send a GET request to a Tooling API path or another path on the org.';
   public static override readonly flags = {
-    path: Flags.string({ required: true, summary: 'Relative Tooling API path.' }),
+    path: Flags.string({
+      required: true,
+      summary:
+        "Tooling API path such as sobjects/ApexLog/<id>, a path that starts with /, or a URL on the org's instance."
+    }),
     'target-org': targetOrgFlag
   };
 

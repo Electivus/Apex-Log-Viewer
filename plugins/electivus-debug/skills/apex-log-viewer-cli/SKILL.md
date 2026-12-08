@@ -72,7 +72,7 @@ Read [references/capture.md](references/capture.md) when logs are absent or lack
 
 `trace-flag apply/remove`, `debug-level create/update/delete`, and `log delete` change Salesforce state. Stay within the user's authorized scope, reuse authorization already given, preview with `--dry-run`, then execute an authorized write with `--yes`. Diagnosis alone does not authorize deployment, arbitrary Apex execution or deleting logs. `log delete --scope all` requires intent to delete all matching logs.
 
-Prefer typed commands. For a read-only gap use `sf electivus tooling query --soql "..." --target-org my-org --json` or `tooling get --path "..."`. Never mutate through raw Tooling requests.
+Prefer typed commands. For a read-only gap use `sf electivus tooling query --soql "..." --target-org my-org --json`. Never mutate through raw Tooling requests.
 
 ## Updates and result
 
