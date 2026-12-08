@@ -5,6 +5,7 @@ import {
   removeUserDebugTraceFlags,
   ensureDebugFlagsTestUser
 } from '../utils/tooling';
+import { clickInWebview } from '../utils/webviews';
 import { openDebugFlagsFromLogs, openDebugFlagsFromTail } from './debugFlagsPanel.shared';
 
 test('configures and removes debug flags from logs and tail entrypoints', async ({ scratchAlias, vscodePage }) => {
@@ -22,7 +23,7 @@ test('configures and removes debug flags from logs and tail entrypoints', async 
 
     const userRow = debugFlagsFrame.locator(`[data-testid="debug-flags-user-row-${userId}"]`);
     await userRow.waitFor({ state: 'visible', timeout: 60_000 });
-    await userRow.click({ timeout: 30_000 });
+    await clickInWebview(userRow, { timeout: 30_000 });
 
     const ttlInput = debugFlagsFrame.locator('[data-testid="debug-flags-ttl"]');
     await ttlInput.fill('45');

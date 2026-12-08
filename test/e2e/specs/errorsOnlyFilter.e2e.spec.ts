@@ -2,7 +2,7 @@ import type { Locator } from '@playwright/test';
 import { expect, test } from '../fixtures/alvNoSeed';
 import { runCommandWhenAvailable } from '../utils/commandPalette';
 import { clearOrgApexLogs, seedApexErrorLog, seedApexLog } from '../utils/seedLog';
-import { expectWebviewWithout, webviewWith } from '../utils/webviews';
+import { clickInWebview, expectWebviewWithout, webviewWith } from '../utils/webviews';
 
 const ROW = '[role="row"][tabindex="0"]';
 const ERROR_BADGE = '[data-testid="logs-error-badge"]';
@@ -12,7 +12,7 @@ async function setErrorsOnlyEnabled(errorsOnlySwitch: Locator, enabled: boolean)
   const currentState = await errorsOnlySwitch.getAttribute('data-state');
   const isChecked = currentState === 'checked';
   if (isChecked !== enabled) {
-    await errorsOnlySwitch.click();
+    await clickInWebview(errorsOnlySwitch);
   }
   await expect(errorsOnlySwitch).toHaveAttribute('data-state', enabled ? 'checked' : 'unchecked');
 }

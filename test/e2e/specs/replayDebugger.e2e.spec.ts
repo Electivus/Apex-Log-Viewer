@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures/alvE2E';
 import { runCommandWhenAvailable } from '../utils/commandPalette';
 import { dismissAllNotifications } from '../utils/notifications';
-import { webviewWith } from '../utils/webviews';
+import { clickInWebview, webviewWith } from '../utils/webviews';
 
 test.use({ supportExtensionIds: ['salesforce.salesforcedx-vscode-apex-replay-debugger'] });
 
@@ -36,7 +36,7 @@ test('launches replay debugger from logs table without missing-extension toast',
   await replayButton.waitFor({ state: 'visible', timeout: 60_000 });
   await dismissAllNotifications(vscodePage);
   await closeQuickInputIfOpen(vscodePage);
-  await replayButton.click({ force: true });
+  await clickInWebview(replayButton, { force: true });
 
   // Historically we surfaced a toast claiming Replay Debugger was unavailable even when installed,
   // because the dependent extension registers commands at activation time.
