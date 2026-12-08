@@ -169,37 +169,6 @@ Configure these repository variables:
 
 When the three Azure OIDC secrets and the required telemetry target variables are present, the Ubuntu extension job exports a dedicated `testRunId`, runs the full Playwright suite, and emits test telemetry. The final telemetry job authenticates to Azure and validates that the current E2E run reached the shared Log Analytics workspace rows for the configured E2E Application Insights component. If any required setting is missing, the workflow still runs all Playwright suites and only skips the telemetry-validation layer. Only the Ubuntu extension job and the telemetry validation job, the two that run `azure/login`, receive `id-token: write`.
 
-## Release Flow
+## Releases
 
-Standard releases are driven by git tags `v*`.
-
-1. Merge PRs using Conventional Commits (e.g., `feat:`, `fix:`, `docs:`).
-2. Bump the version in `package.json` and push a tag `vX.Y.Z` for that commit.
-3. On tag push, the Release workflow packages and publishes to the Marketplace (OIDC) and Open VSX (`OVSX_PAT`) after environment approval.
-4. The changelog (`CHANGELOG.md`) is maintained manually. Update it as part of preparing the release commit.
-
-Pre‑releases: a maintainer dispatches the Pre‑release workflow, which publishes to the Marketplace (OIDC) and Open VSX (`OVSX_PAT`) pre‑release channels after environment approval; the VSIX is also attached to a GitHub pre‑release.
-
-See also: `docs/PUBLISHING.md` for the full Marketplace/Open VSX publishing flow and guidance.
-
-## Setup Marketplace OIDC
-
-- Follow [Marketplace authentication](MARKETPLACE_OIDC.md) to configure the dedicated Azure managed identity, federated credential, publisher Contributor membership, and environment variables.
-- Only Marketplace publishing and verification jobs receive `id-token: write`. The existing `marketplace` environment review remains required.
-- Marketplace workflows do not read `VSCE_PAT`; remove the obsolete secret after the migration has been integrated and verified.
-- Missing Marketplace identity configuration fails the publishing job. Packaging and GitHub artifacts remain independent jobs.
-
-## Setup `OVSX_PAT`
-
-- Create a Personal Access Token with publish rights for your Open VSX namespace.
-- Add it as a GitHub secret named `OVSX_PAT` in the repository (Settings → Secrets and variables → Actions → New repository secret).
-- Publishing is optional; without the secret, the workflow still builds, tests, and attaches the VSIX artifact to the run.
-
-## Release Channels
-
-- Stable: even minor (e.g., `0.2.x`).
-- Pre‑release: odd minor (e.g., `0.1.x`).
-
-## Changelog
-
-- Maintained manually in `CHANGELOG.md`. Follow SemVer and include notable changes and any BREAKING CHANGES.
+The release steps for the extension and the Salesforce CLI plugin are in [PUBLISHING.md](PUBLISHING.md), and the Marketplace identity setup is in [Marketplace authentication](MARKETPLACE_OIDC.md). Only the Marketplace publishing and verification jobs receive `id-token: write`.

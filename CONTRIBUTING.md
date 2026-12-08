@@ -42,19 +42,9 @@ fix(tail): handle CLI not found with actionable message
 docs: improve README with Marketplace badges and usage
 ```
 
-## Release Process (Tag‑driven; Manual Changelog)
+## Release Process
 
-- Merge PRs to `main` using Conventional Commits.
-- Update `CHANGELOG.md` manually for the new version (follow SemVer; include notable changes and any BREAKING CHANGES).
-- Bump `apps/vscode-extension/package.json` to the release version and push a tag `vX.Y.Z` pointing to that commit.
-- The Release workflow (on tag push) builds, packages, and publishes automatically to the Marketplace (`VSCE_PAT`) and Open VSX (`OVSX_PAT`) when configured.
-
-Manual packaging (rare):
-
-- Stable: `pnpm run vsce:package` then `pnpm run vsce:publish`.
-- Pre‑release: `pnpm run vsce:package:pre` then `pnpm run vsce:publish:pre`.
-- Open VSX (stable): `pnpm dlx ovsx publish --pat <token>`.
-- Open VSX (pre‑release): `pnpm dlx ovsx publish --pat <token> --pre-release`.
+Maintainers cut releases with the steps in [docs/PUBLISHING.md](docs/PUBLISHING.md), for the extension and for the Salesforce CLI plugin. The extension's Release workflow publishes to the Marketplace through GitHub OIDC, set up in [Marketplace authentication](docs/MARKETPLACE_OIDC.md), and to Open VSX with the `OVSX_PAT` secret.
 
 ## Pull Request Checklist
 

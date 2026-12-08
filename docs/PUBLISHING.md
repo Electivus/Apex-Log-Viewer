@@ -4,7 +4,7 @@ Maintainer quick start
 
 1. Configure the Marketplace publisher's dedicated managed identity and GitHub OIDC using [Marketplace authentication](MARKETPLACE_OIDC.md).
 2. Create an Open VSX namespace + PAT, add secret `OVSX_PAT` in GitHub.
-3. For standard extension releases, update `CHANGELOG.md` manually, bump `apps/vscode-extension/package.json`, and push a tag `vX.Y.Z`.
+3. For extension releases, update `CHANGELOG.md` manually and bump `apps/vscode-extension/package.json` in a release PR, then push a tag `vX.Y.Z` on its merge commit.
 4. The Release workflow on the tag builds, attaches the `.vsix`, and publishes to Marketplace using OIDC after the `marketplace` environment approval. Open VSX publishing requires `OVSX_PAT`.
 5. For plugin-only npm releases, bump `packages/sf-plugin/package.json`, merge the release PR, and push a tag `sf-plugin-vX.Y.Z`; the SF Plugin Release workflow validates, stages, publishes to npm, and creates the GitHub release.
 6. Alternatively, publish the extension locally with `pnpm run vsce:publish` (or `:pre`) and `pnpm dlx ovsx publish`.
@@ -14,7 +14,7 @@ This repository includes automated publish flows for the Visual Studio Code Mark
 - Stable: even minor versions (e.g., 0.6.0, 0.6.1).
 - Pre‑release: odd minor versions (e.g., 0.7.0, 0.7.1).
 
-VS Code Marketplace does not use semver pre‑release identifiers in the manifest version. Instead, publishing a pre‑release is signaled via `vsce --pre-release`. Our CI infers the correct channel automatically using the odd/even minor rule, and can also be forced by adding `-pre`, `-beta`, `-alpha`, or `-rc` to the Git tag name.
+VS Code Marketplace does not use semver pre‑release identifiers in the manifest version. Instead, publishing a pre‑release is signaled via `vsce --pre-release`. Our CI infers the correct channel automatically using the odd/even minor rule.
 
 Prerequisites
 
@@ -42,7 +42,6 @@ Quick recipes
 
 - Prepare a pre‑release (odd minor channel):
   - Bump `apps/vscode-extension/package.json` to the next odd minor/patch, commit, and tag; CI packages with the pre-release channel.
-  - Optional: append a suffix to the tag (e.g., `v0.7.0-pre`) to force the pre‑release path regardless of minor parity.
 
 - Prepare a plugin npm release:
   - Bump `packages/sf-plugin/package.json` when the plugin package is published independently.
