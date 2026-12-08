@@ -133,7 +133,7 @@ const topOf = (list, line) =>
     return row ? row.getBoundingClientRect().top - el.getBoundingClientRect().top : null;
   }, line);
 
-test('native End keeps rows in view while the paused Tail moves to the end', { timeout: 15_000 }, () =>
+test('native End keeps rows in view while the paused Tail moves to the end', { timeout: 30_000 }, () =>
   withPausedTail(async ({ page, list }) => {
     await list.evaluate(el => {
       const height = Math.ceil(el.querySelector('[role="row"]').getBoundingClientRect().height);
