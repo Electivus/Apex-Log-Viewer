@@ -111,7 +111,7 @@ export async function expectWebviewWithout(
 /** How long a click waits to show up in the element's document before the helper takes it as lost. */
 const CLICK_ARRIVAL_MS = 1_000;
 
-type ClickArrival = 'received' | 'lost' | 'document gone';
+type WatchedDocument = Document & { trustedClick: Promise<void> };
 
 /**
  * Clicks `target`, an element inside a webview, and clicks again only while the element's document has received no
@@ -124,37 +124,36 @@ type ClickArrival = 'received' | 'lost' | 'document gone';
  * takes no event as success.
  *
  * Before each click, a capture listener in the element's document waits for one trusted click. A click it saw is
- * never sent again, so a toggle flips once. When the document is gone after the click, for example because the click
- * made VS Code replace the content, the helper cannot tell and does not click again. Each attempt binds to the element
- * it resolved, so the listener and the click are in the same document, and a click that removes the element (Start
- * turning into Stop) still reads its answer. `attempts` bounds the clicks; `timeout` and `force` go to each click.
+ * never sent again, so a toggle flips once. The helper holds the document, not the element, so a click that removes
+ * or re-renders the element (Start turning into Stop) still reads its answer. When the document is gone after the
+ * click, for example because the click made VS Code replace the content, the helper cannot tell and does not click
+ * again. `attempts` bounds the clicks; `timeout` goes to each lookup and click, and `force` to each click.
  */
 export async function clickInWebview(
   target: Locator,
   options: { attempts?: number; timeout?: number; force?: boolean } = {}
 ): Promise<void> {
-  const { attempts = 3, ...clickOptions } = options;
+  const { attempts = 3, timeout, force } = options;
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
-    const element = await target.elementHandle({ timeout: clickOptions.timeout });
+    const doc = await target.evaluateHandle(element => element.ownerDocument, undefined, { timeout });
     try {
-      await element.evaluate(node => {
-        const doc = node.ownerDocument;
-        (node as typeof node & { trustedClick: Promise<void> }).trustedClick = new Promise(resolve => {
+      await doc.evaluate(watched => {
+        (watched as WatchedDocument).trustedClick = new Promise(resolve => {
           const listener = (event: Event): void => {
             if (event.isTrusted) {
-              doc.removeEventListener('click', listener, true);
+              watched.removeEventListener('click', listener, true);
               resolve();
             }
           };
-          doc.addEventListener('click', listener, true);
+          watched.addEventListener('click', listener, true);
         });
       });
-      await element.click(clickOptions);
-      const arrival: ClickArrival = await element
+      await target.click({ timeout, force });
+      const arrival = await doc
         .evaluate(
-          (node, waitMs) =>
+          (watched, waitMs) =>
             Promise.race([
-              (node as typeof node & { trustedClick: Promise<void> }).trustedClick.then(() => 'received' as const),
+              (watched as WatchedDocument).trustedClick.then(() => 'received' as const),
               new Promise<'lost'>(resolve => setTimeout(() => resolve('lost'), waitMs))
             ]),
           CLICK_ARRIVAL_MS
@@ -164,7 +163,7 @@ export async function clickInWebview(
         return;
       }
     } finally {
-      await element.dispose().catch(() => undefined);
+      await doc.dispose().catch(() => undefined);
     }
   }
   throw new Error(`No click on ${String(target)} reached its webview document in ${attempts} attempts.`);

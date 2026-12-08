@@ -28,13 +28,14 @@ type Content = {
   toggle?: boolean;
   start?: boolean;
   promoteOnClick?: boolean;
+  rerenderOnPointer?: boolean;
 };
 
 function contentHtml(copy: string, version: string, content: Content): string {
   const parts = [
     content.root ? '<div data-testid="logs-errors-only-switch">Errors only</div>' : '',
     content.button
-      ? `<button data-testid="logs-open-debug-flags" onclick="top.postMessage('${copy}-v${version}', '*')${
+      ? `<button data-testid="logs-open-debug-flags" onclick="document.body.dataset.buttonClicks = String(Number(document.body.dataset.buttonClicks ?? 0) + 1); top.postMessage('${copy}-v${version}', '*')${
           content.promoteOnClick ? '; parent.promote()' : ''
         }">Debug flags</button>`
       : '',
@@ -50,6 +51,13 @@ function contentHtml(copy: string, version: string, content: Content): string {
   ];
   return `<body data-pointerdown-count="0" data-click-count="0">${parts.join('')}
 <script>
+${
+  content.rerenderOnPointer
+    ? `document.querySelector('[data-testid="logs-open-debug-flags"]').addEventListener('pointermove', event => {
+  event.currentTarget.replaceWith(event.currentTarget.cloneNode(true));
+}, { once: true });`
+    : ''
+}
 for (const type of ['pointerdown', 'click']) {
   const key = type + 'Count';
   addEventListener(type, () => {
@@ -334,6 +342,18 @@ describe('clickInWebview, when the click reaches the document', () => {
 
     expect(await contentClicks(tail)).toBe('1');
     await playwrightExpect(tail.getByText('Stop')).toBeVisible();
+  });
+
+  test('clicks the element the page renders again as the pointer reaches it, once', async () => {
+    await openWorkbench(page, 'rerender', {
+      webviews: [{ name: 'logs-webview', copy: 'logs', active: { ...logsContent, rerenderOnPointer: true } }]
+    });
+    const logs = webviewWith(page, 'logs-open-debug-flags');
+
+    await clickInWebview(logs.locator(TOOLBAR), { timeout: 5_000 });
+
+    expect(await logs.evaluate(body => body.dataset.buttonClicks)).toBe('1');
+    await playwrightExpect.poll(() => clickedMessages(page)).toEqual(['logs-v1']);
   });
 
   test('does not click the new content when the click makes VS Code replace the old one', async () => {
