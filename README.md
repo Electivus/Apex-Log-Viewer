@@ -247,7 +247,7 @@ See [docs/SETTINGS.md](docs/SETTINGS.md) for the full configuration reference.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup and release flow details.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup and [docs/PUBLISHING.md](docs/PUBLISHING.md) for the release flow.
 
 Useful local commands:
 
