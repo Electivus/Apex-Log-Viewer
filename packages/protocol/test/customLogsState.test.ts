@@ -197,7 +197,7 @@ function eventRow(offsetMs: number, fields: Partial<CustomLogRow> = {}): CustomL
 const EVENT_SOURCE: CustomLogSourceView = { ...SOURCE, id: 'app-events', label: 'App events', shape: 'events' };
 
 const LIVE: CustomLogCaptureView = {
-  capture: { state: 'live', basis: 'quiet' },
+  capture: { state: 'live' },
   store: {
     state: 'captured',
     eventsRoot: '/repo/apexlogs/orgs/dev/events/App_Log__e',

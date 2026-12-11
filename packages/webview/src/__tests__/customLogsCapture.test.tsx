@@ -104,11 +104,10 @@ describe('capture strip', () => {
       state: 'standby',
       holder: { surface: 'cli', pid: 4242, host: 'build-7', since: '2026-10-31T08:00:00Z' }
     },
-    catchingUp: { state: 'catchingUp', from: 'retained' },
-    live: { state: 'live', basis: 'signal' },
+    live: { state: 'live' },
     reconnecting: { state: 'reconnecting', attempt: 2, cause: 'overflow' },
     stopped: { state: 'stopped', outcome: 'aborted' },
-    failed: { state: 'failed', code: 'CUSTOM_LOG_CAPTURE_FAILED', message: 'The cursor was rejected twice.' }
+    failed: { state: 'failed', code: 'CUSTOM_LOG_CAPTURE_FAILED', message: 'The handshake was rejected twice.' }
   } satisfies { [S in CustomLogCaptureStateView['state']]: Extract<CustomLogCaptureStateView, { state: S }> };
 
   it.each(Object.entries(STATES))('renders the %s state with a sentence and a button', (name, state) => {
@@ -123,7 +122,7 @@ describe('capture strip', () => {
   describe('actions', () => {
     it('posts a stop while capture runs', () => {
       const { bus, posted } = mountEvents();
-      send(bus, { type: 'customLogsCapture', value: capture({ state: 'live', basis: 'signal' }) });
+      send(bus, { type: 'customLogsCapture', value: capture({ state: 'live' }) });
 
       fireEvent.click(within(strip()).getByRole('button', { name: 'Stop' }));
 
@@ -132,12 +131,12 @@ describe('capture strip', () => {
 
     it('does not offer a second stop once the user pressed the first', () => {
       const { bus } = mountEvents();
-      send(bus, { type: 'customLogsCapture', value: capture({ state: 'live', basis: 'signal' }, { wanted: false }) });
+      send(bus, { type: 'customLogsCapture', value: capture({ state: 'live' }, { wanted: false }) });
 
       expect(within(strip()).queryByRole('button')).toBeNull();
     });
 
-    it('posts a start without a choice after a stop, a budget pause or a failure', () => {
+    it('posts a start after a stop, a budget pause or a failure', () => {
       const { bus, posted } = mountEvents();
       const ended: CustomLogCaptureView[] = [
         capture({ state: 'stopped', outcome: 'aborted' }, { wanted: false }),
@@ -153,34 +152,32 @@ describe('capture strip', () => {
     });
   });
 
-  describe('first use', () => {
+  describe('not started', () => {
     const firstUse = capture(
-      { state: 'stopped', outcome: 'needsInitial' },
+      { state: 'stopped', outcome: 'notStarted' },
       { store: NOT_CAPTURED, allowance: { remaining: 8_412, max: 10_000, budget: 4_206 } }
     );
 
-    it('asks what to load, and explains the cost to the first button, before anything is subscribed', () => {
+    it('offers live capture only, and explains its cost to the button, before anything is subscribed', () => {
       const { bus } = mountEvents();
       send(bus, { type: 'customLogsCapture', value: firstUse });
 
-      expect(stripStatus()).toHaveTextContent('No events from this org are stored yet.');
+      expect(stripStatus()).toHaveTextContent(
+        'Not capturing. Live capture stores the events published from the moment it starts, never earlier ones.'
+      );
       expect(within(strip()).queryByRole('button', { name: 'Start' })).toBeNull();
-      expect(within(strip()).getByRole('button', { name: 'Load retained events' })).toHaveAccessibleDescription(
-        "Salesforce keeps at least 72 hours; each event counts against the org's daily delivery allocation (about 8,412 of 10,000 left); this run stops after about 4,206 deliveries and resumes on the next Start."
+      expect(within(strip()).getByRole('button', { name: 'Start live capture' })).toHaveAccessibleDescription(
+        "Each event counts against the org's daily delivery allocation (about 8,412 of 10,000 left); this run stops after about 4,206 deliveries."
       );
     });
 
-    it('posts the choice the user makes', () => {
+    it('posts a start when the user turns live capture on', () => {
       const { bus, posted } = mountEvents();
       send(bus, { type: 'customLogsCapture', value: firstUse });
 
-      fireEvent.click(within(strip()).getByRole('button', { name: 'Load retained events' }));
-      fireEvent.click(within(strip()).getByRole('button', { name: 'Only new events' }));
+      fireEvent.click(within(strip()).getByRole('button', { name: 'Start live capture' }));
 
-      expect(posts(posted, 'customLogsCapture')).toEqual([
-        { type: 'customLogsCapture', action: 'start', initial: 'retained' },
-        { type: 'customLogsCapture', action: 'start', initial: 'new' }
-      ]);
+      expect(posts(posted, 'customLogsCapture')).toEqual([{ type: 'customLogsCapture', action: 'start' }]);
     });
 
     it('lets the strip explain the empty list instead of saying no logs were found', () => {
@@ -192,30 +189,22 @@ describe('capture strip', () => {
 
     it('still says so when a captured store has nothing that matches', () => {
       const { bus } = mountEvents();
-      send(bus, { type: 'customLogsCapture', value: capture({ state: 'live', basis: 'signal' }) });
+      send(bus, { type: 'customLogsCapture', value: capture({ state: 'live' }) });
 
       expect(screen.getByText(/No logs found/)).toBeInTheDocument();
     });
   });
 
   describe('live', () => {
-    it('tells the user the state is inferred, to a pointer and to a screen reader', () => {
+    it('tells the user, to a pointer and to a screen reader, that earlier events are never fetched', () => {
       const { bus } = mountEvents();
-      send(bus, { type: 'customLogsCapture', value: capture({ state: 'live', basis: 'quiet' }) });
+      send(bus, { type: 'customLogsCapture', value: capture({ state: 'live' }) });
 
+      const hint = 'Receiving the events published from now on. Earlier events are never fetched.';
       const label = within(stripStatus()).getByText('Live');
-      expect(label).toHaveAttribute('title', 'Inferred: no event for 10 s. Salesforce sends no end-of-backlog marker.');
-      expect(label).toHaveAccessibleDescription(
-        'Inferred: no event for 10 s. Salesforce sends no end-of-backlog marker.'
-      );
+      expect(label).toHaveAttribute('title', hint);
+      expect(label).toHaveAccessibleDescription(hint);
       expect(label).toHaveAttribute('tabindex', '0');
-    });
-
-    it('adds no tooltip when the server signalled it', () => {
-      const { bus } = mountEvents();
-      send(bus, { type: 'customLogsCapture', value: capture({ state: 'live', basis: 'signal' }) });
-
-      expect(within(stripStatus()).getByText('Live')).not.toHaveAttribute('title');
     });
   });
 
@@ -259,7 +248,7 @@ describe('capture strip', () => {
 
     it('lists no gaps when the store has none', () => {
       const { bus } = mountEvents();
-      send(bus, { type: 'customLogsCapture', value: capture({ state: 'live', basis: 'signal' }) });
+      send(bus, { type: 'customLogsCapture', value: capture({ state: 'live' }) });
 
       expect(within(strip()).queryByRole('list')).toBeNull();
     });
@@ -268,7 +257,7 @@ describe('capture strip', () => {
       const { bus } = mountEvents();
       send(bus, {
         type: 'customLogsCapture',
-        value: capture({ state: 'live', basis: 'signal' }, { store: { ...CAPTURED, gaps: [gap] } })
+        value: capture({ state: 'live' }, { store: { ...CAPTURED, gaps: [gap] } })
       });
 
       for (const icon of strip().querySelectorAll('svg')) {
@@ -280,7 +269,7 @@ describe('capture strip', () => {
   describe('filters over stored events', () => {
     it('say they run over the stored events, where a record source says Salesforce', () => {
       const { bus } = mountEvents();
-      send(bus, { type: 'customLogsCapture', value: capture({ state: 'live', basis: 'signal' }) });
+      send(bus, { type: 'customLogsCapture', value: capture({ state: 'live' }) });
 
       inFilters(() => {
         expect(

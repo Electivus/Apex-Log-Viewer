@@ -5,17 +5,11 @@ import test from 'node:test';
 
 import type { Connection } from '@jsforce/jsforce-node';
 
-import { cometdCursor, parseEventUuid, type ReplayCursor } from '../src/customLogs/events/ids.ts';
-import {
-  classifyFailure,
-  createCometdTransport,
-  parseCometdEvent,
-  replayValueFor
-} from '../src/customLogs/events/cometd.ts';
+import { parseEventUuid } from '../src/customLogs/events/ids.ts';
+import { classifyFailure, createCometdTransport, parseCometdEvent } from '../src/customLogs/events/cometd.ts';
 import {
   TransportError,
   type BusEvent,
-  type ReplayFrom,
   type TransportFailure,
   type TransportSignal
 } from '../src/customLogs/events/transport.ts';
@@ -41,21 +35,16 @@ type Run = {
   stop(): Promise<void>;
 };
 
-type RunOptions = {
-  from?: ReplayFrom;
-  durableCursor?: () => ReplayCursor | undefined;
-};
-
-async function openRun(t: test.TestContext, script: DoubleScript, options: RunOptions = {}) {
+async function openRun(t: test.TestContext, script: DoubleScript) {
   let run: Run | undefined;
   // Registered before the double's own hook, so the subscription stops while the server still answers.
   t.after(() => run?.stop().catch(() => undefined));
   const double = await startBayeuxDouble(t, script);
-  run = startRun(openConnection(double.username), options);
+  run = startRun(openConnection(double.username));
   return { double, run };
 }
 
-function startRun(connection: Connection, options: RunOptions): Run {
+function startRun(connection: Connection): Run {
   const abort = new AbortController();
   const signals: TransportSignal[] = [];
   const at: number[] = [];
@@ -64,8 +53,6 @@ function startRun(connection: Connection, options: RunOptions): Run {
   const finished = createCometdTransport().open({
     connection,
     channel: CHANNEL,
-    from: options.from ?? { kind: 'new' },
-    durableCursor: options.durableCursor ?? (() => undefined),
     signal: abort.signal,
     onSignal: signal => {
       signals.push(signal);
@@ -114,8 +101,6 @@ const eventBatches = (signals: readonly TransportSignal[]): BusEvent[][] =>
 const subscribedCount = (signals: readonly TransportSignal[]) =>
   signals.filter(signal => signal.type === 'subscribed').length;
 
-const cursorOf = (index: number): ReplayCursor => cometdCursor(BURST[index]!.data.event.replayId);
-
 async function failureOf(finished: Promise<void>): Promise<TransportFailure> {
   const error = await finished.then(
     () => undefined,
@@ -145,7 +130,7 @@ test('a subscription reports the handshake, the acknowledgement and the delivere
 });
 
 test('the 870 events of one server response arrive as one batch in delivery order', async t => {
-  const { double, run } = await openRun(t, { connects: [{ events: BURST }] }, { from: { kind: 'retained' } });
+  const { double, run } = await openRun(t, { connects: [{ events: BURST }] });
 
   await run.until(signals => eventBatches(signals).length === 1);
   await run.stop();
@@ -156,7 +141,7 @@ test('the 870 events of one server response arrive as one batch in delivery orde
     batch!.map(event => event.cursor),
     BURST.map(recorded => `cometd:${recorded.data.event.replayId}`)
   );
-  assert.deepEqual(double.replays, [{ [CHANNEL]: -2 }]);
+  assert.deepEqual(double.replays, [{ [CHANNEL]: -1 }]);
 });
 
 test('a backlog split over two responses 1.5 s apart arrives as an 800 and a 70 event batch', async t => {
@@ -179,61 +164,15 @@ test('a backlog split over two responses 1.5 s apart arrives as an 800 and a 70 
   assert.ok(run.at[second!]! - run.at[first!]! >= 1_400, 'the 70 events arrive after the delay, not with the 800');
 });
 
-test('the replay value of the first subscribe is the durable cursor, then the start point', async t => {
-  const cases: { name: string; from: ReplayFrom; durable?: ReplayCursor; expected: number }[] = [
-    { name: 'new', from: { kind: 'new' }, expected: -1 },
-    { name: 'retained', from: { kind: 'retained' }, expected: -2 },
-    { name: 'after a cursor', from: { kind: 'after', cursor: cursorOf(10) }, expected: BURST[10]!.data.event.replayId },
-    {
-      name: 'a durable cursor over new',
-      from: { kind: 'new' },
-      durable: cursorOf(3),
-      expected: BURST[3]!.data.event.replayId
-    },
-    {
-      name: 'a durable cursor over after',
-      from: { kind: 'after', cursor: cursorOf(10) },
-      durable: cursorOf(20),
-      expected: BURST[20]!.data.event.replayId
-    }
-  ];
-  for (const { name, from, durable, expected } of cases) {
-    await t.test(name, async sub => {
-      const { double, run } = await openRun(sub, {}, { from, durableCursor: () => durable });
-      await run.until(signals => subscribedCount(signals) === 1);
-      assert.deepEqual(double.replays, [{ [CHANNEL]: expected }]);
-    });
-  }
-});
-
-test('replayValueFor refuses a cursor the CometD transport did not produce', () => {
-  assert.equal(replayValueFor(undefined, { kind: 'new' }), -1);
-  assert.equal(replayValueFor(undefined, { kind: 'retained' }), -2);
-  assert.equal(replayValueFor(cometdCursor(0), { kind: 'retained' }), 0);
-  assert.throws(() => replayValueFor('pubsub:ab12' as ReplayCursor, { kind: 'new' }), RangeError);
-  assert.throws(() => replayValueFor('cometd:-5' as ReplayCursor, { kind: 'new' }), RangeError);
-  assert.throws(() => replayValueFor('cometd:abc' as ReplayCursor, { kind: 'new' }), RangeError);
-  assert.throws(() => replayValueFor(undefined, { kind: 'after', cursor: 'cometd:1.5' as ReplayCursor }), RangeError);
-});
-
-test('a start point that is not a CometD cursor is refused before any request', async t => {
-  const double = await startBayeuxDouble(t);
-  const connection = openConnection(double.username);
-  const finished = createCometdTransport().open({
-    connection,
-    channel: CHANNEL,
-    from: { kind: 'after', cursor: 'pubsub:ab12' as ReplayCursor },
-    durableCursor: () => undefined,
-    signal: new AbortController().signal,
-    onSignal: () => undefined
-  });
-  await assert.rejects(finished, RangeError);
-  assert.equal(double.handshakes, 0);
+test('every subscribe asks for new events only: -1, never -2 or a stored replay id', async t => {
+  const { double, run } = await openRun(t, {});
+  await run.until(signals => subscribedCount(signals) === 1);
+  assert.deepEqual(double.replays, [{ [CHANNEL]: -1 }]);
 });
 
 test('a subscribe refused by Salesforce ends the subscription with a typed failure and disconnects the client', async t => {
   const refusals: { text: string; expected: TransportFailure }[] = [
-    { text: INVALID_REPLAY, expected: { kind: 'cursorRejected' } },
+    { text: INVALID_REPLAY, expected: { kind: 'other', message: INVALID_REPLAY } },
     { text: '401::Authentication invalid', expected: { kind: 'authRejected' } },
     { text: '403::Restricted channel', expected: { kind: 'forbidden', message: '403::Restricted channel' } },
     {
@@ -252,11 +191,7 @@ test('a subscribe refused by Salesforce ends the subscription with a typed failu
   ];
   for (const { text, expected } of refusals) {
     await t.test(text, async sub => {
-      const { double, run } = await openRun(
-        sub,
-        { subscribe: { ok: false, error: text } },
-        { from: { kind: 'after', cursor: cursorOf(5) } }
-      );
+      const { double, run } = await openRun(sub, { subscribe: { ok: false, error: text } });
 
       assert.deepEqual(await failureOf(run.finished), expected);
       assert.equal(double.disconnects, 1, 'the idle client is disconnected, not left polling');
@@ -309,43 +244,29 @@ test('a connection Salesforce refuses mid-stream ends the subscription with a ty
   }
 });
 
-test('a re-handshake resubscribes from the durable cursor, not from the last delivered event', async t => {
-  let checkpointed: ReplayCursor | undefined;
-  const { double, run } = await openRun(
-    t,
-    {
-      connects: [
-        { events: BURST.slice(0, 3) },
-        { error: '403::Unknown client', advice: { reconnect: 'handshake' } },
-        { events: BURST.slice(3, 5) }
-      ]
-    },
-    { durableCursor: () => checkpointed }
-  );
+test('a re-handshake resubscribes to new events, not from the last delivered event', async t => {
+  const { double, run } = await openRun(t, {
+    connects: [
+      { events: BURST.slice(0, 3) },
+      { error: '403::Unknown client', advice: { reconnect: 'handshake' } },
+      { events: BURST.slice(3, 5) }
+    ]
+  });
 
-  await run.until(signals => eventBatches(signals).length === 1);
-  checkpointed = cursorOf(0);
   await run.until(signals => eventBatches(signals).length === 2);
 
   assert.equal(double.handshakes, 2);
-  assert.deepEqual(double.replays, [{ [CHANNEL]: -1 }, { [CHANNEL]: BURST[0]!.data.event.replayId }]);
+  assert.deepEqual(double.replays, [{ [CHANNEL]: -1 }, { [CHANNEL]: -1 }]);
   assert.equal(subscribedCount(run.signals), 2);
-  assert.deepEqual(
-    eventBatches(run.signals)
-      .flat()
-      .map(event => event.cursor),
-    BURST.slice(0, 5).map(recorded => `cometd:${recorded.data.event.replayId}`),
-    'events delivered before the durable cursor are delivered again by the server, not skipped'
-  );
 });
 
-test('a resubscribe after a re-handshake that Salesforce rejects surfaces as a rejected cursor', async t => {
+test('a resubscribe after a re-handshake that Salesforce refuses ends the subscription', async t => {
   const { double, run } = await openRun(t, {
-    resubscribe: { ok: false, error: INVALID_REPLAY },
+    resubscribe: { ok: false, error: '403::Restricted channel' },
     connects: [{ events: BURST.slice(0, 2) }, { error: '403::Unknown client', advice: { reconnect: 'handshake' } }]
   });
 
-  assert.deepEqual(await failureOf(run.finished), { kind: 'cursorRejected' });
+  assert.deepEqual(await failureOf(run.finished), { kind: 'forbidden', message: '403::Restricted channel' });
   assert.equal(double.handshakes, 2);
   assert.equal(double.replays.length, 2);
   assert.equal(double.disconnects, 1);
@@ -418,8 +339,6 @@ test('an aborted signal opens nothing', async t => {
   await createCometdTransport().open({
     connection,
     channel: CHANNEL,
-    from: { kind: 'new' },
-    durableCursor: () => undefined,
     signal: aborted.signal,
     onSignal: () => assert.fail('no signal expected')
   });
@@ -524,7 +443,7 @@ test('parseCometdEvent accepts a recorded message and rejects every malformed sh
 
 test('classifyFailure maps each Streaming API error text to a failure kind', () => {
   const kinds: [string, TransportFailure['kind']][] = [
-    [INVALID_REPLAY, 'cursorRejected'],
+    [INVALID_REPLAY, 'other'],
     ['400::Invalid subscription', 'other'],
     ['401::Authentication invalid', 'authRejected'],
     ['403::Restricted channel', 'forbidden'],

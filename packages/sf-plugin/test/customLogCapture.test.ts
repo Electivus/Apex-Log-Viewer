@@ -31,7 +31,7 @@ const STORE = {
 
 const resultOf = (
   over: Partial<Omit<CustomLogCaptureResult, 'outcome'>> = {},
-  ending: CustomLogCaptureEnding = { outcome: 'quiet' }
+  ending: CustomLogCaptureEnding = { outcome: 'timeLimit' }
 ): CustomLogCaptureResult => ({
   source: { id: 'app-events', label: 'App events', shape: 'events' },
   delivered: 0,
@@ -103,31 +103,31 @@ test.afterEach(() => {
 // ---------------------------------------------------------------------------------------------
 // flags
 
-test('a drain asks core for the stored position with the caller flags, in milliseconds', async () => {
+test('a run without --follow asks core to listen with the caller flags, in milliseconds', async () => {
   const calls = fakeCore(async () => resultOf());
 
-  await withStreams(() => command('--target-org', 'dev', '--max-time', '20', '--initial', 'new', '--json').run());
+  await withStreams(() => command('--target-org', 'dev', '--max-time', '20', '--json').run());
 
   assert.deepEqual(calls[0]!.params, {
     targetOrg: 'dev',
     projectDir: process.cwd(),
     source: 'app-events',
     follow: false,
-    initial: 'new',
     maxDurationMs: 20_000,
     filter: { minLevel: undefined, user: undefined }
   });
   assert.equal(calls[0]!.options.onUpdate, undefined, 'a drain streams nothing');
 });
 
-test('with no flag beyond the source it drains, replays what Salesforce retains and leaves the time bound to core', async () => {
+test('with no flag beyond the source it listens without following and leaves the time bound to core', async () => {
   const calls = fakeCore(async () => resultOf());
 
   await withStreams(() => command('--json').run());
 
   const { params } = calls[0]!;
   assert.equal(params.follow, false);
-  assert.equal(params.initial, 'retained');
+  assert.equal('initial' in params, false, 'there is no start point to choose: capture is live only');
+  assert.equal(params.prepareOnly, undefined);
   assert.equal(params.maxDurationMs, undefined, 'core owns the default bound');
   assert.equal(params.targetOrg, undefined);
 });
@@ -149,7 +149,7 @@ test('values the contract does not allow are refused before core is called', asy
   await refused(['--json'], /source/i);
   await refused(['--source', 'x', '--max-time', '0'], /greater than or equal to 1/);
   await refused(['--source', 'x', '--max-time', '3601'], /less than or equal to 3600/);
-  await refused(['--source', 'x', '--initial', 'none'], /Expected --initial=none to be one of/);
+  await refused(['--source', 'x', '--initial', 'retained'], /Nonexistent flag: --initial/);
   await refused(['--source', 'x', '--follow', '--max-time', '30'], /cannot also be provided|exclusive/i);
   await refused(['--source', 'x', '--min-level', 'WARN'], /follow/i);
   await refused(['--source', 'x', '--user', 'dev@acme.com'], /follow/i);
@@ -162,7 +162,7 @@ test('values the contract does not allow are refused before core is called', asy
 // drain output
 
 test('--json prints one document, the result, and nothing on stderr', async () => {
-  const result = resultOf({ delivered: 412, stored: 412 }, { outcome: 'quiet' });
+  const result = resultOf({ delivered: 412, stored: 412 }, { outcome: 'timeLimit' });
   fakeCore(async () => result);
 
   const { out, err } = await withStreams(() => command('--json')._run());
@@ -183,7 +183,7 @@ test('without --json a drain prints the result once on stdout', async () => {
 });
 
 test('every outcome of a finished run exits 0', async () => {
-  for (const outcome of ['quiet', 'timeLimit', 'budget', 'aborted', 'capturedElsewhere', 'needsInitial'] as const) {
+  for (const outcome of ['timeLimit', 'budget', 'aborted', 'capturedElsewhere', 'notStarted'] as const) {
     fakeCore(async () => resultOf({}, endingOf(outcome)));
 
     const { out } = await withStreams(() => command('--json')._run());
@@ -199,23 +199,20 @@ test('every outcome of a finished run exits 0', async () => {
 // follow output
 
 test('--follow prints stored rows to stdout and everything else to stderr', async () => {
-  const live: CustomLogCaptureState = { state: 'live', basis: 'quiet' };
+  const live: CustomLogCaptureState = { state: 'live' };
   const allowance = { remaining: 22_000, max: 25_000, budget: 11_000 };
   const calls = fakeCore(
     untilAborted(
       [
         updateOf({ state: 'connecting' }),
-        updateOf({ state: 'catchingUp', from: 'retained' }, { allowance }),
-        updateOf(
-          { state: 'catchingUp', from: 'retained' },
-          {
-            allowance,
-            rows: [
-              rowOf({ level: 'ERROR', user: 'integration@example.com', title: 'Order sync failed' }),
-              rowOf({ time: '2026-10-30T12:00:02.000Z', title: 'line one\nline two  ' })
-            ]
-          }
-        ),
+        updateOf(live, { allowance }),
+        updateOf(live, {
+          allowance,
+          rows: [
+            rowOf({ level: 'ERROR', user: 'integration@example.com', title: 'Order sync failed' }),
+            rowOf({ time: '2026-10-30T12:00:02.000Z', title: 'line one\nline two  ' })
+          ]
+        }),
         updateOf(live, {
           rows: [rowOf({ time: '2026-10-30T12:00:03.000Z', level: 'INFO', user: 'a@b.c', title: 'late' })]
         }),
@@ -243,9 +240,8 @@ test('--follow prints stored rows to stdout and everything else to stderr', asyn
   );
   assert.deepEqual(err.split('\n'), [
     'Connecting.',
-    'Replaying the events Salesforce still retains.',
+    'Live. Receiving events published from now on; earlier events are never fetched.',
     'The org has 22000 of 25000 daily event deliveries left. This run stops after about 11000 deliveries.',
-    'Live. The stream went quiet, so the backlog is probably done; Salesforce sends no end marker.',
     'Stopping. Press Ctrl-C again to quit now.',
     `Delivered 3, stored 3. Store: ${STORE.eventsRoot}`,
     'The budget of this run was about 11000 deliveries; the org had 22000 of 25000 daily event deliveries left when it first took the lease.',
@@ -288,9 +284,7 @@ test('a follow that stood by first still says the allowance is from when it firs
 });
 
 test('--follow with --json keeps stdout and stderr for the result alone', async () => {
-  const calls = fakeCore(
-    untilAborted([updateOf({ state: 'connecting' }), updateOf({ state: 'live', basis: 'quiet' })])
-  );
+  const calls = fakeCore(untilAborted([updateOf({ state: 'connecting' }), updateOf({ state: 'live' })]));
 
   const { out, err } = await withStreams(async () => {
     const running = command('--follow', '--json')._run();

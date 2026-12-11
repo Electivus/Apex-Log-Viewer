@@ -4,7 +4,6 @@ const path = require('node:path');
 const test = require('node:test');
 const { pathToFileURL } = require('node:url');
 
-const repoRoot = path.resolve(__dirname, '..');
 const load = () => import(pathToFileURL(path.join(__dirname, 'events-org.mjs')).href);
 
 function silenced(run) {

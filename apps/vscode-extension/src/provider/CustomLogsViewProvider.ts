@@ -29,7 +29,6 @@ import {
 import {
   CUSTOM_LOGS_LIVE_ROW_CAP,
   mergePayloadFields,
-  type CustomLogCaptureChoice,
   type CustomLogConfigIssueView,
   type CustomLogLiveRowsView,
   type CustomLogPayloadColumnsView,
@@ -65,8 +64,8 @@ type CaptureIntent = {
   selection: string | undefined;
   /** False after Stop, until Start or another org or source is picked. */
   wanted: boolean;
-  /** The answer to the first-use prompt, spent by the next start. */
-  initial: CustomLogCaptureChoice | undefined;
+  /** True after Start, until Stop or another org or source is picked: a restart of this screen's capture subscribes too. */
+  live: boolean;
   /** Page 1 was reloaded once for this selection's columns. */
   columnsReloaded: boolean;
 };
@@ -74,7 +73,7 @@ type CaptureIntent = {
 const newIntent = (selection: string | undefined): CaptureIntent => ({
   selection,
   wanted: true,
-  initial: undefined,
+  live: false,
   columnsReloaded: false
 });
 
@@ -103,7 +102,7 @@ function captureCodeOf(error: unknown): string {
  * does not move the list), else the only ready source core names, else the first ready record source, else
  * the first ready source. A project with only event sources has nothing else to open, and the Source picker
  * appears with two ready sources, so a lone event source left unselected could never be chosen. Selecting
- * it buys no replay: the first-use choice does.
+ * it spends nothing: the panel subscribes only after a click on Start.
  */
 function pickSourceId(
   sources: readonly CustomLogSourceView[],
@@ -426,8 +425,8 @@ export class CustomLogsViewProvider implements vscode.WebviewViewProvider, vscod
   }
 
   /**
-   * The Stop and Start buttons of the capture strip. Start answers the first-use prompt with `initial`, or
-   * restarts a capture that ended; Stop keeps the user's choice until another org or source is picked.
+   * The Stop and Start buttons of the capture strip. Start subscribes to new events; Stop keeps the user's
+   * choice until another org or source is picked.
    */
   private async changeCapture(
     message: Extract<CustomLogsFromWebviewMessage, { type: 'customLogsCapture' }>
@@ -441,12 +440,12 @@ export class CustomLogsViewProvider implements vscode.WebviewViewProvider, vscod
       this.stopByUser();
       return;
     }
-    this.captureIntent = { ...this.captureIntent, wanted: true, initial: message.initial };
+    this.captureIntent = { ...this.captureIntent, wanted: true, live: true };
     this.ensureCapture(await findCustomLogsProjectDir(), 'start');
   }
 
   public stopByUser(): void {
-    this.captureIntent = { ...this.captureIntent, wanted: false };
+    this.captureIntent = { ...this.captureIntent, wanted: false, live: false };
     this.stopCapture();
     const view = this.state.capture;
     if (view) {
@@ -512,8 +511,10 @@ export class CustomLogsViewProvider implements vscode.WebviewViewProvider, vscod
 
   /**
    * Starts a follow capture for the selected event source unless one already serves this screen. The page
-   * load starts it (an empty `notCaptured` page counts) and never restarts one that ended; the Start button
-   * restarts an ended one. `initial: 'none'` keeps the first and largest replay of an org behind the user's click.
+   * load starts it (an empty `notCaptured` page counts) and never restarts one that ended. Until the user presses
+   * Start on this org and source, it starts with `prepareOnly`: it shows the store, and the rows another process
+   * captures, but subscribes nothing. Start subscribes, restarts an ended capture, and makes later restarts of this
+   * screen (a mapping edit, a remount) subscribe too.
    */
   private ensureCapture(projectDir: string | undefined, trigger: 'page' | 'start'): void {
     const source = this.selectedSource();
@@ -531,8 +532,6 @@ export class CustomLogsViewProvider implements vscode.WebviewViewProvider, vscod
     };
     this.capture = run;
     this.publishCaptureStatus();
-    const initial = this.captureIntent.initial ?? 'none';
-    this.captureIntent = { ...this.captureIntent, initial: undefined };
     void runtimeClient
       .customLogCapture(
         {
@@ -540,7 +539,7 @@ export class CustomLogsViewProvider implements vscode.WebviewViewProvider, vscod
           projectDir,
           source: source.id,
           follow: true,
-          initial,
+          ...(this.captureIntent.live ? {} : { prepareOnly: true }),
           filter: captureFilterOf(this.state.filter)
         },
         { signal: run.controller.signal, onUpdate: update => this.onCaptureUpdate(run, update) }

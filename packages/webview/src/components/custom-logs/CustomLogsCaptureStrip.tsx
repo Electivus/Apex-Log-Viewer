@@ -1,6 +1,6 @@
 import React, { useId } from 'react';
 import { Circle, Loader2, Pause, TriangleAlert, type LucideIcon } from 'lucide-react';
-import type { CustomLogCaptureChoice, CustomLogCaptureView } from '@alv/protocol/customLogsTypes';
+import type { CustomLogCaptureView } from '@alv/protocol/customLogsTypes';
 import type { CustomLogsMessages } from '../../i18n';
 import { gapLinesOf, stripViewOf, type StripAction, type StripTone } from '../../utils/customLogs/captureStrip';
 import { cn } from '../../lib/utils';
@@ -12,7 +12,7 @@ type CustomLogsCaptureStripProps = {
   sourceLabel: string;
   capture: CustomLogCaptureView;
   onStop: () => void;
-  onStart: (initial?: CustomLogCaptureChoice) => void;
+  onStart: () => void;
 };
 
 const TONE_ICON: Record<StripTone, LucideIcon> = {
@@ -59,20 +59,14 @@ export function CustomLogsCaptureStrip({
         );
       case 'start':
         return (
-          <Button key={kind} type="button" size="sm" variant="secondary" onClick={() => onStart()}>
+          <Button key={kind} type="button" size="sm" variant="secondary" onClick={onStart}>
             {t.capture.start}
           </Button>
         );
-      case 'loadRetained':
+      case 'startLive':
         return (
-          <Button key={kind} type="button" size="sm" aria-describedby={detailId} onClick={() => onStart('retained')}>
-            {t.capture.firstUse.loadRetained}
-          </Button>
-        );
-      case 'onlyNew':
-        return (
-          <Button key={kind} type="button" size="sm" variant="outline" onClick={() => onStart('new')}>
-            {t.capture.firstUse.onlyNew}
+          <Button key={kind} type="button" size="sm" aria-describedby={detailId} onClick={onStart}>
+            {t.capture.notStarted.startLive}
           </Button>
         );
     }

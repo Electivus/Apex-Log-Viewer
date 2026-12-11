@@ -10,7 +10,7 @@ const execFileAsync = promisify(execFile);
 export const SOURCE_ID = 'alv-events';
 /** scripts/events-org.mjs publishes only to this alias. */
 const EVENTS_ORG_ALIAS = 'alv-events';
-/** The event for scenarios that may replay `-2`: its retained backlog is only what the specs and steps published. */
+/** The default event of the steps: only the specs and steps publish it. */
 export const DEFAULT_OBJECT = 'ALV_Test_Replay__e';
 
 /** Writes the source into the session workspace's sfdx-project.json, the file a user edits. `mapping` is a full `event` object that replaces the default one. */
@@ -83,14 +83,16 @@ export async function eventsRoot(session, object) {
   throw new Error(`No event store for ${object} under ${orgs}`);
 }
 
-/** Whether a capture stored a position for `object` here. The panel then resumes instead of asking the first-use question. */
-export async function hasStoredPosition(session, object) {
-  try {
-    await readFile(path.join(await eventsRoot(session, object), 'checkpoint.json'), 'utf8');
-    return true;
-  } catch {
-    return false;
+/** Every event line under the store, copies included: the files are the store's public contract. */
+export async function readStoredEvents(root) {
+  const events = [];
+  for (const entry of await readdir(root, { withFileTypes: true, recursive: true })) {
+    if (!entry.isFile() || !entry.name.endsWith('.ndjson') || entry.name.startsWith('gaps.')) continue;
+    for (const line of (await readFile(path.join(entry.parentPath, entry.name), 'utf8')).split('\n')) {
+      if (line.trim()) events.push(JSON.parse(line));
+    }
   }
+  return events;
 }
 
 /** The store's gaps by id, folded from every writer's `gaps.<writer>.ndjson`; `before` is set once a close line names the gap. */

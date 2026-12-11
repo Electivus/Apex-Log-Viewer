@@ -190,7 +190,7 @@ test('list parser reads a source switch as the source alone, whatever filter tra
   }
 });
 
-test('capture messages carry a stop, or a start with the first-use choice when there is one', () => {
+test('capture messages carry a stop or a start, and nothing that picks a start point', () => {
   assert.deepEqual(parseCustomLogsFromWebviewMessage({ type: 'customLogsCapture', action: 'stop' }), {
     type: 'customLogsCapture',
     action: 'stop'
@@ -199,28 +199,17 @@ test('capture messages carry a stop, or a start with the first-use choice when t
     type: 'customLogsCapture',
     action: 'start'
   });
-  assert.deepEqual(
-    parseCustomLogsFromWebviewMessage({ type: 'customLogsCapture', action: 'start', initial: undefined }),
-    { type: 'customLogsCapture', action: 'start' }
-  );
-  for (const initial of ['retained', 'new'] as const) {
-    assert.deepEqual(parseCustomLogsFromWebviewMessage({ type: 'customLogsCapture', action: 'start', initial }), {
-      type: 'customLogsCapture',
-      action: 'start',
-      initial
-    });
-  }
 });
 
-test('capture messages drop every field outside the contract', () => {
+test('capture messages drop every field outside the contract, a replay choice included', () => {
   assert.deepEqual(
     parseCustomLogsFromWebviewMessage({
       type: 'customLogsCapture',
       action: 'start',
-      initial: 'new',
+      initial: 'retained',
       cursor: 'cometd:7'
     }),
-    { type: 'customLogsCapture', action: 'start', initial: 'new' }
+    { type: 'customLogsCapture', action: 'start' }
   );
   assert.deepEqual(parseCustomLogsFromWebviewMessage({ type: 'customLogsCapture', action: 'stop', force: true }), {
     type: 'customLogsCapture',
@@ -228,19 +217,12 @@ test('capture messages drop every field outside the contract', () => {
   });
 });
 
-test('capture messages reject an unknown action, a choice core reserves for the panel and a choice on stop', () => {
+test('capture messages reject an unknown action', () => {
   const rejected = [
     { type: 'customLogsCapture' },
     { type: 'customLogsCapture', action: 'pause' },
     { type: 'customLogsCapture', action: 'START' },
-    { type: 'customLogsCapture', action: 7 },
-    { type: 'customLogsCapture', action: 'start', initial: 'none' },
-    { type: 'customLogsCapture', action: 'start', initial: 'Retained' },
-    { type: 'customLogsCapture', action: 'start', initial: null },
-    { type: 'customLogsCapture', action: 'start', initial: 1 },
-    { type: 'customLogsCapture', action: 'start', initial: ['new'] },
-    { type: 'customLogsCapture', action: 'stop', initial: 'new' },
-    { type: 'customLogsCapture', action: 'stop', initial: null }
+    { type: 'customLogsCapture', action: 7 }
   ].map(parseCustomLogsFromWebviewMessage);
 
   assert.deepEqual(rejected, Array(rejected.length).fill(undefined));

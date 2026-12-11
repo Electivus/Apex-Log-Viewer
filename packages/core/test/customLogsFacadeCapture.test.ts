@@ -150,10 +150,7 @@ async function drainUntil(
   const updates: CustomLogCaptureUpdate[] = [];
   let settled = false;
   const run = core.customLog
-    .capture(
-      { ...scope, follow: false, initial: 'retained' },
-      { signal: abort.signal, onUpdate: update => updates.push(update) }
-    )
+    .capture({ ...scope, follow: false }, { signal: abort.signal, onUpdate: update => updates.push(update) })
     .finally(() => (settled = true));
   await eventually(() => settled || done(updates), FIRST_ROW_TIMEOUT_MS);
   abort.abort();
@@ -177,7 +174,7 @@ test('capture stores a recorded event through the real CometD adapter, and list 
   assert.equal(result.outcome, 'aborted');
   assert.deepEqual([result.delivered, result.stored, result.newGaps], [1, 1, []]);
   assert.equal(result.store.state, 'captured');
-  assert.deepEqual(double.replays, [{ [REPLAY]: -2 }], 'a store with no position replays what Salesforce retains');
+  assert.deepEqual(double.replays, [{ [REPLAY]: -1 }], 'capture asks for new events only');
   assert.deepEqual(
     double.requests.map(request => request.path).filter(requestPath => requestPath === '/limits'),
     ['/limits'],
@@ -235,15 +232,18 @@ test('a delivery without an EventUuid is counted, stored as a gap between the ev
   assert.equal((await core.customLog.list(scope)).rows.length, 2);
 });
 
-test('a second capture resumes after the stored cursor and stores nothing twice', async t => {
+test('a second capture asks for new events again, never for the stored position, and records the stretch between as a gap', async t => {
   const { core, double, scope } = await world(t, { events: 'single' });
   await drainUntil(core, scope, rowsStreamed(1));
-  const { data } = recordedEvents('single')[0]!;
 
   const { result: again } = await drainUntil(core, scope, () => double.replays.length === 2);
 
-  assert.deepEqual(double.replays, [{ [REPLAY]: -2 }, { [REPLAY]: data.event.replayId }]);
+  assert.deepEqual(double.replays, [{ [REPLAY]: -1 }, { [REPLAY]: -1 }]);
   assert.deepEqual([again.delivered, again.stored], [0, 0]);
+  assert.deepEqual(
+    again.newGaps.map(gap => gap.reason),
+    ['notCapturing']
+  );
   assert.equal((await core.customLog.list(scope)).rows.length, 1);
 });
 
@@ -366,7 +366,7 @@ test('the facade reports one start and one end per run through onCapture, and ti
   await core.customLog.list(scope);
 
   assert.equal(runs.length, 2);
-  assert.deepEqual(runs[0], { type: 'start', from: 'retained' });
+  assert.deepEqual(runs[0], { type: 'start', from: 'new' });
   assert.deepEqual(runs[1], {
     type: 'end',
     outcome: 'aborted',
@@ -387,7 +387,7 @@ test('dispose ends an active follow run, releases its capture lease and closes t
     resolveFirstRow = resolve;
   });
   const following = core.customLog.capture(
-    { ...scope, follow: true, initial: 'retained' },
+    { ...scope, follow: true },
     {
       onUpdate: update => {
         if (update.rows.length > 0) resolveFirstRow();

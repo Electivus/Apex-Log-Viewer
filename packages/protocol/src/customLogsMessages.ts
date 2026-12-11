@@ -14,10 +14,8 @@
 import type { OrgItem } from './types.js';
 import { parseCustomLogLevel, parseSinceValue } from './customLogsRules.js';
 import {
-  CUSTOM_LOG_CAPTURE_CHOICES,
   parseCustomLogPayloadPath,
   parseCustomLogRowId,
-  type CustomLogCaptureChoice,
   type CustomLogCaptureView,
   type CustomLogColumn,
   type CustomLogConfigIssueView,
@@ -55,12 +53,8 @@ export type CustomLogsFromWebviewMessage =
   | { type: 'customLogsOpenConfig' }
   /** Opens the same view in an editor tab. */
   | { type: 'customLogsOpenEditor' }
-  /**
-   * Stops or starts capture for the selected event source. `initial` answers the `needsInitial` prompt
-   * and travels only with `start`; the host ignores it when the store already has a position.
-   */
-  | { type: 'customLogsCapture'; action: 'stop' }
-  | { type: 'customLogsCapture'; action: 'start'; initial?: CustomLogCaptureChoice };
+  /** Stops or starts live capture for the selected event source. */
+  | { type: 'customLogsCapture'; action: 'stop' | 'start' };
 
 export type CustomLogsToWebviewMessage =
   /** `surface` 'editor' hides the "open in editor" action; absent means the bottom-panel view. */
@@ -144,7 +138,7 @@ function parseCustomLogsFilter(value: unknown): CustomLogsFilterView | undefined
  * Hand-written validator in the style of `parseDebugFlagsFromWebviewMessage`: length caps,
  * record-id and source-id patterns, `minLevel` in CUSTOM_LOG_LEVELS, `since` must be a duration or
  * an ISO instant with an offset (what core accepts), a payload column path of at most 255 characters,
- * a capture `stop` with nothing else or a `start` with an optional `initial` of `retained` or `new`. Returns
+ * a capture `stop` or `start` with nothing else. Returns
  * undefined for anything else.
  */
 export function parseCustomLogsFromWebviewMessage(raw: unknown): CustomLogsFromWebviewMessage | undefined {
@@ -186,19 +180,10 @@ export function parseCustomLogsFromWebviewMessage(raw: unknown): CustomLogsFromW
         ? { type: 'customLogsShowPayloadColumn', path, shown: message.shown }
         : undefined;
     }
-    case 'customLogsCapture': {
-      if (message.action === 'stop') {
-        return message.initial === undefined ? { type: 'customLogsCapture', action: 'stop' } : undefined;
-      }
-      if (message.action !== 'start') {
-        return undefined;
-      }
-      if (message.initial === undefined) {
-        return { type: 'customLogsCapture', action: 'start' };
-      }
-      const initial = CUSTOM_LOG_CAPTURE_CHOICES.find(choice => choice === message.initial);
-      return initial ? { type: 'customLogsCapture', action: 'start', initial } : undefined;
-    }
+    case 'customLogsCapture':
+      return message.action === 'stop' || message.action === 'start'
+        ? { type: 'customLogsCapture', action: message.action }
+        : undefined;
     default:
       return undefined;
   }

@@ -771,7 +771,7 @@ export function createCustomLogApi(
           source,
           params: {
             follow: params.follow,
-            initial: params.initial,
+            ...(params.prepareOnly ? { prepareOnly: true } : {}),
             filter,
             payloadFields: params.payloadFields,
             maxDurationMs

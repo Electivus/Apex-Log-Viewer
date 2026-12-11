@@ -18,8 +18,8 @@ import { webviewWith } from '../utils/webviews';
 
 /**
  * The Custom Logs panel on a platform event source, against the real `alv-events` scratch org (docs/TESTING.md).
- * First use asks before it spends the daily allocation and says what it would spend; "Only new events" then shows
- * rows in publish order and a strip that reaches Live. The dedicated Windows CI run requires the org, and
+ * Showing the source subscribes nothing and says what a run may spend; "Start live capture" then shows the rows
+ * published after it, in publish order, under a strip that is Live. The dedicated Windows CI run requires the org, and
  * other runs may skip when it is unavailable. Spends the events it publishes, 5.
  */
 
@@ -87,15 +87,14 @@ async function openPanel(): Promise<Locator> {
   return frame;
 }
 
-test('first use asks before it subscribes and says what the replay would spend', async ({}, testInfo) => {
+test('showing an event source subscribes nothing and says what live capture would spend', async ({}, testInfo) => {
   const allowance = await readAllowance();
   const frame = await openPanel();
   const strip = frame.getByTestId('custom-logs-capture');
 
   await expect(strip).toHaveAttribute('data-state', 'stopped', { timeout: 120_000 });
-  await expect(strip).toContainText('No events from this org are stored yet.');
-  await expect(frame.getByRole('button', { name: 'Load retained events' })).toBeVisible();
-  await expect(frame.getByRole('button', { name: 'Only new events' })).toBeVisible();
+  await expect(strip).toContainText('Not capturing.');
+  await expect(frame.getByRole('button', { name: 'Start live capture' })).toBeVisible();
   const note = (await strip.innerText()).match(
     /about ([\d,]+) of ([\d,]+) left\); this run stops after about ([\d,]+) deliveries/
   );
@@ -104,7 +103,7 @@ test('first use asks before it subscribes and says what the replay would spend',
   expect(max).toBe(allowance.max);
   expect(Math.abs(remaining! - allowance.remaining), 'the counter the panel shows is /limits').toBeLessThanOrEqual(50);
   expect(budget, 'about half of what remains').toBe(Math.floor(remaining! / 2));
-  await testInfo.attach('first-use.png', { body: await page.screenshot(), contentType: 'image/png' });
+  await testInfo.attach('not-started.png', { body: await page.screenshot(), contentType: 'image/png' });
 
   const eventsDirs = await readdir(path.join(workspace.workspacePath, 'apexlogs', 'orgs')).catch(() => []);
   for (const org of eventsDirs) {
@@ -116,12 +115,13 @@ test('first use asks before it subscribes and says what the replay would spend',
   }
 });
 
-test('"Only new events" shows five published events in order and the strip reaches Live with its tooltip', async ({}, testInfo) => {
+test('"Start live capture" reaches Live, then shows five events published after it in order', async ({}, testInfo) => {
   const frame = webviewWith(page, 'custom-logs-root');
   await expect(frame.getByTestId('custom-logs-root')).toBeVisible({ timeout: 60_000 });
   const strip = frame.getByTestId('custom-logs-capture');
-  await frame.getByRole('button', { name: 'Only new events' }).click();
-  await expect(strip).toHaveAttribute('data-state', /catchingUp|live/, { timeout: 60_000 });
+  await frame.getByRole('button', { name: 'Start live capture' }).click();
+  await expect(strip).toHaveAttribute('data-state', 'live', { timeout: 60_000 });
+  await expect(strip.getByText('Live', { exact: true })).toHaveAttribute('title', /Earlier events are never fetched/);
 
   const published = await publishEvents({ count: EVENTS, transactionId: 'panel', object: EVENT_OBJECTS.log });
   const rows = frame.locator('[data-row-id]').filter({ hasText: `(${published.runTag})` });
@@ -131,7 +131,6 @@ test('"Only new events" shows five published events in order and the strip reach
     Array.from({ length: EVENTS }, (_, index) => EVENTS - index)
   );
 
-  await expect(strip).toHaveAttribute('data-state', 'live', { timeout: 90_000 });
-  await expect(strip.getByText('Live', { exact: true })).toHaveAttribute('title', /Inferred: no event for 10 s/);
+  await expect(strip).toHaveAttribute('data-state', 'live');
   await testInfo.attach('live.png', { body: await page.screenshot(), contentType: 'image/png' });
 });

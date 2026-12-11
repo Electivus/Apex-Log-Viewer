@@ -6,17 +6,14 @@
  * Not `@salesforce/core`'s StreamingClient: it completes only when a processor says so, times out
  * after 3 min by default, cannot drop its replay extension, and hides `disconnect`.
  * Not Tail's `host/salesforce/streaming.ts`: extension-only, hard-coded channel and replay.
- * Not jsforce's `Replay` extension: it advances on delivery, which is the resume-past-unflushed bug.
+ * Not jsforce's `Replay` extension: it resumes from the last delivered event, and capture never replays.
  */
 
-import { cometdCursor, parseEventUuid, readCursor, type ReplayCursor } from './ids.js';
-import {
-  TransportError,
-  type BusEvent,
-  type EventTransport,
-  type ReplayFrom,
-  type TransportFailure
-} from './transport.js';
+/** The `ext.replay` value of every `/meta/subscribe`: new events only. -2 (everything retained) and a stored replay id are never sent. */
+export const REPLAY_NEW_EVENTS = -1;
+
+import { cometdCursor, parseEventUuid } from './ids.js';
+import { TransportError, type BusEvent, type EventTransport, type TransportFailure } from './transport.js';
 
 /** How long a stop waits for the server to acknowledge `/meta/disconnect` before it gives up. */
 const DISCONNECT_GRACE_MS = 5_000;
@@ -54,8 +51,7 @@ type FayeClient = {
 export function createCometdTransport(): EventTransport {
   return {
     name: 'cometd',
-    async open({ connection, channel, from, durableCursor, signal, onSignal }) {
-      replayValueFor(undefined, from); // refuses a start point CometD cannot send, before any request
+    async open({ connection, channel, signal, onSignal }) {
       if (signal.aborted) return;
 
       return new Promise<void>((resolve, reject) => {
@@ -94,11 +90,7 @@ export function createCometdTransport(): EventTransport {
         const protocol: FayeExtension = {
           outgoing(message, callback) {
             if (closed || message.channel !== '/meta/subscribe') return callback(message);
-            try {
-              message.ext = { ...message.ext, replay: { [channel]: replayValueFor(durableCursor(), from) } };
-            } catch (error) {
-              return close(otherFailure(error));
-            }
+            message.ext = { ...message.ext, replay: { [channel]: REPLAY_NEW_EVENTS } };
             callback(message);
           },
           incoming(message, callback) {
@@ -184,8 +176,7 @@ function cancelRetries(client: FayeClient): void {
 /**
  * A reply that ends the subscription for good, or undefined when Faye should handle it: an ordinary
  * success, an event, or a `/meta/connect` or `/meta/handshake` failure Faye retries itself, such as its
- * `403::Unknown client` re-handshake. A failed `/meta/subscribe` always ends the run; the next capture
- * resumes from the stored position.
+ * `403::Unknown client` re-handshake. A failed `/meta/subscribe` always ends the run.
  */
 function failureOf(message: FayeMessage): TransportFailure | undefined {
   switch (message.channel) {
@@ -204,13 +195,11 @@ function failureOf(message: FayeMessage): TransportFailure | undefined {
 }
 
 /**
- * Streaming API error text, Bayeux `<code>:<args>:<message>`. Measured on `alv-events`: the `400::` replay
- * id refusal, `403:denied_by_security_policy:create_denied` for a user without Read on the event, and
+ * Streaming API error text, Bayeux `<code>:<args>:<message>`. Measured on `alv-events`: `403:denied_by_security_policy:create_denied` for a user without Read on the event, and
  * `403::Organization concurrent user limit exceeded` (the handshake's `ext.sfdc.failureReason`). Documented,
  * not observed: `403::Restricted channel` and the daily delivery limit.
  */
 export function classifyFailure(text: string): TransportFailure {
-  if (/^400::.*replayId/i.test(text)) return { kind: 'cursorRejected' };
   if (/^401::/.test(text)) return { kind: 'authRejected' };
   if (/^403::Restricted channel/i.test(text) || /^403:denied_by_security_policy:/i.test(text)) {
     return { kind: 'forbidden', message: text };
@@ -218,18 +207,6 @@ export function classifyFailure(text: string): TransportFailure {
   if (/^403::.*total events daily limit/i.test(text)) return { kind: 'deliveryLimit', message: text };
   if (/^403::.*concurrent.*limit/i.test(text)) return { kind: 'clientLimit', message: text };
   return { kind: 'other', message: text };
-}
-
-/** The `ext.replay` value for a `/meta/subscribe`: the durable cursor wins, then `from`. */
-export function replayValueFor(durable: ReplayCursor | undefined, from: ReplayFrom): number {
-  const cursor = durable ?? (from.kind === 'after' ? from.cursor : undefined);
-  if (!cursor) return from.kind === 'retained' ? -2 : -1;
-  const { transport, value } = readCursor(cursor);
-  const replayId = Number(value);
-  if (transport !== 'cometd' || !Number.isSafeInteger(replayId) || replayId < 0) {
-    throw new RangeError(`"${cursor}" is not a CometD replay cursor.`);
-  }
-  return replayId;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

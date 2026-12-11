@@ -36,11 +36,10 @@ function viewOf(capture: CustomLogCaptureStateView, rest: Partial<CustomLogCaptu
 const STATES = {
   connecting: { state: 'connecting' },
   standby: { state: 'standby', holder: { surface: 'cli', pid: 4242, host: 'build-7', since: '2026-10-31T08:00:00Z' } },
-  catchingUp: { state: 'catchingUp', from: 'position' },
-  live: { state: 'live', basis: 'quiet' },
+  live: { state: 'live' },
   reconnecting: { state: 'reconnecting', attempt: 2, cause: 'transport' },
   stopped: { state: 'stopped', outcome: 'aborted' },
-  failed: { state: 'failed', code: 'CUSTOM_LOG_CAPTURE_FAILED', message: 'The cursor was rejected twice.' }
+  failed: { state: 'failed', code: 'CUSTOM_LOG_CAPTURE_FAILED', message: 'The handshake was rejected twice.' }
 } satisfies { [S in CustomLogCaptureStateView['state']]: Extract<CustomLogCaptureStateView, { state: S }> };
 
 describe('capture strip text', () => {
@@ -57,13 +56,7 @@ describe('capture strip text', () => {
   });
 
   it('offers Stop while capture runs and nothing while the user has already asked to stop', () => {
-    const running: CustomLogCaptureStateView[] = [
-      STATES.connecting,
-      STATES.standby,
-      STATES.catchingUp,
-      STATES.live,
-      STATES.reconnecting
-    ];
+    const running: CustomLogCaptureStateView[] = [STATES.connecting, STATES.standby, STATES.live, STATES.reconnecting];
     for (const capture of running) {
       expect(stripViewOf(viewOf(capture), en).actions).toEqual(['stop']);
       expect(stripViewOf(viewOf(capture, { wanted: false }), en).actions).toEqual([]);
@@ -71,7 +64,7 @@ describe('capture strip text', () => {
   });
 
   it('offers Start once capture has ended or failed, whatever the user asked before', () => {
-    const outcomes: CustomLogCaptureOutcomeView[] = ['quiet', 'timeLimit', 'budget', 'aborted', 'capturedElsewhere'];
+    const outcomes: CustomLogCaptureOutcomeView[] = ['timeLimit', 'budget', 'aborted', 'capturedElsewhere'];
     for (const outcome of outcomes) {
       expect(stripViewOf(viewOf({ state: 'stopped', outcome }, { wanted: false }), en).actions).toEqual(['start']);
     }
@@ -80,17 +73,16 @@ describe('capture strip text', () => {
 
   describe('live', () => {
     it('shows when the stored history starts and how big it is', () => {
-      const view = stripViewOf(viewOf({ state: 'live', basis: 'signal' }), en);
+      const view = stripViewOf(viewOf({ state: 'live' }), en);
 
       expect(view.label).toBe('Live');
       expect(view.text).toBe(`stored since ${formatMinute(CAPTURED.oldest!)} · 18.4 MB`);
     });
 
-    it('explains that quiet means inferred, and says nothing when the server signalled it', () => {
-      expect(stripViewOf(viewOf({ state: 'live', basis: 'quiet' }), en).hint).toBe(
-        'Inferred: no event for 10 s. Salesforce sends no end-of-backlog marker.'
+    it('says on hover that only events published from now on are captured', () => {
+      expect(stripViewOf(viewOf({ state: 'live' }), en).hint).toBe(
+        'Receiving the events published from now on. Earlier events are never fetched.'
       );
-      expect(stripViewOf(viewOf({ state: 'live', basis: 'signal' }), en).hint).toBeUndefined();
     });
 
     it('says nothing is stored yet instead of a date, for a store with no events or none captured', () => {
@@ -102,19 +94,6 @@ describe('capture strip text', () => {
 
       expect(empty.text).toBe('no events stored yet');
       expect(never.text).toBe('no events stored yet');
-    });
-  });
-
-  describe('catching up', () => {
-    it.each([
-      [
-        { state: 'catchingUp', from: 'position' },
-        `Catching up: loading events Salesforce kept since ${formatMinute(CAPTURED.lastCaptureAt)}`
-      ],
-      [{ state: 'catchingUp', from: 'retained' }, 'Loading retained events (at least 72 hours)…'],
-      [{ state: 'catchingUp', from: 'new' }, 'Waiting for new events…']
-    ] as const)('says where %j starts', (capture, text) => {
-      expect(stripViewOf(viewOf(capture), en).text).toBe(text);
     });
   });
 
@@ -151,14 +130,17 @@ describe('capture strip text', () => {
   });
 
   describe('stopped', () => {
-    it.each(['quiet', 'timeLimit', 'aborted'] as const)('keeps the stored range visible after %s', outcome => {
-      const view = stripViewOf(viewOf({ state: 'stopped', outcome }), en);
+    it.each(['timeLimit', 'aborted', 'capturedElsewhere'] as const)(
+      'keeps the stored range visible after %s',
+      outcome => {
+        const view = stripViewOf(viewOf({ state: 'stopped', outcome }), en);
 
-      expect(view.label).toBe('Stopped');
-      expect(view.text).toBe(`stored since ${formatMinute(CAPTURED.oldest!)} · 18.4 MB`);
-    });
+        expect(view.label).toBe('Stopped');
+        expect(view.text).toBe(`stored since ${formatMinute(CAPTURED.oldest!)} · 18.4 MB`);
+      }
+    );
 
-    it('says the run spent its budget, as about, and that Start resumes from the stored position', () => {
+    it('says the run spent its budget, as about, and that Start captures new events again', () => {
       const view = stripViewOf(
         viewOf(
           { state: 'stopped', outcome: 'budget' },
@@ -169,54 +151,54 @@ describe('capture strip text', () => {
 
       expect(view.tone).toBe('attention');
       expect(view.text).toBe(
-        "Paused: this run spent its delivery budget (about 4,206 deliveries of the org's daily allocation). Start to resume from the stored position."
+        "Paused: this run spent its delivery budget (about 4,206 deliveries of the org's daily allocation). Start to capture new events again."
       );
     });
 
     it('still says it when the allowance is unknown', () => {
       expect(stripViewOf(viewOf({ state: 'stopped', outcome: 'budget' }), en).text).toBe(
-        'Paused: this run spent its delivery budget. Start to resume from the stored position.'
+        'Paused: this run spent its delivery budget. Start to capture new events again.'
       );
     });
   });
 
-  describe('first use', () => {
-    const needsInitial: CustomLogCaptureStateView = { state: 'stopped', outcome: 'needsInitial' };
+  describe('not started', () => {
+    const notStarted: CustomLogCaptureStateView = { state: 'stopped', outcome: 'notStarted' };
 
-    it('offers the two choices and no Start', () => {
-      const view = stripViewOf(viewOf(needsInitial, { store: NOT_CAPTURED }), en);
+    it('says live capture never fetches earlier events and offers only Start live capture', () => {
+      const view = stripViewOf(viewOf(notStarted, { store: NOT_CAPTURED }), en);
 
-      expect(view.text).toBe('No events from this org are stored yet.');
-      expect(view.actions).toEqual(['loadRetained', 'onlyNew']);
+      expect(view.text).toBe(
+        'Not capturing. Live capture stores the events published from the moment it starts, never earlier ones.'
+      );
+      expect(view.actions).toEqual(['startLive']);
     });
 
     it('shows the allowance and the budget as about, before anything is subscribed', () => {
       const view = stripViewOf(
-        viewOf(needsInitial, { store: NOT_CAPTURED, allowance: { remaining: 8_412, max: 10_000, budget: 4_206 } }),
+        viewOf(notStarted, { store: NOT_CAPTURED, allowance: { remaining: 8_412, max: 10_000, budget: 4_206 } }),
         en
       );
 
       expect(view.detail).toBe(
-        "Salesforce keeps at least 72 hours; each event counts against the org's daily delivery allocation (about 8,412 of 10,000 left); this run stops after about 4,206 deliveries and resumes on the next Start."
+        "Each event counts against the org's daily delivery allocation (about 8,412 of 10,000 left); this run stops after about 4,206 deliveries."
       );
     });
 
     it('drops the part of the allowance Salesforce did not report', () => {
       const detail = (allowance: CustomLogCaptureView['allowance']) =>
-        stripViewOf(viewOf(needsInitial, { store: NOT_CAPTURED, allowance }), en).detail;
+        stripViewOf(viewOf(notStarted, { store: NOT_CAPTURED, allowance }), en).detail;
 
       expect(detail({ remaining: 8_412, budget: 4_206 })).toContain(
         'delivery allocation (about 8,412 left); this run stops after about 4,206 deliveries'
       );
       expect(detail({ budget: 5_000 })).toContain('delivery allocation; this run stops after about 5,000 deliveries');
-      expect(detail(undefined)).toBe(
-        "Salesforce keeps at least 72 hours; each event counts against the org's daily delivery allocation."
-      );
+      expect(detail(undefined)).toBe("Each event counts against the org's daily delivery allocation.");
     });
 
     it('writes the numbers the way the locale does', () => {
       const detail = stripViewOf(
-        viewOf(needsInitial, { store: NOT_CAPTURED, allowance: { remaining: 8_412, max: 10_000, budget: 4_206 } }),
+        viewOf(notStarted, { store: NOT_CAPTURED, allowance: { remaining: 8_412, max: 10_000, budget: 4_206 } }),
         contextFor('pt-br')
       ).detail;
 
@@ -227,7 +209,7 @@ describe('capture strip text', () => {
 
   describe('failed', () => {
     it("shows core's message, which names the cause", () => {
-      expect(stripViewOf(viewOf(STATES.failed), en).text).toBe('Capture failed: The cursor was rejected twice.');
+      expect(stripViewOf(viewOf(STATES.failed), en).text).toBe('Capture failed: The handshake was rejected twice.');
     });
 
     it('explains the delivery limit instead of repeating the Salesforce error', () => {
@@ -241,7 +223,7 @@ describe('capture strip text', () => {
       );
 
       expect(view.text).toBe(
-        "Salesforce's daily event delivery limit is used up; capture resumes from the stored position later."
+        "Salesforce's daily event delivery limit is used up. Start again later to capture the events published from then on."
       );
     });
   });
@@ -270,6 +252,9 @@ describe('gap lines', () => {
     ]);
     expect(lines([gap({ reason: 'retentionElapsed', after, before })])).toEqual([
       `Events ${span} may be missing (the stored position was older than Salesforce keeps events)`
+    ]);
+    expect(lines([gap({ reason: 'notCapturing', after, before })])).toEqual([
+      `Events ${span} may be missing (nothing was capturing, and live capture never fetches earlier events)`
     ]);
     expect(lines([gap({ reason: 'orgChanged', after, before })])).toEqual([
       `Events ${span} may be missing (this username now points to another org)`

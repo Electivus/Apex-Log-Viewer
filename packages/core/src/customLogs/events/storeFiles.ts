@@ -84,6 +84,7 @@ const PARTITION_FILE = /^(\d{2})\.([0-9a-f]{8})\.ndjson$/;
 const GAP_FILE = /^gaps\.([0-9a-f]{8})\.ndjson$/;
 const CURSOR_TEXT = /^[a-z][a-z0-9]*:[0-9A-Za-z]+$/;
 const GAP_REASON_TABLE = {
+  notCapturing: true,
   cursorRejected: true,
   retentionElapsed: true,
   orgChanged: true,

@@ -14,19 +14,12 @@ import { SfError } from '@salesforce/core';
 // nothing else; everything the person needs to know about the run goes to stderr.
 
 const outcomeSentence = {
-  quiet: 'Stopped: the stream went quiet.',
   timeLimit: 'Stopped: the time limit passed.',
-  budget: 'Stopped: the delivery budget is spent. Run the command again to continue from the stored position.',
+  budget: 'Stopped: the delivery budget is spent.',
   aborted: 'Stopped.',
   capturedElsewhere: 'Not captured here: another process holds this source.',
-  needsInitial: 'Nothing was captured: this project has no stored position yet.'
+  notStarted: 'Not started: nothing was subscribed.'
 } as const satisfies Record<CustomLogCaptureOutcome, string>;
-
-const catchUpSentence = {
-  position: 'Catching up from the stored position.',
-  retained: 'Replaying the events Salesforce still retains.',
-  new: 'Waiting for new events.'
-} as const satisfies Record<Extract<CustomLogCaptureState, { state: 'catchingUp' }>['from'], string>;
 
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
@@ -44,12 +37,8 @@ export function stateLine(state: CustomLogCaptureState): string | undefined {
       const { surface, pid, host } = state.holder;
       return `Another ${surface} process (pid ${pid} on ${host}) is capturing this source. Standing by; its rows print here.`;
     }
-    case 'catchingUp':
-      return catchUpSentence[state.from];
     case 'live':
-      return state.basis === 'quiet'
-        ? 'Live. The stream went quiet, so the backlog is probably done; Salesforce sends no end marker.'
-        : 'Live.';
+      return 'Live. Receiving events published from now on; earlier events are never fetched.';
     case 'reconnecting':
       return `Reconnecting (attempt ${state.attempt}, cause: ${state.cause}).`;
     case 'stopped':
@@ -132,7 +121,7 @@ const nextSteps = {
     'The message names the file or directory that cannot be used.'
   ],
   CUSTOM_LOG_DELIVERY_LIMIT: [
-    'The org spent its daily platform event delivery allocation. Run the command again later: capture resumes from the stored position.'
+    'The org spent its daily platform event delivery allocation. Run the command again later: capture receives the events published from then on.'
   ],
   CUSTOM_LOG_CLIENT_LIMIT: [
     'The org has too many concurrent streaming clients. Close other subscribers, then run the command again.'
@@ -140,7 +129,7 @@ const nextSteps = {
   CUSTOM_LOG_SUBSCRIBE_FORBIDDEN: [
     'The user needs Read access to the platform event object. Grant it with a permission set, or pass another --target-org.'
   ],
-  CUSTOM_LOG_CAPTURE_FAILED: ['Run the command again: capture resumes from the stored position.']
+  CUSTOM_LOG_CAPTURE_FAILED: ['Run the command again to capture the events published from then on.']
 } as const satisfies Record<string, readonly string[]>;
 
 const isRejectionCode = (code: string): code is keyof typeof nextSteps => Object.hasOwn(nextSteps, code);

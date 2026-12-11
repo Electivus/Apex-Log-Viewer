@@ -26,21 +26,12 @@ function describe({ sourceLabel, capture }: CustomLogsCaptureStatus): Described 
           sourceLabel
         )
       );
-    case 'catchingUp':
-      return described(
-        localize('customLogs.status.catchingUp', 'Catching up'),
-        localize(
-          'customLogs.status.catchingUp.detail',
-          'Loading events of {0} that were published earlier.',
-          sourceLabel
-        )
-      );
     case 'live':
       return described(
         localize('customLogs.status.live', 'Live'),
         localize(
           'customLogs.status.live.detail',
-          'Capturing {0}. Each new event counts against the org daily delivery allocation.',
+          'Capturing new events of {0}. Each one counts against the org daily delivery allocation; earlier events are never fetched.',
           sourceLabel
         )
       );

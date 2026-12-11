@@ -101,9 +101,9 @@ function setup(store: EventStore, options: Partial<Omit<DepsOptions, 'store'>> =
 }
 
 // ---------------------------------------------------------------------------------------------
-// start point, durable resume, first use
+// live only: start, prepareOnly, the gaps nothing captured
 
-test('a drain resumes after the stored cursor, stores what follows exactly, and ends quiet', async () => {
+test('a run without follow subscribes to new events, stores what arrives, and ends timeLimit at its bound', async () => {
   await withProject(async root => {
     const store = openStore(root);
     await seedCheckpoint(store, [busEvent(1), busEvent(2)]);
@@ -112,12 +112,6 @@ test('a drain resumes after the stored cursor, stores what follows exactly, and 
 
     const done = hub.watch(store.location, w.watcher, deps);
     const attempt = await transport.opened(0);
-    assert.deepEqual(attempt.from, { kind: 'after', cursor: cursorOf(2) });
-    assert.equal(
-      attempt.durableCursor(),
-      cursorOf(2),
-      'before the first flush the run answers with the stored position'
-    );
     attempt.subscribed();
     attempt.events(busEvent(3), busEvent(4), busEvent(5));
     await clock.advance(250);
@@ -125,12 +119,11 @@ test('a drain resumes after the stored cursor, stores what follows exactly, and 
       async () => (await checkpointCursor(store)) === cursorOf(5),
       'the checkpoint at the last delivered event'
     );
-    await until(() => attempt.durableCursor() === cursorOf(5), 'the adapter to resume from the flushed position');
     await until(() => w.rows().length === 3, 'the stored rows to reach the watcher');
-    await clock.advance(10_000);
+    await clock.advance(120_000);
 
     const result = resultOf(await settledOf(done));
-    assert.equal(result.outcome, 'quiet');
+    assert.equal(result.outcome, 'timeLimit');
     assert.equal(result.delivered, 3);
     assert.equal(result.stored, 3);
     assert.deepEqual(
@@ -138,33 +131,42 @@ test('a drain resumes after the stored cursor, stores what follows exactly, and 
       { remaining: 10_000, max: 25_000, budget: 5_000 },
       'the result reports what /limits said when the run prepared'
     );
-    assert.deepEqual(result.newGaps, []);
-    assert.equal(result.store.state, 'captured');
-    assert.equal(result.store.state === 'captured' ? result.store.newest : undefined, busEvent(5).createdDate);
+    assert.deepEqual(
+      result.newGaps.map(gap => [gap.reason, gap.after]),
+      [['notCapturing', busEvent(2).createdDate]],
+      'what was published between the stored history and this subscription is a gap, never a backlog'
+    );
+    assert.equal(
+      result.store.state === 'captured' ? result.store.gaps[0]?.before : undefined,
+      busEvent(3).createdDate,
+      'the first stored event closes it'
+    );
     assert.equal((await readStored(store)).length, 5);
     assert.deepEqual(w.rows(), ['message 3', 'message 4', 'message 5']);
-    assert.deepEqual(w.states(), ['connecting', 'catchingUp', 'live'], 'a watcher that left is not told about the end');
+    assert.deepEqual(w.states(), ['connecting', 'live'], 'a watcher that left is not told about the end');
   });
 });
 
-test('needsInitial writes the describe and reads the allowance but subscribes nothing', async () => {
+test('prepareOnly writes the describe and reads the allowance but subscribes nothing and opens no gap', async () => {
   await withProject(async root => {
     const store = openStore(root);
+    await seedCheckpoint(store, [busEvent(1)]);
     const { transport, deps, hub } = setup(store, { allowance: { remaining: 8_412, max: 10_000 } });
-    const w = watcher({ follow: true, initial: 'none' });
+    const w = watcher({ follow: true, prepareOnly: true });
 
     const result = resultOf(await settledOf(hub.watch(store.location, w.watcher, deps)));
 
-    assert.equal(result.outcome, 'needsInitial');
+    assert.equal(result.outcome, 'notStarted');
     assert.equal(transport.attempts.length, 0);
     assert.equal(deps.calls.describes, 1);
     assert.equal(deps.calls.allowances, 1);
     assert.equal((await store.describe())?.name, 'App_Log__e');
-    assert.equal(result.store.state, 'notCaptured');
+    assert.deepEqual(result.newGaps, []);
+    assert.deepEqual(result.store.state === 'captured' ? result.store.gaps : undefined, []);
     assert.deepEqual(result.allowance, { remaining: 8_412, max: 10_000, budget: 4_206 });
     const last = w.updates[w.updates.length - 1]!;
     assert.deepEqual(last.allowance, { remaining: 8_412, max: 10_000, budget: 4_206 });
-    assert.deepEqual(last.capture, { state: 'stopped', outcome: 'needsInitial' });
+    assert.deepEqual(last.capture, { state: 'stopped', outcome: 'notStarted' });
     assert.deepEqual(
       deps.calls.runEvents.map(event => event.type === 'start' && event.from),
       ['none', false]
@@ -177,168 +179,104 @@ test('an allowance /limits could not give falls back to the default budget and r
   await withProject(async root => {
     const store = openStore(root);
     const { deps, hub } = setup(store, { allowance: undefined });
-    const w = watcher({ follow: false, initial: 'none' });
+    const w = watcher({ follow: false, prepareOnly: true });
     const result = resultOf(await settledOf(hub.watch(store.location, w.watcher, deps)));
     assert.deepEqual(w.updates[w.updates.length - 1]!.allowance, { budget: 5_000 });
     assert.deepEqual(result.allowance, { budget: 5_000 });
   });
 });
 
-for (const initial of ['new', 'retained'] as const) {
-  test(`a first run with initial ${initial} subscribes ${initial === 'new' ? 'from the end' : 'to everything Salesforce keeps'}`, async () => {
-    await withProject(async root => {
-      const store = openStore(root);
-      const { transport, deps, hub } = setup(store);
-      const w = watcher({ follow: true, initial });
-      const done = hub.watch(store.location, w.watcher, deps);
-      const attempt = await transport.opened(0);
-      assert.deepEqual(attempt.from, { kind: initial });
-      assert.equal(attempt.durableCursor(), undefined);
-      w.abort();
-      assert.equal(resultOf(await settledOf(done)).outcome, 'aborted');
-    });
-  });
-}
-
-test('a checkpoint of another org records an orgChanged gap before it subscribes, and starts as a first run', async () => {
+test('a first run opens no gap: the store starts with its subscription', async () => {
   await withProject(async root => {
     const store = openStore(root);
-    await seedCheckpoint(store, [busEvent(1)], { orgId: '00D000000000009AAA' });
-    const snapshots: Awaited<ReturnType<EventStore['coverage']>>[] = [];
-    const transport = fakeTransport({ onOpen: async () => void snapshots.push(await store.coverage()) });
-    const { deps, hub } = setup(store, { transport });
-    const w = watcher({ follow: true, initial: 'retained' });
+    const { transport, deps, hub } = setup(store);
+    const w = watcher({ follow: true });
     const done = hub.watch(store.location, w.watcher, deps);
     const attempt = await transport.opened(0);
-
-    assert.deepEqual(attempt.from, { kind: 'retained' });
-    const [snapshot] = snapshots;
-    assert.equal(snapshot?.state === 'captured' ? snapshot.gaps[0]?.reason : undefined, 'orgChanged');
+    attempt.subscribed();
     w.abort();
     const result = resultOf(await settledOf(done));
+    assert.equal(result.outcome, 'aborted');
+    assert.deepEqual(result.newGaps, []);
     assert.deepEqual(
-      result.newGaps.map(gap => gap.reason),
-      ['orgChanged']
+      deps.calls.runEvents.map(event => event.type === 'start' && event.from),
+      ['new', false]
     );
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// gaps
-
-test('a rejected cursor writes the gap before the retained resubscribe, closes it at the first newer stored event, and counts the overlap as delivered', async () => {
-  await withProject(async root => {
-    const store = openStore(root);
-    await seedCheckpoint(store, [busEvent(1), busEvent(2)]);
-    ageStoredFiles(store);
-    const snapshots: Awaited<ReturnType<EventStore['coverage']>>[] = [];
-    const transport = fakeTransport({ onOpen: async () => void snapshots.push(await store.coverage()) });
-    const { clock, deps, hub } = setup(store, { transport });
-    const w = watcher({ follow: false });
-
-    const done = hub.watch(store.location, w.watcher, deps);
-    const first = await transport.opened(0);
-    first.subscribed();
-    first.fail({ kind: 'cursorRejected' });
-    const retained = await transport.opened(1);
-
-    assert.deepEqual(retained.from, { kind: 'retained' });
-    assert.equal(retained.durableCursor(), undefined, 'a rejected position is forgotten');
-    const [before, atRetry] = snapshots;
-    assert.deepEqual(before?.state === 'captured' ? before.gaps : undefined, []);
-    assert.deepEqual(
-      atRetry?.state === 'captured'
-        ? atRetry.gaps.map(({ reason, after, before: closed }) => ({ reason, after, closed }))
-        : undefined,
-      [{ reason: 'cursorRejected', after: busEvent(2).createdDate, closed: undefined }],
-      'the gap is on disk when the resubscribe happens'
-    );
-
-    retained.subscribed();
-    retained.events(busEvent(1), busEvent(2), busEvent(3));
-    await clock.advance(250);
-    await until(
-      async () => (await checkpointCursor(store)) === cursorOf(3),
-      'the checkpoint at the retained replay tail'
-    );
-    await clock.advance(10_000);
-
-    const result = resultOf(await settledOf(done));
-    assert.equal(result.delivered, 3, 'the overlap was delivered and paid for');
-    assert.equal(result.stored, 1, 'the store dropped the two it held');
-    assert.deepEqual(
-      result.newGaps.map(gap => [gap.reason, gap.after]),
-      [['cursorRejected', busEvent(2).createdDate]]
-    );
-    assert.equal(result.store.state === 'captured' ? result.store.gaps[0]?.before : undefined, busEvent(3).createdDate);
-    assert.deepEqual(w.states(), ['connecting', 'catchingUp', 'reconnecting', 'catchingUp', 'live']);
-  });
-});
-
-test('a rejected cursor whose replay delivers only stored events shows a watcher the open gap, and the next stored event closes it', async () => {
-  await withProject(async root => {
-    const store = openStore(root);
-    await seedCheckpoint(store, [busEvent(1), busEvent(2)]);
-    const { clock, transport, deps, hub } = setup(store);
-    const w = watcher({ follow: true });
-    const open = ['cursorRejected', busEvent(2).createdDate, undefined];
-
-    const done = hub.watch(store.location, w.watcher, deps);
-    const first = await transport.opened(0);
-    first.subscribed();
-    first.fail({ kind: 'cursorRejected' });
-    const retained = await transport.opened(1);
-    assert.deepEqual(gapsOnScreen(w), [open], 'the gap shows before the replay starts');
-
-    retained.subscribed();
-    retained.events(busEvent(1), busEvent(2, { cursor: 1_004 }));
-    await clock.advance(250);
-    await until(async () => (await checkpointCursor(store)) === cursorOf(4), 'the checkpoint at the replay tail');
-    await clock.advance(10_000);
-    await until(() => w.states().at(-1) === 'live', 'the run to go live');
-    assert.deepEqual(w.rows(), [], 'the replay stored nothing new');
-    assert.deepEqual(gapsOnScreen(w), [open], 'and the gap still shows');
-
-    retained.events(busEvent(3));
-    await clock.advance(250);
-    await until(() => w.rows().length === 1, 'the newer event to reach the watcher');
-    assert.deepEqual(gapsOnScreen(w), [['cursorRejected', busEvent(2).createdDate, busEvent(3).createdDate]]);
-    w.abort();
-    await settledOf(done);
-  });
-});
-
-for (const [reason, seed, lateMs] of [
-  ['retentionElapsed', {}, 73 * HOUR],
-  ['orgChanged', { orgId: '00D000000000009AAA' }, 0]
+for (const [reason, seed] of [
+  ['notCapturing', {}],
+  ['orgChanged', { orgId: '00D000000000009AAA' }]
 ] as const) {
-  test(`the ${reason} gap decided at start reaches a watcher before any event is stored`, async () => {
+  test(`the ${reason} gap decided at start is on disk before the subscribe and reaches a watcher before any event is stored`, async () => {
     await withProject(async root => {
       const store = openStore(root);
       await seedCheckpoint(store, [busEvent(1), busEvent(2)], seed);
-      const { transport, deps, hub } = setup(store, { clock: new ManualClock(Date.now() + lateMs) });
-      const w = watcher({ follow: true, initial: 'retained' });
+      const snapshots: Awaited<ReturnType<EventStore['coverage']>>[] = [];
+      const transport = fakeTransport({ onOpen: async () => void snapshots.push(await store.coverage()) });
+      const { deps, hub } = setup(store, { transport });
+      const w = watcher({ follow: true });
 
       const done = hub.watch(store.location, w.watcher, deps);
       await transport.opened(0);
 
+      const [snapshot] = snapshots;
+      assert.deepEqual(snapshot?.state === 'captured' ? snapshot.gaps.map(gap => [gap.reason, gap.after]) : undefined, [
+        [reason, busEvent(2).createdDate]
+      ]);
       assert.deepEqual(gapsOnScreen(w), [[reason, busEvent(2).createdDate, undefined]]);
       w.abort();
-      await settledOf(done);
+      assert.deepEqual(
+        resultOf(await settledOf(done)).newGaps.map(gap => gap.reason),
+        [reason]
+      );
     });
   });
 }
 
-test('an unreadable delivery that nothing follows shows a watcher its gap', async () => {
+test('a resubscribe after a drop opens a notCapturing gap after the last stored event, and the next stored event closes it', async () => {
   await withProject(async root => {
     const store = openStore(root);
-    await seedCheckpoint(store, [busEvent(1), busEvent(2)]);
-    const { transport, deps, hub } = setup(store);
+    const { clock, transport, deps, hub } = setup(store);
     const w = watcher({ follow: true });
 
     const done = hub.watch(store.location, w.watcher, deps);
     const attempt = await transport.opened(0);
     attempt.subscribed();
+    attempt.events(busEvent(1));
+    await clock.advance(250);
+    await until(() => w.rows().length === 1, 'the first event to reach the watcher');
+    assert.deepEqual(gapsOnScreen(w), []);
+
+    attempt.emit({ type: 'down' });
+    attempt.emit({ type: 'up' });
+    attempt.subscribed();
+    await until(() => gapsOnScreen(w).length === 1, 'the gap to reach the watcher');
+    assert.deepEqual(gapsOnScreen(w), [['notCapturing', busEvent(1).createdDate, undefined]]);
+
+    attempt.events(busEvent(2));
+    await clock.advance(250);
+    await until(() => w.rows().length === 2, 'the next event to reach the watcher');
+    assert.deepEqual(gapsOnScreen(w), [['notCapturing', busEvent(1).createdDate, busEvent(2).createdDate]]);
+    assert.deepEqual(w.states(), ['connecting', 'live', 'reconnecting', 'live']);
+    w.abort();
+    assert.equal(resultOf(await settledOf(done)).newGaps.length, 1);
+  });
+});
+
+test('an unreadable delivery that nothing follows shows a watcher its gap', async () => {
+  await withProject(async root => {
+    const store = openStore(root);
+    const { clock, transport, deps, hub } = setup(store);
+    const w = watcher({ follow: true });
+
+    const done = hub.watch(store.location, w.watcher, deps);
+    const attempt = await transport.opened(0);
+    attempt.subscribed();
+    attempt.events(busEvent(1));
+    await clock.advance(250);
+    await until(() => w.rows().length === 1, 'the first event to reach the watcher');
     attempt.emit({ type: 'malformed' });
 
     await until(async () => {
@@ -346,169 +284,30 @@ test('an unreadable delivery that nothing follows shows a watcher its gap', asyn
       return coverage.state === 'captured' && coverage.gaps.length === 1;
     }, 'the gap on disk');
     await until(() => gapsOnScreen(w).length === 1, 'the gap to reach the watcher');
-    assert.deepEqual(gapsOnScreen(w), [['malformedEvent', busEvent(2).createdDate, undefined]]);
+    assert.deepEqual(gapsOnScreen(w), [['malformedEvent', busEvent(1).createdDate, undefined]]);
     w.abort();
     await settledOf(done);
   });
 });
 
-test('a rejected cursor drops the replayed events of the whole retention window, across a day boundary', async () => {
-  await withProject(async root => {
-    const now = Date.parse('2026-10-31T00:20:00.000Z');
-    const held = [
-      busEvent(1, { createdMs: now - 71 * HOUR - 50 * 60_000 }),
-      busEvent(2, { createdMs: now - 40 * 60_000 }),
-      busEvent(3, { createdMs: now - 10 * 60_000 })
-    ];
-    const store = openStore(root);
-    await seedCheckpoint(store, held);
-    ageStoredFiles(store);
-    const { clock, transport, deps, hub } = setup(store, { clock: new ManualClock(now) });
-    const w = watcher({ follow: false });
-
-    const done = hub.watch(store.location, w.watcher, deps);
-    const first = await transport.opened(0);
-    first.subscribed();
-    first.fail({ kind: 'cursorRejected' });
-    const retained = await transport.opened(1);
-    retained.subscribed();
-    retained.events(...held, busEvent(4, { createdMs: now - 60_000 }));
-    await clock.advance(250);
-    await until(async () => (await checkpointCursor(store)) === cursorOf(4), 'the checkpoint at the replay tail');
-    await clock.advance(10_000);
-
-    const result = resultOf(await settledOf(done));
-    assert.equal(result.delivered, 4);
-    assert.equal(result.stored, 1, 'only the event the store did not hold');
-    assert.equal(storedLines(store), 4, 'one line per event on disk');
-  });
-});
-
-test('a rejected cursor whose recovery brings nothing leaves the gap open and advances nothing', async () => {
+test('a gap found open at start is not new', async () => {
   await withProject(async root => {
     const store = openStore(root);
     await seedCheckpoint(store, [busEvent(1), busEvent(2)]);
-    const before = await store.checkpoint();
-    const advanced: string[] = [];
-    const guarded = instrumentStore(store, { advanced: cursor => advanced.push(cursor) });
-    const { clock, transport, deps, hub } = setup(guarded);
-    const w = watcher({ follow: false });
 
-    const done = hub.watch(guarded.location, w.watcher, deps);
-    const first = await transport.opened(0);
-    first.subscribed();
-    first.fail({ kind: 'cursorRejected' });
-    const retained = await transport.opened(1);
-    retained.subscribed();
-    await clock.advance(120_000);
-
-    const result = resultOf(await settledOf(done));
-    assert.equal(result.outcome, 'quiet', 'the drain waited its whole bound for a first event that never came');
-    assert.equal(result.delivered, 0);
-    assert.deepEqual(
-      result.store.state === 'captured' ? result.store.gaps.map(gap => [gap.reason, gap.after, gap.before]) : undefined,
-      [['cursorRejected', busEvent(2).createdDate, undefined]]
-    );
-    assert.deepEqual(advanced, [], 'no position, so no clean-end advance');
-    assert.deepEqual(await store.checkpoint(), before);
-  });
-});
-
-test('a rejected resubscribe after the first checkpoint opens the same gap and falls back to retained', async () => {
-  await withProject(async root => {
-    const store = openStore(root);
-    await seedCheckpoint(store, [busEvent(1), busEvent(2)]);
-    const snapshots: Awaited<ReturnType<EventStore['coverage']>>[] = [];
-    const transport = fakeTransport({ onOpen: async () => void snapshots.push(await store.coverage()) });
-    const { clock, deps, hub } = setup(store, { transport });
-    const w = watcher({ follow: true });
-
-    const done = hub.watch(store.location, w.watcher, deps);
-    const first = await transport.opened(0);
-    first.subscribed();
-    first.events(busEvent(3));
-    await clock.advance(250);
-    await until(async () => (await checkpointCursor(store)) === cursorOf(3), 'the first checkpoint of the run');
-    first.fail({ kind: 'cursorRejected' });
-    const retained = await transport.opened(1);
-
-    assert.deepEqual(retained.from, { kind: 'retained' });
-    const atRetry = snapshots[1];
-    assert.deepEqual(
-      atRetry?.state === 'captured' ? atRetry.gaps.map(gap => [gap.reason, gap.after]) : undefined,
-      [['cursorRejected', busEvent(3).createdDate]],
-      'the gap starts after the newest event the run itself stored'
-    );
-    w.abort();
-    assert.equal(resultOf(await settledOf(done)).newGaps.length, 1);
-  });
-});
-
-test('a second rejected cursor in one run fails it with CUSTOM_LOG_CAPTURE_FAILED', async () => {
-  await withProject(async root => {
-    const store = openStore(root);
-    await seedCheckpoint(store, [busEvent(1), busEvent(2)]);
-    const { clock, transport, deps, hub } = setup(store);
-    const w = watcher({ follow: true });
-
-    const settled = settledOf(hub.watch(store.location, w.watcher, deps));
-    const first = await transport.opened(0);
-    first.subscribed();
-    first.fail({ kind: 'cursorRejected' });
-    const retained = await transport.opened(1);
-    retained.subscribed();
-    retained.events(busEvent(3));
-    await clock.advance(250);
-    await until(
-      async () => (await checkpointCursor(store)) === cursorOf(3),
-      'the checkpoint after the retained replay'
-    );
-    retained.fail({ kind: 'cursorRejected' });
-
-    const error = errorOf(await settled);
-    assert.equal(error.code, 'CUSTOM_LOG_CAPTURE_FAILED');
-    assert.match(error.message, /retained replay/);
-    const last = w.updates[w.updates.length - 1]!;
-    assert.equal(last.capture.state, 'failed');
-    assert.deepEqual(
-      deps.calls.runEvents.map(event => (event.type === 'end' ? [event.outcome, event.code, event.gaps] : event.from)),
-      ['position', ['failed', 'CUSTOM_LOG_CAPTURE_FAILED', 1]]
-    );
-    await openWriter(store);
-  });
-});
-
-test('a gap found open at start is not new, whether the start decides it again or not', async () => {
-  await withProject(async root => {
-    const store = openStore(root);
-    await seedCheckpoint(store, [busEvent(1), busEvent(2)]);
-    const stale = () => new ManualClock(Date.now() + 73 * HOUR);
-
-    const snapshots: Awaited<ReturnType<EventStore['coverage']>>[] = [];
-    const first = fakeTransport({ onOpen: async () => void snapshots.push(await store.coverage()) });
-    const run1 = setup(store, { clock: stale(), transport: first });
+    const first = fakeTransport();
+    const run1 = setup(store, { transport: first });
     const w1 = watcher({ follow: true });
     const done1 = run1.hub.watch(store.location, w1.watcher, run1.deps);
-    const attempt1 = await first.opened(0);
-    const durable = snapshots[0];
-    assert.deepEqual(
-      durable?.state === 'captured' ? durable.gaps.map(gap => gap.reason) : undefined,
-      ['retentionElapsed'],
-      'the retention gap is durable before the first subscribe'
-    );
-    assert.deepEqual(
-      attempt1.from,
-      { kind: 'after', cursor: cursorOf(2) },
-      'the server is still asked, from the stored cursor'
-    );
+    await first.opened(0);
     w1.abort();
     assert.deepEqual(
       resultOf(await settledOf(done1)).newGaps.map(gap => gap.reason),
-      ['retentionElapsed']
+      ['notCapturing']
     );
 
     const second = fakeTransport();
-    const run2 = setup(store, { clock: stale(), transport: second });
+    const run2 = setup(store, { transport: second });
     const w2 = watcher({ follow: true });
     const done2 = run2.hub.watch(store.location, w2.watcher, run2.deps);
     await second.opened(0);
@@ -536,7 +335,7 @@ test('a row reaches a watcher only after the append that stores it resolved', as
       appended: () => log.push('append resolved')
     });
     const { clock, transport, deps, hub } = setup(guarded);
-    const w = watcher({ follow: true, initial: 'new' });
+    const w = watcher({ follow: true });
 
     const done = hub.watch(guarded.location, w.watcher, deps);
     const attempt = await transport.opened(0);
@@ -573,7 +372,7 @@ test('flushes are single-flight: advance calls land in the order append calls co
       advance: cursor => void log.push(`advance ${cursor}`)
     });
     const { clock, transport, deps, hub } = setup(guarded);
-    const w = watcher({ follow: true, initial: 'new' });
+    const w = watcher({ follow: true });
 
     const done = hub.watch(guarded.location, w.watcher, deps);
     const attempt = await transport.opened(0);
@@ -607,7 +406,7 @@ test('a flush that finds the queue drained advances nothing', async () => {
     const advanced: string[] = [];
     const guarded = instrumentStore(store, { advance: cursor => void advanced.push(cursor) });
     const { clock, transport, deps, hub } = setup(guarded);
-    const w = watcher({ follow: true, initial: 'new' });
+    const w = watcher({ follow: true });
 
     const done = hub.watch(guarded.location, w.watcher, deps);
     const attempt = await transport.opened(0);
@@ -619,7 +418,11 @@ test('a flush that finds the queue drained advances nothing', async () => {
     const result = resultOf(await settledOf(done));
 
     assert.equal(result.outcome, 'aborted');
-    assert.deepEqual(advanced, [cursorOf(1)], 'the stop-time flush found nothing queued, and the run was not live');
+    assert.deepEqual(
+      advanced,
+      [cursorOf(1), cursorOf(1)],
+      'the stop-time flush found nothing queued; the clean end re-sends the last flush'
+    );
   });
 });
 
@@ -636,7 +439,7 @@ test('an abort during a flush still stores and checkpoints the batch, and the ch
       };
       const guarded = instrumentStore(store, gated === 'append' ? { append: hold } : { advance: hold });
       const { clock, transport, deps, hub } = setup(guarded);
-      const w = watcher({ follow: true, initial: 'new' });
+      const w = watcher({ follow: true });
 
       const settled = settledOf(hub.watch(guarded.location, w.watcher, deps));
       const attempt = await transport.opened(0);
@@ -661,7 +464,7 @@ test('an abort during a flush still stores and checkpoints the batch, and the ch
   }
 });
 
-test('a duplicate-only batch stores nothing but still moves the resume point', async () => {
+test('a duplicate-only batch stores nothing but still moves the checkpoint', async () => {
   await withProject(async root => {
     const store = openStore(root);
     await seedCheckpoint(store, [busEvent(1), busEvent(2)]);
@@ -698,7 +501,7 @@ for (const [label, batches] of [
     ]
   ]
 ] as const) {
-  test(`a replay of new older events, then stored newer ones in ${label}, leaves lastEvent at the event of the cursor`, async () => {
+  test(`new older events, then stored newer ones in ${label}, leave lastEvent at the newest stored event`, async () => {
     await withProject(async root => {
       const store = openStore(root);
       await seedCheckpoint(store, [busEvent(10), busEvent(11)]);
@@ -706,10 +509,7 @@ for (const [label, batches] of [
       const w = watcher({ follow: true });
 
       const done = hub.watch(store.location, w.watcher, deps);
-      const first = await transport.opened(0);
-      first.subscribed();
-      first.fail({ kind: 'cursorRejected' });
-      const retained = await transport.opened(1);
+      const retained = await transport.opened(0);
       retained.subscribed();
       for (const batch of batches) {
         retained.events(...batch);
@@ -747,77 +547,10 @@ test('a late older event does not move lastEvent back', async () => {
   });
 });
 
-async function storeWithoutAdvancing(store: EventStore, events: readonly BusEvent[]): Promise<void> {
-  const writer = await openWriter(store);
-  await writer.append(events);
-  await writer.release();
-}
-
-async function abortRetainedReplayWhileCatchingUp(store: EventStore, now: number, events: BusEvent[]): Promise<void> {
-  const { clock, transport, deps, hub } = setup(store, { clock: new ManualClock(now) });
-  const w = watcher({ follow: true, initial: 'retained' });
-  const done = hub.watch(store.location, w.watcher, deps);
-  const attempt = await transport.opened(0);
-  attempt.subscribed();
-  attempt.events(...events);
-  await clock.advance(250);
-  await until(
-    async () => (await checkpointCursor(store)) === events.at(-1)!.cursor,
-    'the checkpoint at the replay tail'
-  );
-  w.abort();
-  await settledOf(done);
-}
-
-test('a replay that ends in stored events does not open a false retention gap on the next run', async () => {
-  await withProject(async root => {
-    const now = Date.now();
-    const newer = busEvent(2, { createdMs: now - HOUR });
-    const store = openStore(root);
-    await storeWithoutAdvancing(store, [newer]);
-    await abortRetainedReplayWhileCatchingUp(store, now, [busEvent(1, { createdMs: now - 73 * HOUR }), newer]);
-
-    const { transport, deps, hub } = setup(store, { clock: new ManualClock(now) });
-    const w = watcher({ follow: true });
-    const done = hub.watch(store.location, w.watcher, deps);
-    await transport.opened(0);
-    w.abort();
-
-    assert.deepEqual(resultOf(await settledOf(done)).newGaps, [], 'the store holds events from an hour ago');
-  });
-});
-
-test('a replay that ends in stored events gives the next gap the newest stored time', async () => {
-  await withProject(async root => {
-    const now = Date.now();
-    const newer = busEvent(2, { createdMs: now - HOUR });
-    const store = openStore(root);
-    await storeWithoutAdvancing(store, [newer]);
-    await abortRetainedReplayWhileCatchingUp(store, now, [busEvent(1, { createdMs: now - 40 * HOUR }), newer]);
-
-    const { transport, deps, hub } = setup(store, { clock: new ManualClock(now) });
-    const w = watcher({ follow: true });
-    const done = hub.watch(store.location, w.watcher, deps);
-    const first = await transport.opened(0);
-    first.subscribed();
-    first.fail({ kind: 'cursorRejected' });
-    await transport.opened(1);
-    w.abort();
-
-    assert.deepEqual(
-      resultOf(await settledOf(done)).newGaps.map(gap => [gap.reason, gap.after]),
-      [['cursorRejected', newer.createdDate]],
-      'events after the newest stored one may be missing, not events after the older one'
-    );
-  });
-});
-
 // ---------------------------------------------------------------------------------------------
-// clean end and drain bound
+// clean end and time bound
 
-const updatedAtOf = async (store: EventStore) => (await store.checkpoint())?.updatedAt;
-
-test('the clean end of a live run that stored nothing re-sends the position seeded from the checkpoint, with the coverage it proved', async () => {
+test('the clean end of a live run that stored nothing re-sends the stored position, with the coverage it proved', async () => {
   await withProject(async root => {
     const store = openStore(root);
     await seedCheckpoint(store, [busEvent(1), busEvent(2)]);
@@ -829,10 +562,10 @@ test('the clean end of a live run that stored nothing re-sends the position seed
     const done = hub.watch(store.location, w.watcher, deps);
     const attempt = await transport.opened(0);
     attempt.subscribed();
-    await clock.advance(15_000);
+    await clock.advance(120_000);
     const result = resultOf(await settledOf(done));
 
-    assert.equal(result.outcome, 'quiet');
+    assert.equal(result.outcome, 'timeLimit');
     const after = await store.checkpoint();
     assert.ok(after && seeded && after.updatedAt > seeded.updatedAt, 'updatedAt moved');
     assert.ok(
@@ -845,7 +578,25 @@ test('the clean end of a live run that stored nothing re-sends the position seed
       { ...seeded, updatedAt: '', writer: '', coveredUntil: '' },
       'and nothing else did'
     );
-    assert.equal(result.store.state === 'captured' ? result.store.lastCaptureAt : undefined, after.updatedAt);
+  });
+});
+
+test("a run of another org never re-sends that org's position", async () => {
+  await withProject(async root => {
+    const store = openStore(root);
+    await seedCheckpoint(store, [busEvent(1), busEvent(2)], { orgId: '00D000000000009AAA' });
+    const advanced: string[] = [];
+    const guarded = instrumentStore(store, { advanced: cursor => void advanced.push(cursor) });
+    const { clock, transport, deps, hub } = setup(guarded);
+    const w = watcher({ follow: false });
+
+    const done = hub.watch(guarded.location, w.watcher, deps);
+    const attempt = await transport.opened(0);
+    attempt.subscribed();
+    await clock.advance(120_000);
+
+    assert.equal(resultOf(await settledOf(done)).outcome, 'timeLimit');
+    assert.deepEqual(advanced, []);
   });
 });
 
@@ -864,8 +615,8 @@ test('a flush followed by a clean end re-sends that flush, not the checkpoint re
     attempt.events(busEvent(3));
     await clock.advance(250);
     await until(async () => (await checkpointCursor(store)) === cursorOf(3), 'the flush');
-    await clock.advance(10_000);
-    resultOf(await settledOf(done));
+    await clock.advance(120_000);
+    assert.equal(resultOf(await settledOf(done)).outcome, 'timeLimit');
 
     assert.deepEqual(advanced, [cursorOf(3), cursorOf(3)]);
     const final = await store.checkpoint();
@@ -873,83 +624,7 @@ test('a flush followed by a clean end re-sends that flush, not the checkpoint re
   });
 });
 
-test('an abort while catching up leaves updatedAt alone, and an abort once live refreshes it', async () => {
-  await withProject(async root => {
-    const store = openStore(root);
-    await seedCheckpoint(store, [busEvent(1), busEvent(2)]);
-    const seeded = await updatedAtOf(store);
-    await tick();
-
-    const catching = setup(store);
-    const w1 = watcher({ follow: true });
-    const done1 = catching.hub.watch(store.location, w1.watcher, catching.deps);
-    const a1 = await catching.transport.opened(0);
-    a1.subscribed();
-    w1.abort();
-    assert.equal(resultOf(await settledOf(done1)).outcome, 'aborted');
-    assert.equal(await updatedAtOf(store), seeded, 'undelivered backlog may remain, so nothing is confirmed');
-
-    const live = setup(store);
-    const w2 = watcher({ follow: true });
-    const done2 = live.hub.watch(store.location, w2.watcher, live.deps);
-    const a2 = await live.transport.opened(0);
-    a2.subscribed();
-    await live.clock.advance(15_000);
-    assert.ok(w2.states().includes('live'));
-    w2.abort();
-    resultOf(await settledOf(done2));
-    const refreshed = await updatedAtOf(store);
-    assert.ok(seeded !== undefined && refreshed !== undefined && refreshed > seeded);
-  });
-});
-
-test('a drain over a day-old cursor on a quiet stream waits its whole bound, ends quiet, and refreshes updatedAt', async () => {
-  await withProject(async root => {
-    const store = openStore(root);
-    await seedCheckpoint(store, [busEvent(1), busEvent(2)]);
-    const seeded = await updatedAtOf(store);
-    await tick();
-    const clock = new ManualClock(Date.now() + 24 * HOUR);
-    const { transport, deps, hub } = setup(store, { clock });
-    const w = watcher({ follow: false });
-
-    let finished = false;
-    const done = settledOf(hub.watch(store.location, w.watcher, deps)).then(settled => ((finished = true), settled));
-    const attempt = await transport.opened(0);
-    attempt.subscribed();
-    await clock.advance(119_999);
-    await tick();
-    assert.equal(finished, false, 'the first event of a backlog can take that long');
-    await clock.advance(1);
-    const result = resultOf(await done);
-
-    assert.equal(result.outcome, 'quiet');
-    assert.deepEqual(result.newGaps, [], 'a day is inside the retention window');
-    const refreshed = await updatedAtOf(store);
-    assert.ok(seeded !== undefined && refreshed !== undefined && refreshed > seeded);
-  });
-});
-
-test('a drain bound shorter than the young-cursor wait ends timeLimit and does not refresh updatedAt', async () => {
-  await withProject(async root => {
-    const store = openStore(root);
-    await seedCheckpoint(store, [busEvent(1), busEvent(2)]);
-    const seeded = await updatedAtOf(store);
-    await tick();
-    const { clock, transport, deps, hub } = setup(store);
-    const w = watcher({ follow: false, maxDurationMs: 10_000 });
-
-    const done = hub.watch(store.location, w.watcher, deps);
-    const attempt = await transport.opened(0);
-    attempt.subscribed();
-    await clock.advance(10_000);
-
-    assert.equal(resultOf(await settledOf(done)).outcome, 'timeLimit');
-    assert.equal(await updatedAtOf(store), seeded);
-  });
-});
-
-test('a drain whose bound fires while events keep arriving ends timeLimit, and so does one that never saw the acknowledgement', async () => {
+test('a run without follow ends timeLimit at its bound while events keep arriving, and so does one that never saw the acknowledgement', async () => {
   await withProject(async root => {
     const store = openStore(root);
     await seedCheckpoint(store, [busEvent(1), busEvent(2)]);
@@ -976,27 +651,6 @@ test('a drain whose bound fires while events keep arriving ends timeLimit, and s
   });
 });
 
-test('a drain stops at live when events arrive and then go quiet for 10 s', async () => {
-  await withProject(async root => {
-    const store = openStore(root);
-    const { clock, transport, deps, hub } = setup(store);
-    const w = watcher({ follow: false, initial: 'retained' });
-
-    const done = hub.watch(store.location, w.watcher, deps);
-    const attempt = await transport.opened(0);
-    attempt.subscribed();
-    attempt.events(busEvent(1), busEvent(2));
-    await clock.advance(9_999);
-    assert.ok(!w.states().includes('live'));
-    attempt.events(busEvent(3));
-    await clock.advance(9_999);
-    assert.ok(!w.states().includes('live'), 'each batch restarts the quiet period');
-    await clock.advance(1);
-    assert.equal(resultOf(await settledOf(done)).outcome, 'quiet');
-    assert.equal((await readStored(store)).length, 3);
-  });
-});
-
 // ---------------------------------------------------------------------------------------------
 // budget, queue bound, faults
 
@@ -1004,7 +658,7 @@ test('a run that spends its budget flushes what it received, stops with outcome 
   await withProject(async root => {
     const store = openStore(root);
     const { clock, transport, deps, hub } = setup(store, { allowance: { remaining: 1_000, max: 10_000 } });
-    const w = watcher({ follow: true, initial: 'retained' });
+    const w = watcher({ follow: true });
 
     const done = hub.watch(store.location, w.watcher, deps);
     const attempt = await transport.opened(0);
@@ -1034,7 +688,7 @@ for (const [label, remaining] of [
       const store = openStore(root);
       await seedCheckpoint(store, [busEvent(1), busEvent(2)]);
       const { transport, deps, hub } = setup(store, { allowance: { remaining, max: 10_000 } });
-      const w = watcher({ follow: true, initial: 'retained' });
+      const w = watcher({ follow: true });
 
       const result = resultOf(await within(settledOf(hub.watch(store.location, w.watcher, deps)), 'the budget stop'));
 
@@ -1053,11 +707,11 @@ for (const [label, remaining] of [
   });
 }
 
-test('a drain with a budget of zero ends budget at once and reports one start and one end', async () => {
+test('a run without follow and a budget of zero ends budget at once and reports one start and one end', async () => {
   await withProject(async root => {
     const store = openStore(root);
     const { transport, deps, hub } = setup(store, { allowance: { remaining: 1, max: 10_000 } });
-    const w = watcher({ follow: false, initial: 'new' });
+    const w = watcher({ follow: false });
 
     const result = resultOf(await within(settledOf(hub.watch(store.location, w.watcher, deps)), 'the budget stop'));
 
@@ -1070,11 +724,11 @@ test('a drain with a budget of zero ends budget at once and reports one start an
   });
 });
 
-test('a replay response of 2,600 events, as measured on a real 10,000-event backlog, is stored without a reconnect', async () => {
+test('a response of 2,600 events, the largest measured on a real org, is stored without a reconnect', async () => {
   await withProject(async root => {
     const store = openStore(root);
     const { transport, deps, hub } = setup(store);
-    const w = watcher({ follow: true, initial: 'retained' });
+    const w = watcher({ follow: true });
 
     const done = hub.watch(store.location, w.watcher, deps);
     const first = await transport.opened(0);
@@ -1094,11 +748,11 @@ test('a replay response of 2,600 events, as measured on a real 10,000-event back
   });
 });
 
-test('a response past the queue byte bound aborts the transport, commits everything, and reopens from the committed cursor', async () => {
+test('a response past the queue byte bound aborts the transport, commits everything, and resubscribes to new events behind a gap', async () => {
   await withProject(async root => {
     const store = openStore(root);
     const { clock, transport, deps, hub } = setup(store);
-    const w = watcher({ follow: true, initial: 'new' });
+    const w = watcher({ follow: true });
 
     const done = hub.watch(store.location, w.watcher, deps);
     const first = await transport.opened(0);
@@ -1112,7 +766,9 @@ test('a response past the queue byte bound aborts the transport, commits everyth
     await until(() => w.updates.some(update => update.capture.state === 'reconnecting'), 'the reconnect');
     await clock.advance(1_000);
     const second = await transport.opened(1);
-    assert.deepEqual(second.from, { kind: 'after', cursor: cursorOf(3) });
+    second.subscribed();
+    await until(() => gapsOnScreen(w).length === 1, 'the gap to reach the watcher');
+    assert.deepEqual(gapsOnScreen(w), [['notCapturing', busEvent(3).createdDate, undefined]]);
     w.abort();
     assert.equal(resultOf(await settledOf(done)).stored, 3);
   });
@@ -1130,7 +786,7 @@ test('an auth rejection rebuilds the connection with backoff and fails after thr
   await withProject(async root => {
     const store = openStore(root);
     const { clock, transport, deps, hub } = setup(store);
-    const w = watcher({ follow: true, initial: 'new' });
+    const w = watcher({ follow: true });
 
     const settled = settledOf(hub.watch(store.location, w.watcher, deps));
     for (const [index, backoff] of [1_000, 2_000, 5_000].entries()) {
@@ -1160,7 +816,7 @@ test('a subscribed between auth rejections resets the rebuild count', async () =
   await withProject(async root => {
     const store = openStore(root);
     const { clock, transport, deps, hub } = setup(store);
-    const w = watcher({ follow: true, initial: 'new' });
+    const w = watcher({ follow: true });
 
     const done = hub.watch(store.location, w.watcher, deps);
     const reconnects = () => w.updates.filter(update => update.capture.state === 'reconnecting').length;
@@ -1179,7 +835,7 @@ test('a subscribed between auth rejections resets the rebuild count', async () =
   });
 });
 
-type TerminalFailure = Exclude<TransportFailure, { kind: 'cursorRejected' | 'authRejected' }>;
+type TerminalFailure = Exclude<TransportFailure, { kind: 'authRejected' }>;
 
 const terminal: [string, TerminalFailure, string][] = [
   ['forbidden', { kind: 'forbidden', message: '403::Restricted channel' }, 'CUSTOM_LOG_SUBSCRIBE_FORBIDDEN'],
@@ -1201,7 +857,7 @@ for (const [label, failure, code] of terminal) {
     await withProject(async root => {
       const store = openStore(root);
       const { transport, deps, hub } = setup(store);
-      const w = watcher({ follow: true, initial: 'new' });
+      const w = watcher({ follow: true });
 
       const settled = settledOf(hub.watch(store.location, w.watcher, deps));
       const attempt = await transport.opened(0);
@@ -1228,7 +884,7 @@ test('a failed append ends the run with the store error and gives the lease back
       }
     });
     const { clock, transport, deps, hub } = setup(guarded);
-    const w = watcher({ follow: true, initial: 'new' });
+    const w = watcher({ follow: true });
 
     const settled = settledOf(hub.watch(guarded.location, w.watcher, deps));
     const attempt = await transport.opened(0);
@@ -1266,7 +922,7 @@ test('a connect failure rejects with that error, reports failed, and subscribes 
   });
 });
 
-test('a drain whose time limit runs out during the connect ends timeLimit and reports no allowance', async () => {
+test('a run without follow whose time limit runs out during the connect ends timeLimit and reports no allowance', async () => {
   await withProject(async root => {
     const store = openStore(root);
     let connecting = false;
@@ -1292,11 +948,11 @@ test('a drain whose time limit runs out during the connect ends timeLimit and re
   });
 });
 
-test('a transport that drops and recovers reports reconnecting and catchingUp, and counts the reconnect', async () => {
+test('a transport that drops and resubscribes reports reconnecting and live, and counts the reconnect', async () => {
   await withProject(async root => {
     const store = openStore(root);
     const { clock, transport, deps, hub } = setup(store);
-    const w = watcher({ follow: true, initial: 'new' });
+    const w = watcher({ follow: true });
 
     const done = hub.watch(store.location, w.watcher, deps);
     const attempt = await transport.opened(0);
@@ -1304,11 +960,13 @@ test('a transport that drops and recovers reports reconnecting and catchingUp, a
     await clock.advance(15_000);
     attempt.emit({ type: 'down' });
     attempt.emit({ type: 'up' });
+    attempt.subscribed();
+    await until(() => w.states().length === 4, 'the resubscribe to reach the watcher');
     w.abort();
     const result = resultOf(await settledOf(done));
 
     assert.equal(result.outcome, 'aborted');
-    assert.deepEqual(w.states(), ['connecting', 'catchingUp', 'live', 'reconnecting', 'catchingUp']);
+    assert.deepEqual(w.states(), ['connecting', 'live', 'reconnecting', 'live']);
     const end = deps.calls.runEvents.find(event => event.type === 'end');
     assert.ok(end?.type === 'end');
     assert.equal(end.reconnects, 1);
@@ -1321,11 +979,11 @@ test('a delivery the transport could not read becomes a gap between its neighbou
     let atPass: Awaited<ReturnType<EventStore['coverage']>> | undefined;
     const guarded = instrumentStore(store, {
       advance: async cursor => {
-        if (cursor === cursorOf(3)) atPass = await store.coverage();
+        if (cursor === cursorOf(3)) atPass ??= await store.coverage();
       }
     });
     const { clock, transport, deps, hub } = setup(guarded);
-    const w = watcher({ follow: true, initial: 'new' });
+    const w = watcher({ follow: true });
 
     const done = hub.watch(store.location, w.watcher, deps);
     const attempt = await transport.opened(0);
@@ -1375,12 +1033,12 @@ test('an event delivered after an unreadable one waits for its gap even when a f
     let atPass: Awaited<ReturnType<EventStore['coverage']>> | undefined;
     const guarded = instrumentStore(store, {
       advance: async cursor => {
-        if (cursor === after.cursor) atPass = await store.coverage();
+        if (cursor === after.cursor) atPass ??= await store.coverage();
       },
       advanced: cursor => void advanced.push(cursor)
     });
     const { clock, transport, deps, hub } = setup(guarded);
-    const w = watcher({ follow: true, initial: 'new' });
+    const w = watcher({ follow: true });
 
     const done = hub.watch(store.location, w.watcher, deps);
     const attempt = await transport.opened(0);
@@ -1393,7 +1051,11 @@ test('an event delivered after an unreadable one waits for its gap even when a f
     w.abort();
     const result = resultOf(await settledOf(done));
 
-    assert.deepEqual(advanced, [cursorOf(FLUSH_MAX), after.cursor], 'the checkpoint only moves forward');
+    assert.deepEqual(
+      advanced,
+      [cursorOf(FLUSH_MAX), after.cursor, after.cursor],
+      'the checkpoint only moves forward; the clean end re-sends the last flush'
+    );
     assert.deepEqual(
       atPass?.state === 'captured' ? atPass.gaps.map(gap => [gap.reason, gap.after, gap.before]) : atPass,
       [['malformedEvent', busEvent(FLUSH_MAX).createdDate, undefined]],
@@ -1419,7 +1081,7 @@ test('bytes waiting behind a held write still count toward the queue bound', asy
       }
     });
     const { clock, transport, deps, hub } = setup(guarded);
-    const w = watcher({ follow: true, initial: 'new' });
+    const w = watcher({ follow: true });
 
     const done = hub.watch(store.location, w.watcher, deps);
     const first = await transport.opened(0);
@@ -1438,17 +1100,19 @@ test('bytes waiting behind a held write still count toward the queue bound', asy
     await until(() => w.updates.some(update => update.capture.state === 'reconnecting'), 'the reconnect');
     await clock.advance(1_000);
     const second = await transport.opened(1);
-    assert.deepEqual(second.from, { kind: 'after', cursor: cursorOf(3) });
+    second.subscribed();
+    await until(() => gapsOnScreen(w).length === 1, 'the gap to reach the watcher');
+    assert.deepEqual(gapsOnScreen(w), [['notCapturing', busEvent(3).createdDate, undefined]]);
     w.abort();
     assert.equal(resultOf(await settledOf(done)).stored, 3);
   });
 });
 
-test('an unreadable delivery that nothing follows leaves its gap open and the checkpoint before it, and the next run closes the gap once', async () => {
+test('an unreadable delivery that nothing follows leaves its gap open and the checkpoint before it, and the next run keeps that one gap until an event closes it', async () => {
   await withProject(async root => {
     const store = openStore(root);
     const { clock, transport, deps, hub } = setup(store);
-    const first = watcher({ follow: true, initial: 'new' });
+    const first = watcher({ follow: true });
 
     const firstDone = hub.watch(store.location, first.watcher, deps);
     const firstAttempt = await transport.opened(0);
@@ -1473,7 +1137,6 @@ test('an unreadable delivery that nothing follows leaves its gap open and the ch
     const second = watcher({ follow: true });
     const secondDone = hub.watch(store.location, second.watcher, deps);
     const secondAttempt = await transport.opened(1);
-    assert.deepEqual(secondAttempt.from, { kind: 'after', cursor: cursorOf(1) }, 'Salesforce redelivers it');
     secondAttempt.subscribed();
     secondAttempt.emit({ type: 'malformed' });
     secondAttempt.events(busEvent(3));
@@ -1482,7 +1145,7 @@ test('an unreadable delivery that nothing follows leaves its gap open and the ch
     second.abort();
     const secondResult = resultOf(await settledOf(secondDone));
 
-    assert.deepEqual(secondResult.newGaps, [], 'the redelivered unreadable message is the same gap');
+    assert.deepEqual(secondResult.newGaps, [], 'a gap that is still open is not opened again');
     assert.deepEqual(
       secondResult.store.state === 'captured' ? secondResult.store.gaps.map(gap => [gap.after, gap.before]) : [],
       [[busEvent(1).createdDate, busEvent(3).createdDate]]
@@ -1501,7 +1164,7 @@ test('the channel the run subscribes comes from the resolved source, so the adap
       return open(params);
     };
     const { deps, hub } = setup(store, { transport });
-    const w = watcher({ follow: true, initial: 'new' });
+    const w = watcher({ follow: true });
     const done = hub.watch(store.location, w.watcher, deps);
     await transport.opened(0);
     assert.deepEqual(seen, [CHANNEL]);

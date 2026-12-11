@@ -259,7 +259,7 @@ export class FakeCapture {
 
   report(update: Partial<CustomLogCaptureUpdateView> = {}): void {
     this.options.onUpdate?.({
-      capture: { state: 'live', basis: 'quiet' },
+      capture: { state: 'live' },
       store: CAPTURED,
       rows: [],
       payloadFields: [],

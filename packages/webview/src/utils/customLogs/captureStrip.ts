@@ -8,7 +8,7 @@ import type { CustomLogsMessages } from '../../i18n';
 import { formatBytes } from '../format';
 import { fillTemplate, formatCount, formatMinute } from './format';
 
-export type StripAction = 'stop' | 'start' | 'loadRetained' | 'onlyNew';
+export type StripAction = 'stop' | 'start' | 'startLive';
 export type StripTone = 'busy' | 'live' | 'idle' | 'attention';
 
 /** What the capture strip shows for one `CustomLogCaptureView`, as text and the actions that make sense in it. */
@@ -18,7 +18,7 @@ export type StripView = {
   label?: string;
   hint?: string;
   text: string;
-  /** A second line: the first-use explanation, or what to do when the lease holder is gone. */
+  /** A second line: what starting costs, or what to do when the lease holder is gone. */
   detail?: string;
   actions: readonly StripAction[];
 };
@@ -56,21 +56,21 @@ function leftText(allowance: NonNullable<CustomLogCaptureView['allowance']>, { t
     return '';
   }
   return allowance.max === undefined
-    ? fillTemplate(t.capture.firstUse.leftOnly, { remaining: formatCount(allowance.remaining, locale) })
-    : fillTemplate(t.capture.firstUse.left, {
+    ? fillTemplate(t.capture.notStarted.leftOnly, { remaining: formatCount(allowance.remaining, locale) })
+    : fillTemplate(t.capture.notStarted.left, {
         remaining: formatCount(allowance.remaining, locale),
         max: formatCount(allowance.max, locale)
       });
 }
 
-function firstUseNote(allowance: CustomLogCaptureView['allowance'], context: StripContext): string {
+function costNote(allowance: CustomLogCaptureView['allowance'], context: StripContext): string {
   const { t, locale } = context;
   return allowance
-    ? fillTemplate(t.capture.firstUse.note, {
+    ? fillTemplate(t.capture.notStarted.note, {
         left: leftText(allowance, context),
         budget: formatCount(allowance.budget, locale)
       })
-    : t.capture.firstUse.noteNoBudget;
+    : t.capture.notStarted.noteNoBudget;
 }
 
 function stoppedView(
@@ -80,7 +80,6 @@ function stoppedView(
 ): StripView {
   const { t, locale } = context;
   switch (outcome) {
-    case 'quiet':
     case 'timeLimit':
     case 'aborted':
     case 'capturedElsewhere':
@@ -93,12 +92,12 @@ function stoppedView(
           : t.capture.budgetNoAllowance,
         actions: ['start']
       };
-    case 'needsInitial':
+    case 'notStarted':
       return {
         tone: 'idle',
-        text: t.capture.firstUse.empty,
-        detail: firstUseNote(allowance, context),
-        actions: ['loadRetained', 'onlyNew']
+        text: t.capture.notStarted.text,
+        detail: costNote(allowance, context),
+        actions: ['startLive']
       };
   }
 }
@@ -126,17 +125,11 @@ export function stripViewOf(view: CustomLogCaptureView, context: StripContext): 
         detail: leaseNote(store, context),
         actions: stop
       };
-    case 'catchingUp':
-      return {
-        tone: 'busy',
-        text: catchingUpText(capture.from, store, context),
-        actions: stop
-      };
     case 'live':
       return {
         tone: 'live',
         label: t.capture.live,
-        ...(capture.basis === 'quiet' ? { hint: t.capture.liveHint } : {}),
+        hint: t.capture.liveHint,
         text: storedText(store, context),
         actions: stop
       };
@@ -160,19 +153,6 @@ export function stripViewOf(view: CustomLogCaptureView, context: StripContext): 
             : fillTemplate(t.capture.failed, { message: capture.message }),
         actions: ['start']
       };
-  }
-}
-
-function catchingUpText(from: 'position' | 'retained' | 'new', store: CustomLogStoreView, { t }: StripContext): string {
-  switch (from) {
-    case 'position':
-      return store.state === 'captured'
-        ? fillTemplate(t.capture.catchingUpPosition, { since: formatMinute(store.lastCaptureAt) })
-        : t.capture.catchingUpRetained;
-    case 'retained':
-      return t.capture.catchingUpRetained;
-    case 'new':
-      return t.capture.catchingUpNew;
   }
 }
 

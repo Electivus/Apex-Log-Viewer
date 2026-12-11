@@ -13,8 +13,7 @@ const holder = { surface: 'cli', pid: 1, host: 'h', since: '2026-01-01T00:00:00Z
 const SHOWN: Array<[CustomLogCaptureStateView, string]> = [
   [{ state: 'connecting' }, 'Connecting'],
   [{ state: 'standby', holder }, 'Standby'],
-  [{ state: 'catchingUp', from: 'new' }, 'Catching up'],
-  [{ state: 'live', basis: 'quiet' }, 'Live'],
+  [{ state: 'live' }, 'Live'],
   [{ state: 'reconnecting', attempt: 2, cause: 'transport' }, 'Reconnecting']
 ];
 const HIDDEN: CustomLogCaptureStateView[] = [
@@ -61,7 +60,7 @@ suite('Custom Logs capture status presentation', () => {
 
   test('reads the view and its editor tab on one source as one capture, and different ones as a count', () => {
     const { presentCaptureStatus } = load();
-    const live: CustomLogCaptureStateView = { state: 'live', basis: 'quiet' };
+    const live: CustomLogCaptureStateView = { state: 'live' };
 
     const shared = presentCaptureStatus([
       { sourceLabel: 'App events', capture: live },
@@ -71,12 +70,12 @@ suite('Custom Logs capture status presentation', () => {
 
     const two = presentCaptureStatus([
       { sourceLabel: 'App events', capture: live },
-      { sourceLabel: 'Nebula events', capture: { state: 'catchingUp', from: 'new' } },
+      { sourceLabel: 'Nebula events', capture: { state: 'connecting' } },
       { sourceLabel: 'Old events', capture: { state: 'stopped', outcome: 'aborted' } }
     ]);
     assert.ok(two.visible);
     assert.equal(two.visible && two.text, '$(broadcast) Custom Logs: 2 captures');
-    assert.ok(two.visible && two.tooltip.startsWith('App events · Live\nNebula events · Catching up\n'));
+    assert.ok(two.visible && two.tooltip.startsWith('App events · Live\nNebula events · Connecting\n'));
   });
 
   test('every string it shows has a translation in the pt-BR bundle', () => {

@@ -91,7 +91,7 @@ test('two watchers share one connection, one subscription and one set of stored 
   await withProject(async root => {
     const store = openStore(root);
     const { clock, transport, deps, hub } = setup(store);
-    const first = watcher({ follow: true, initial: 'new' });
+    const first = watcher({ follow: true });
     const second = watcher({ follow: true }, { source: eventSource('second') });
 
     const firstDone = hub.watch(store.location, first.watcher, deps);
@@ -99,7 +99,7 @@ test('two watchers share one connection, one subscription and one set of stored 
     attempt.subscribed();
     const secondDone = hub.watch(store.location, second.watcher, deps);
     await until(() => second.updates.length > 0, 'the joiner to be told the current state');
-    assert.deepEqual(second.updates[0]!.capture, { state: 'catchingUp', from: 'new' });
+    assert.deepEqual(second.updates[0]!.capture, { state: 'live' });
 
     attempt.events(busEvent(1));
     await clock.advance(250);
@@ -132,7 +132,7 @@ test('a watcher that joins a running run reports the allowance of the run, and o
   await withProject(async root => {
     const store = openStore(root);
     const { clock, transport, deps, hub } = setup(store);
-    const first = watcher({ follow: true, initial: 'new' });
+    const first = watcher({ follow: true });
     const firstDone = hub.watch(store.location, first.watcher, deps);
     const attempt = await transport.opened(0);
     attempt.subscribed();
@@ -159,11 +159,11 @@ test('a watcher that joins a running run reports the allowance of the run, and o
   });
 });
 
-test('a drain that joins a run that is already live is done at once, and a follow watcher that joins is not', async () => {
+test('a watcher without follow that joins a live run listens for its own bound, and the run goes on for the follower', async () => {
   await withProject(async root => {
     const store = openStore(root);
     const { clock, transport, deps, hub } = setup(store);
-    const follower = watcher({ follow: true, initial: 'new' });
+    const follower = watcher({ follow: true });
 
     const followerDone = hub.watch(store.location, follower.watcher, deps);
     const attempt = await transport.opened(0);
@@ -171,9 +171,12 @@ test('a drain that joins a run that is already live is done at once, and a follo
     await clock.advance(15_000);
     assert.ok(follower.states().includes('live'));
 
-    const drain = watcher({ follow: false });
-    const drainResult = await resultOf(hub.watch(store.location, drain.watcher, deps));
-    assert.equal(drainResult.outcome, 'quiet');
+    const drain = watcher({ follow: false, maxDurationMs: 5_000 });
+    const drainDone = hub.watch(store.location, drain.watcher, deps);
+    await until(() => drain.updates.length > 0, 'the joiner to be told the current state');
+    await clock.advance(5_000);
+    const drainResult = await resultOf(drainDone);
+    assert.equal(drainResult.outcome, 'timeLimit');
     assert.equal(attempt.aborted, false);
     assert.equal(transport.attempts.length, 1);
 
@@ -186,7 +189,7 @@ test('a watcher callback that throws is detached and reported, and neither the r
   await withProject(async root => {
     const store = openStore(root);
     const { clock, transport, deps, hub } = setup(store);
-    const healthy = watcher({ follow: true, initial: 'new' });
+    const healthy = watcher({ follow: true });
     const broken = watcher({ follow: true });
     let calls = 0;
     broken.watcher.onUpdate = () => {
@@ -232,13 +235,13 @@ test('a watcher that arrives while the last one is closing the run waits for the
   await withProject(async root => {
     const store = openStore(root);
     const { transport, deps, hub } = setup(store);
-    const leaving = watcher({ follow: true, initial: 'new' });
+    const leaving = watcher({ follow: true });
     const leavingDone = hub.watch(store.location, leaving.watcher, deps);
     const first = await transport.opened(0);
     first.subscribed();
 
     leaving.abort();
-    const arriving = watcher({ follow: false, initial: 'new' });
+    const arriving = watcher({ follow: false });
     const arrivingDone = hub.watch(store.location, arriving.watcher, deps);
 
     await resultOf(leavingDone);
@@ -255,12 +258,12 @@ for (const cancel of ['abort', 'dispose'] as const) {
     await withProject(async root => {
       const store = openStore(root);
       const { transport, deps, hub } = setup(store);
-      const leaving = watcher({ follow: true, initial: 'new' });
+      const leaving = watcher({ follow: true });
       const leavingDone = hub.watch(store.location, leaving.watcher, deps);
       (await transport.opened(0)).subscribed();
 
       leaving.abort();
-      const arriving = watcher({ follow: true, initial: 'new' });
+      const arriving = watcher({ follow: true });
       const arrivingDone = hub.watch(store.location, arriving.watcher, deps);
       if (cancel === 'abort') arriving.abort();
       else await hub.dispose();
@@ -277,7 +280,7 @@ test('dispose ends every run now, tells its watchers aborted, and gives the leas
   await withProject(async root => {
     const store = openStore(root);
     const { transport, deps, hub } = setup(store);
-    const w = watcher({ follow: true, initial: 'new' });
+    const w = watcher({ follow: true });
     const done = hub.watch(store.location, w.watcher, deps);
     const attempt = await transport.opened(0);
     attempt.subscribed();
@@ -301,11 +304,11 @@ test('the store is keyed by the object in lower case and the describe by the spe
     const location = { root, username: USER, object: 'ns__App_Log__e' };
     const store = openEventStore(location);
     const { transport, deps, hub } = setup(store);
-    const w = watcher({ follow: true, initial: 'none' }, { source: eventSource('ns-events', 'ns__APP_LOG__E') });
+    const w = watcher({ follow: true, prepareOnly: true }, { source: eventSource('ns-events', 'ns__APP_LOG__E') });
 
     const result = await resultOf(hub.watch(location, w.watcher, deps));
 
-    assert.equal(result.outcome, 'needsInitial');
+    assert.equal(result.outcome, 'notStarted');
     assert.deepEqual(deps.calls.opened, [location], 'the injected opener decides the store');
     assert.deepEqual(deps.calls.described, ['ns__App_Log__e']);
     assert.equal(path.basename(result.store.eventsRoot), 'ns__app_log__e');
@@ -368,11 +371,6 @@ test('a process that finds the lease held stands by, relays what the holder stor
       await foreign.die();
       await clock.advance(2_000);
       const attempt = await transport.opened(0);
-      assert.deepEqual(
-        attempt.from,
-        { kind: 'after', cursor: cursorOf(3) },
-        'the takeover resumes where the holder left off'
-      );
       attempt.subscribed();
       attempt.events(busEvent(4));
       await clock.advance(250);
@@ -380,7 +378,7 @@ test('a process that finds the lease held stands by, relays what the holder stor
         async () => (await checkpointCursor(store)) === cursorOf(4),
         'the new holder to store its first event'
       );
-      assert.deepEqual(w.states(), ['connecting', 'standby', 'connecting', 'catchingUp']);
+      assert.deepEqual(w.states(), ['connecting', 'standby', 'connecting', 'live']);
 
       w.abort();
       const result = await resultOf(done);
@@ -469,8 +467,7 @@ test('a run that takes the lease over shows a gap the previous holder opened aft
     await holder.release();
     await clock.advance(2_000);
 
-    const attempt = await transport.opened(0);
-    assert.deepEqual(attempt.from, { kind: 'after', cursor: cursorOf(1) });
+    await transport.opened(0);
     const takeover = w.updates.find(update => update.capture.state === 'connecting' && update !== w.updates[0]);
     assert.ok(takeover, 'an update after the takeover');
     assert.deepEqual(takeover.store.state === 'captured' ? takeover.store.gaps : undefined, [
@@ -518,7 +515,7 @@ test('a run that takes the lease over and cannot read the store view releases th
   });
 });
 
-test('a drain that finds the lease held ends at once with capturedElsewhere and names the holder', async () => {
+test('a watcher without follow that finds the lease held ends at once with capturedElsewhere and names the holder', async () => {
   await withProject(async root => {
     const store = openStore(root);
     const tookLeaseAfter = Date.now();
@@ -548,7 +545,7 @@ test('a drain that finds the lease held ends at once with capturedElsewhere and 
   });
 });
 
-test('a drain that joins a standby run ends at once with capturedElsewhere and names the holder', async () => {
+test('a watcher without follow that joins a standby run ends at once with capturedElsewhere and names the holder', async () => {
   await withProject(async root => {
     const real = openStore(root);
     const heldBy = { surface: 'cli' as const, pid: 4242, host: 'build-7', since: '2026-10-30T10:00:00.000Z' };
@@ -610,7 +607,7 @@ async function leaseTakenOnFirstAdvance(root: string, store: EventStore) {
   return { foreign, guarded };
 }
 
-test('a lease taken away mid-run sends the run to standby, drops the batch it could not checkpoint, and resumes from the last good checkpoint', async () => {
+test('a lease taken away mid-run sends the run to standby, drops the batch it could not checkpoint, and subscribes again after the holder dies', async () => {
   await withProject(async root => {
     const store = openStore(root);
     await seedCheckpoint(store, [busEvent(1), busEvent(2)]);
@@ -630,9 +627,7 @@ test('a lease taken away mid-run sends the run to standby, drops the batch it co
       await foreign.die();
       await until(() => clock.pending > 0, 'the standby poll');
       await clock.advance(2_000);
-      const second = await transport.opened(1);
-      assert.deepEqual(second.from, { kind: 'after', cursor: cursorOf(2) });
-      assert.equal(second.durableCursor(), cursorOf(2));
+      await transport.opened(1);
       w.abort();
       assert.equal((await resultOf(done)).outcome, 'aborted');
     } finally {
@@ -746,8 +741,8 @@ test('a run reports one start and one end with bounded fields, however many watc
     attempt.emit({ type: 'malformed' });
     await until(async () => {
       const coverage = await store.coverage();
-      return coverage.state === 'captured' && coverage.gaps.length === 1;
-    }, 'the unreadable deliveries to be recorded');
+      return coverage.state === 'captured' && coverage.gaps.length === 2;
+    }, 'the start gap and the unreadable deliveries to be recorded');
     first.abort();
     second.abort();
     await resultOf(firstDone);
@@ -755,7 +750,7 @@ test('a run reports one start and one end with bounded fields, however many watc
 
     const [start, end, ...rest] = deps.calls.runEvents;
     assert.deepEqual(rest, []);
-    assert.deepEqual(start, { type: 'start', from: 'position' });
+    assert.deepEqual(start, { type: 'start', from: 'new' });
     assert.ok(end?.type === 'end');
     assert.deepEqual(Object.keys(end).sort(), [
       'delivered',
@@ -776,7 +771,7 @@ test('a run reports one start and one end with bounded fields, however many watc
         reconnects: end.reconnects,
         dropped: end.dropped
       },
-      { outcome: 'aborted', delivered: 4, stored: 2, gaps: 1, reconnects: 0, dropped: 2 }
+      { outcome: 'aborted', delivered: 4, stored: 2, gaps: 2, reconnects: 0, dropped: 2 }
     );
     assert.ok(end.durationMs >= 250);
   });

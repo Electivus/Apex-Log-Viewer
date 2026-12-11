@@ -665,7 +665,7 @@ export function openEventStore(location: EventStoreLocation): EventStore {
     const checkpoint = parseCheckpoint(value);
     if (!checkpoint) {
       throw storeUnavailable(
-        `${layout.checkpointFile} is not a capture checkpoint. Delete it if no capture is running; the next capture starts from the first-use choice.`
+        `${layout.checkpointFile} is not a capture checkpoint. Delete it if no capture is running; the next capture starts with new events.`
       );
     }
     return checkpoint;

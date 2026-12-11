@@ -13,26 +13,20 @@ import { targetOrgFlag } from '../../../flags.js';
 
 export default class CustomLogCapture extends AlvCommand<PrintsAsJson<CustomLogCaptureResult>> {
   public static override readonly summary =
-    'Capture a platform event log source into the local event store, so "custom-log list" can read it offline.';
+    'Capture new events of a platform event log source into the local event store, so "custom-log list" can read them offline.';
   public static override readonly description =
-    'Salesforce keeps platform events for about 72 hours, and every event delivered counts against the org-wide daily allocation. ' +
-    'This command subscribes, stores each event whole under apexlogs/, and resumes from the stored position on the next run.\n\n' +
-    'By default it drains: it stops when the stream goes quiet, when this run has spent its delivery budget, or after --max-time. ' +
+    'Capture is live only. It subscribes to the events published from the moment it subscribes and stores each one whole under apexlogs/. ' +
+    'It never fetches an event published before that, not even after a dropped connection or between two runs, because every event delivered counts against the org-wide daily allocation, which the org shares with its integrations. ' +
+    'Events published while nothing captured are never fetched, and the result lists each such interval as a gap.\n\n' +
+    'By default it listens for --max-time seconds, or until this run has spent its delivery budget. ' +
     'The budget is about half of the remaining daily allocation, or 5,000 deliveries when Salesforce does not report the allowance, which can be more than half of what remains. ' +
-    'It is checked as responses arrive and Salesforce sends a whole response at a time, so a run can pass it by one response. ' +
-    'A quiet stream does not prove the backlog was complete. The stored position is exact, so an early stop costs one more run; ' +
-    'if that run starts after the oldest event left behind has expired, the result lists the interval as a gap. ' +
-    'A drain that hears nothing over a stored position older than one hour, or on a first run that replays retained events, waits the whole --max-time before it stops, ' +
-    'because the first event of a backlog can take that long. Lower --max-time for a stream you know is quiet.\n\n' +
+    'It is checked as responses arrive and Salesforce sends a whole response at a time, so a run can pass it by one response.\n\n' +
     'The result says why the run stopped (outcome), how many events it delivered and stored, and where the store is. ' +
     "allowance holds the org's daily event delivery allocation that Salesforce reported when the run first took the lease (remaining and max, absent when Salesforce did not report them) and this run's budget; delivered can pass budget when the run loses the lease and wins it back; " +
     'remaining minus delivered estimates what is left. ' +
-    'A drain that finds another VS Code window or sf command capturing the source stops at once with outcome capturedElsewhere, ' +
+    'A run without --follow that finds another VS Code window or sf command capturing the source stops at once with outcome capturedElsewhere, ' +
     'and holder names that process: its surface, pid, host, and since, when it started capturing.\n\n' +
     'With --follow it keeps capturing, prints each stored row to stdout and state changes to stderr, and stops on Ctrl-C with exit code 0. A second Ctrl-C quits at once.\n\n' +
-    'Events published while nothing captured and older than 72 hours are lost; the result lists the interval as a gap.\n\n' +
-    'A first capture cannot start at the last N events or since a time. Salesforce replays only from the newest event, from the earliest retained event, or from a known replay id, so any partial window still delivers from the start of the backlog. ' +
-    '--initial new is the cheap start, and the run budget caps an --initial retained run.\n\n' +
     CUSTOM_LOG_REFERENCE_NOTE;
   public static override readonly examples = [
     '<%= config.bin %> <%= command.id %> --source app-events --target-org dev --json',
@@ -43,17 +37,11 @@ export default class CustomLogCapture extends AlvCommand<PrintsAsJson<CustomLogC
     follow: Flags.boolean({
       summary: 'Keep capturing and print each stored row until you press Ctrl-C.'
     }),
-    initial: Flags.option({
-      options: ['retained', 'new'] as const,
-      default: 'retained',
-      summary:
-        'For an org this project never captured: "retained" replays the events Salesforce still keeps (each counts against the daily allocation, up to the run budget), "new" starts with events published from now on.'
-    })(),
     'max-time': Flags.integer({
       min: 1,
       max: CUSTOM_LOG_LIMITS.drainMs.max / 1000,
       exclusive: ['follow'],
-      summary: `Stop after this many seconds even while events keep arriving (default ${CUSTOM_LOG_LIMITS.drainMs.default / 1000}).`
+      summary: `Listen for this many seconds, then stop (default ${CUSTOM_LOG_LIMITS.drainMs.default / 1000}).`
     }),
     'min-level': Flags.option({
       options: CUSTOM_LOG_LEVELS,
@@ -87,7 +75,6 @@ export default class CustomLogCapture extends AlvCommand<PrintsAsJson<CustomLogC
               projectDir: process.cwd(),
               source: flags.source,
               follow,
-              initial: flags.initial,
               maxDurationMs: flags['max-time'] === undefined ? undefined : flags['max-time'] * 1000,
               filter: { minLevel: flags['min-level'], user: flags.user }
             },

@@ -967,7 +967,11 @@ suite('Custom Logs view provider', () => {
         'the Source picker needs two ready sources, so a lone event source must be selected for the user'
       );
       assert.equal(eventsOnly.fake.calls.customLogCapture.length, 1);
-      assert.equal(eventsOnly.fake.calls.customLogCapture[0]?.params.initial, 'none', 'selecting it buys no replay');
+      assert.equal(
+        eventsOnly.fake.calls.customLogCapture[0]?.params.prepareOnly,
+        true,
+        'selecting it subscribes nothing'
+      );
 
       const listedFirst = load();
       listedFirst.fake.handlers.customLogSources = async () => ({ sources: [EVENTS, NEBULA], issues: [] });
@@ -977,7 +981,7 @@ suite('Custom Logs view provider', () => {
       assert.deepEqual(listedFirst.fake.calls.customLogCapture, []);
     });
 
-    test('starts a follow capture once the first page is shown, for the stored position only', async () => {
+    test('starts a follow capture that subscribes nothing once the first page is shown', async () => {
       const ctx = loadEvents();
       const host = await openEvents(ctx);
 
@@ -987,7 +991,7 @@ suite('Custom Logs view provider', () => {
         projectDir: '/project',
         source: EVENTS.id,
         follow: true,
-        initial: 'none',
+        prepareOnly: true,
         filter: {}
       });
 
@@ -998,38 +1002,38 @@ suite('Custom Logs view provider', () => {
       assert.equal(ctx.provider.getWebviewDiagnosticState().snapshots.captureState, 'connecting');
     });
 
-    test('first use: the page load never buys the replay, the strip choice does, and only once', async () => {
+    test('the page load subscribes nothing; Start subscribes, and so do later restarts until Stop', async () => {
       const ctx = loadEvents();
       const host = await openEvents(ctx);
       const allowance = { remaining: 8_412, max: 10_000, budget: 4_206 };
       const first = ctx.fake.calls.customLogCapture[0]!;
-      first.report({ capture: { state: 'stopped', outcome: 'needsInitial' }, store: NOT_CAPTURED, allowance });
-      first.end('needsInitial', NOT_CAPTURED);
+      first.report({ capture: { state: 'stopped', outcome: 'notStarted' }, store: NOT_CAPTURED, allowance });
+      first.end('notStarted', NOT_CAPTURED);
       await settle();
       assert.deepEqual(strip(host), {
-        capture: { state: 'stopped', outcome: 'needsInitial' },
+        capture: { state: 'stopped', outcome: 'notStarted' },
         store: NOT_CAPTURED,
         wanted: true,
         allowance
       });
 
       await host.emit({ type: 'customLogsRefresh' });
-      assert.equal(
-        ctx.fake.calls.customLogCapture.length,
-        1,
-        'refreshing the page does not ask Salesforce for 72 hours'
-      );
+      assert.equal(ctx.fake.calls.customLogCapture.length, 1, 'refreshing the page does not subscribe');
 
-      await host.emit({ type: 'customLogsCapture', action: 'start', initial: 'retained' });
+      await host.emit({ type: 'customLogsCapture', action: 'start' });
       assert.equal(ctx.fake.calls.customLogCapture.length, 2);
-      assert.equal(ctx.fake.calls.customLogCapture[1]?.params.initial, 'retained');
+      assert.equal(ctx.fake.calls.customLogCapture[1]?.params.prepareOnly, undefined, 'Start subscribes');
 
       await host.emit({ type: 'customLogsSetFilter', filter: { minLevel: 'ERROR' } });
       assert.equal(
-        ctx.fake.calls.customLogCapture[2]?.params.initial,
-        'none',
-        'the choice was spent by the first start'
+        ctx.fake.calls.customLogCapture[2]?.params.prepareOnly,
+        undefined,
+        'the capture the filter restarts keeps subscribing'
       );
+
+      await host.emit({ type: 'customLogsCapture', action: 'stop' });
+      await host.emit({ type: 'customLogsCapture', action: 'start' });
+      assert.equal(ctx.fake.calls.customLogCapture[3]?.params.prepareOnly, undefined);
     });
 
     test('stored rows join the list newest first, and a remount replays one page and the strip, never live batches', async () => {
@@ -1068,7 +1072,7 @@ suite('Custom Logs view provider', () => {
         [5, 4, 3, 2, 1].map(eventId)
       );
       assert.deepEqual(page.payloadFields, [field('orderId')]);
-      assert.deepEqual(strip(second)?.capture, { state: 'live', basis: 'quiet' });
+      assert.deepEqual(strip(second)?.capture, { state: 'live' });
       assert.equal(ctx.fake.calls.customLogList.length, listCalls, 'the remount does not read the store again');
       assert.equal(capture.aborted, false, 'a rebind keeps the capture');
       assert.equal(ctx.fake.calls.customLogCapture.length, 1);
@@ -1193,7 +1197,7 @@ suite('Custom Logs view provider', () => {
 
       await host.emit({ type: 'customLogsCapture', action: 'start' });
       assert.equal(captures.length, 2);
-      assert.equal(captures[1]?.params.initial, 'none');
+      assert.equal(captures[1]?.params.prepareOnly, undefined, 'Start subscribes');
       captures[1]!.report();
       await settle();
       assert.equal(strip(host)?.wanted, true);
@@ -1261,7 +1265,7 @@ suite('Custom Logs view provider', () => {
       assert.equal(captures[0]?.aborted, true, 'the capture of the old mapping ends');
       assert.equal(captures.length, 2);
       assert.equal(captures[1]?.params.source, EVENTS.id);
-      assert.equal(captures[1]?.params.initial, 'none', 'the restart buys no replay');
+      assert.equal(captures[1]?.params.prepareOnly, true, 'the restart subscribes nothing before a Start');
     });
 
     test('a batch the old capture reports after a switch never joins the entries of a record source', async () => {
@@ -1328,7 +1332,7 @@ suite('Custom Logs view provider', () => {
       await ctx.mount(second, 2);
 
       assert.equal(captures.length, 2);
-      assert.equal(captures[1]?.params.initial, 'none');
+      assert.equal(captures[1]?.params.prepareOnly, true);
       assert.equal(second.ofType('customLogsCapture').length, 0);
     });
 
@@ -1348,8 +1352,7 @@ suite('Custom Logs view provider', () => {
         host.visible = false;
         const capture = ctx.fake.calls.customLogCapture[0]!;
 
-        capture.report({ capture: { state: 'catchingUp', from: 'new' } });
-        capture.report({ capture: { state: 'live', basis: 'quiet' } });
+        capture.report({ capture: { state: 'live' } });
         capture.report({ capture: { state: 'reconnecting', attempt: 1, cause: 'transport' } });
         capture.report({ capture: { state: 'standby', holder: { surface: 'cli', pid: 1, host: 'h', since: 's' } } });
         await settle();
@@ -1357,7 +1360,6 @@ suite('Custom Logs view provider', () => {
         assert.deepEqual(seen, [
           undefined,
           { sourceLabel: EVENTS.label, state: 'connecting' },
-          { sourceLabel: EVENTS.label, state: 'catchingUp' },
           { sourceLabel: EVENTS.label, state: 'live' },
           { sourceLabel: EVENTS.label, state: 'reconnecting' },
           { sourceLabel: EVENTS.label, state: 'standby' }
@@ -1371,7 +1373,7 @@ suite('Custom Logs view provider', () => {
         const capture = ctx.fake.calls.customLogCapture[0]!;
         capture.report();
 
-        capture.end('quiet');
+        capture.end('timeLimit');
         await settle();
 
         assert.equal(ctx.provider.getCaptureStatus(), undefined);

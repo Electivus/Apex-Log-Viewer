@@ -39,7 +39,7 @@ class FakeSurface {
 
 const live = (sourceLabel: string): CustomLogsCaptureStatus => ({
   sourceLabel,
-  capture: { state: 'live', basis: 'quiet' }
+  capture: { state: 'live' }
 });
 
 function load() {

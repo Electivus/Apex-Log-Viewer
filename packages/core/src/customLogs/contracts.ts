@@ -130,14 +130,16 @@ export const CUSTOM_LOG_EVENT_ID_PATTERN = /^e-[0-9a-z]{9}-[0-9a-z]{10}-[0-9a-f]
  */
 export type CustomLogStoreGap = {
   /**
-   * `cursorRejected`: Salesforce rejected the stored position (older than it keeps, or from before a
-   * stream reset), so capture replayed what was still retained. `retentionElapsed`: the stored position
-   * was older than the retention window; Salesforce accepted it, which does not prove the events in
-   * between were still there. `orgChanged`: the username now names another org (sandbox refresh).
+   * `notCapturing`: nothing was subscribed between the store's last coverage and a new subscription,
+   * or a subscription dropped and was made again. Capture only receives events published while it is
+   * subscribed and never fetches earlier ones, so events of that stretch are missing.
+   * `orgChanged`: the username now names another org (sandbox refresh).
    * `malformedEvent`: Salesforce delivered a message that capture could not read as an event, so it
    * could not be stored; the gap is the stretch between the events delivered around it.
+   * `cursorRejected` and `retentionElapsed`: written by releases that replayed past events. They stay
+   * readable in an older store; capture no longer writes them.
    */
-  reason: 'cursorRejected' | 'retentionElapsed' | 'orgChanged' | 'malformedEvent';
+  reason: 'notCapturing' | 'orgChanged' | 'malformedEvent' | 'cursorRejected' | 'retentionElapsed';
   /** The newest event stored before the gap. Absent when the store held none. */
   after?: string;
   /** The first event stored after the gap. Absent while the gap is open: nothing newer than `after` has arrived yet. */
@@ -483,35 +485,25 @@ export type CustomLogEntryResult = {
 // ---------------------------------------------------------------------------------------------
 // capture
 
-/**
- * What a run does when the store has no usable position for this org (never captured, or the
- * username now names another org). `retained` replays everything Salesforce still keeps; `new`
- * starts with events published from now on; `none` does not subscribe and resolves with outcome
- * `needsInitial` after preparing the store (describe snapshot, allowance).
- */
-export type CustomLogCaptureInitial = 'retained' | 'new' | 'none';
-
 export type CustomLogCaptureParams = {
   targetOrg?: string;
   projectDir: string | undefined;
   /** Required: an event source is never chosen implicitly, because capturing spends the org's delivery allocation. */
   source: string;
   /**
-   * false (CLI default): stop once the stream has been quiet for 10 s after at least one event
-   * (or, when none arrived, after the first-event wait: 15 s for `new` or a cursor younger than one
-   * hour, else `maxDurationMs` itself, because first-byte latency grows with the backlog, so a drain
-   * that hears nothing from `retained` or an older cursor lasts the whole bound and still ends `quiet`),
-   * at the delivery budget, or at `maxDurationMs` while events keep arriving (`timeLimit`). true: run
-   * until the signal aborts.
+   * Capture is live only: it receives events published while it is subscribed and never earlier ones.
+   * false (CLI default): listen until `maxDurationMs` (`timeLimit`) or the delivery budget. true: run
+   * until the signal aborts or the delivery budget is spent.
    */
   follow: boolean;
   /**
-   * Only used when the store has no usable position (see `CustomLogCaptureInitial`). Default `retained`.
-   * The panel passes `none` when it starts on its own, so the first, largest replay of an org always
-   * follows a click; an explicit `capture` command is that consent already.
+   * Does not subscribe. When this process wins the capture lease, the run prepares the store (describe snapshot,
+   * allowance) and ends with `notStarted`, so the caller can show the store and ask before anything is delivered.
+   * While another process holds the lease, the run stands by and relays what that process stores. The panel
+   * passes it when it opens an event source; a click on Start captures without it.
    */
-  initial?: CustomLogCaptureInitial;
-  /** Drain bound. Default 120 000, at most 3 600 000. Ignored with `follow`. */
+  prepareOnly?: boolean;
+  /** How long a capture without `follow` listens. Default 120 000, at most 3 600 000. Ignored with `follow`. */
   maxDurationMs?: number;
   /** Rows in updates are decoded through `source` and kept only when they match this filter. */
   filter?: Pick<CustomLogFilter, 'minLevel' | 'user'>;
@@ -525,33 +517,22 @@ export type CustomLogCaptureState =
   | { state: 'connecting' }
   /** Another process (a VS Code window or an `sf` run) holds this event object's capture lease. Rows it stores still arrive here. */
   | { state: 'standby'; holder: CustomLogLeaseHolder }
-  /** Subscribed; receiving what Salesforce retained since the stored position (or the retained window). */
-  | { state: 'catchingUp'; from: 'position' | 'retained' | 'new' }
-  /**
-   * `quiet`: inferred, CometD has no end-of-backlog marker; the stream was silent for 10 s
-   * after at least one event, or for the first-event wait after the acknowledgement. `signal`: the
-   * transport reported the end of the backlog (Pub/Sub keepalive, later).
-   */
-  | { state: 'live'; basis: 'quiet' | 'signal' }
+  /** Subscribed to new events. Every event published from the acknowledgement on arrives while the state stays `live`. */
+  | { state: 'live' }
   | { state: 'reconnecting'; attempt: number; cause: 'transport' | 'auth' | 'overflow' }
   | { state: 'stopped'; outcome: CustomLogCaptureOutcome }
   | { state: 'failed'; code: CustomLogErrorCode; message: string };
 
 /**
- * `quiet`: a drain ended because the stream went quiet, including one whose first-event wait ran to
- * `maxDurationMs` without a single event. It is not proof the backlog was complete; an early stop costs
- * one more capture, which resumes after the exact stored position and records a `retentionElapsed` gap when
- * the oldest event left behind may have expired.
- * `timeLimit`: `maxDurationMs` passed while events were still arriving, or before the transport was up.
- * `budget`: the run spent its delivery budget (see `CustomLogCaptureAllowance.budget`); the next capture resumes.
- * `aborted`: the caller's signal fired. `capturedElsewhere`: a drain found another process holding the
- * capture lease. `needsInitial`: `initial` was `none` and the store has no usable position.
+ * `timeLimit`: a capture without `follow` listened for `maxDurationMs`.
+ * `budget`: the run spent its delivery budget (see `CustomLogCaptureAllowance.budget`).
+ * `aborted`: the caller's signal fired. `capturedElsewhere`: a capture without `follow` found another
+ * process holding the capture lease. `notStarted`: a `prepareOnly` run won the lease and did not subscribe.
  */
-export type CustomLogCaptureOutcome =
-  'quiet' | 'timeLimit' | 'budget' | 'aborted' | 'capturedElsewhere' | 'needsInitial';
+export type CustomLogCaptureOutcome = 'timeLimit' | 'budget' | 'aborted' | 'capturedElsewhere' | 'notStarted';
 
 /**
- * `DailyDeliveredPlatformEvents` from `/limits`, read when a run prepares, once per lease (also for `needsInitial`),
+ * `DailyDeliveredPlatformEvents` from `/limits`, read when a run prepares, once per lease,
  * shared by every subscriber of the org. `budget` is about what this run will spend on that lease: half of `remaining`,
  * or 5 000 when `/limits` could not be read (then `remaining` and `max` are absent). The check runs
  * between flushes, so a run can exceed it by one server response.

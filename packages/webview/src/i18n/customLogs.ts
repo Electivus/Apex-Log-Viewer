@@ -118,9 +118,6 @@ export type CustomLogsMessages = {
     stop: string;
     start: string;
     connecting: string;
-    catchingUpPosition: string;
-    catchingUpRetained: string;
-    catchingUpNew: string;
     live: string;
     liveHint: string;
     storedSince: string;
@@ -133,10 +130,9 @@ export type CustomLogsMessages = {
     standby: string;
     leaseNote: string;
     surface: { vscode: string; cli: string };
-    firstUse: {
-      empty: string;
-      loadRetained: string;
-      onlyNew: string;
+    notStarted: {
+      text: string;
+      startLive: string;
       note: string;
       noteNoBudget: string;
       left: string;
@@ -150,7 +146,13 @@ export type CustomLogsMessages = {
       after: string;
       before: string;
       unknown: string;
-      reasons: { cursorRejected: string; retentionElapsed: string; orgChanged: string; malformedEvent: string };
+      reasons: {
+        notCapturing: string;
+        orgChanged: string;
+        malformedEvent: string;
+        cursorRejected: string;
+        retentionElapsed: string;
+      };
     };
   };
   empty: {
@@ -356,11 +358,8 @@ export const customLogsEn: CustomLogsMessages = {
     stop: 'Stop',
     start: 'Start',
     connecting: 'Connecting to {source}…',
-    catchingUpPosition: 'Catching up: loading events Salesforce kept since {since}',
-    catchingUpRetained: 'Loading retained events (at least 72 hours)…',
-    catchingUpNew: 'Waiting for new events…',
     live: 'Live',
-    liveHint: 'Inferred: no event for 10 s. Salesforce sends no end-of-backlog marker.',
+    liveHint: 'Receiving the events published from now on. Earlier events are never fetched.',
     storedSince: 'stored since {since}',
     nothingStored: 'no events stored yet',
     reconnecting: 'Reconnecting (attempt {attempt}) {cause}…',
@@ -371,24 +370,22 @@ export const customLogsEn: CustomLogsMessages = {
     },
     stopped: 'Stopped',
     budget:
-      "Paused: this run spent its delivery budget (about {budget} deliveries of the org's daily allocation). Start to resume from the stored position.",
-    budgetNoAllowance: 'Paused: this run spent its delivery budget. Start to resume from the stored position.',
+      "Paused: this run spent its delivery budget (about {budget} deliveries of the org's daily allocation). Start to capture new events again.",
+    budgetNoAllowance: 'Paused: this run spent its delivery budget. Start to capture new events again.',
     standby: 'Another {surface} (pid {pid} on {host}) is capturing; new events appear here.',
     leaseNote: 'If no such process exists (the host name may have changed), delete capture.lease in {folder}.',
     surface: { vscode: 'VS Code window', cli: 'sf command' },
-    firstUse: {
-      empty: 'No events from this org are stored yet.',
-      loadRetained: 'Load retained events',
-      onlyNew: 'Only new events',
-      note: "Salesforce keeps at least 72 hours; each event counts against the org's daily delivery allocation{left}; this run stops after about {budget} deliveries and resumes on the next Start.",
-      noteNoBudget:
-        "Salesforce keeps at least 72 hours; each event counts against the org's daily delivery allocation.",
+    notStarted: {
+      text: 'Not capturing. Live capture stores the events published from the moment it starts, never earlier ones.',
+      startLive: 'Start live capture',
+      note: "Each event counts against the org's daily delivery allocation{left}; this run stops after about {budget} deliveries.",
+      noteNoBudget: "Each event counts against the org's daily delivery allocation.",
       left: ' (about {remaining} of {max} left)',
       leftOnly: ' (about {remaining} left)'
     },
     failed: 'Capture failed: {message}',
     deliveryLimit:
-      "Salesforce's daily event delivery limit is used up; capture resumes from the stored position later.",
+      "Salesforce's daily event delivery limit is used up. Start again later to capture the events published from then on.",
     gaps: {
       aria: 'Possible gaps in the stored events',
       between: 'Events between {after} and {before} may be missing ({reason})',
@@ -396,10 +393,11 @@ export const customLogsEn: CustomLogsMessages = {
       before: 'Events before {before} may be missing ({reason})',
       unknown: 'Some events may be missing ({reason})',
       reasons: {
-        cursorRejected: 'Salesforce rejected the stored position when capture resumed',
-        retentionElapsed: 'the stored position was older than Salesforce keeps events',
+        notCapturing: 'nothing was capturing, and live capture never fetches earlier events',
         orgChanged: 'this username now points to another org',
-        malformedEvent: 'Salesforce delivered an event that capture could not read'
+        malformedEvent: 'Salesforce delivered an event that capture could not read',
+        cursorRejected: 'Salesforce rejected the stored position when capture resumed',
+        retentionElapsed: 'the stored position was older than Salesforce keeps events'
       }
     }
   },
@@ -607,11 +605,8 @@ export const customLogsPtBR: CustomLogsMessages = {
     stop: 'Parar',
     start: 'Iniciar',
     connecting: 'Conectando a {source}…',
-    catchingUpPosition: 'Recuperando: carregando os eventos que o Salesforce guardou desde {since}',
-    catchingUpRetained: 'Carregando os eventos retidos (pelo menos 72 horas)…',
-    catchingUpNew: 'Aguardando novos eventos…',
     live: 'Ao vivo',
-    liveHint: 'Inferido: nenhum evento por 10 s. O Salesforce não envia um marcador de fim do backlog.',
+    liveHint: 'Recebendo os eventos publicados de agora em diante. Eventos anteriores nunca são buscados.',
     storedSince: 'armazenados desde {since}',
     nothingStored: 'nenhum evento armazenado ainda',
     reconnecting: 'Reconectando (tentativa {attempt}) {cause}…',
@@ -622,24 +617,23 @@ export const customLogsPtBR: CustomLogsMessages = {
     },
     stopped: 'Parada',
     budget:
-      'Pausada: esta execução gastou o orçamento de entregas (cerca de {budget} entregas da cota diária da org). Inicie para continuar da posição armazenada.',
+      'Pausada: esta execução gastou o orçamento de entregas (cerca de {budget} entregas da cota diária da org). Inicie para capturar novos eventos de novo.',
     budgetNoAllowance:
-      'Pausada: esta execução gastou o orçamento de entregas. Inicie para continuar da posição armazenada.',
+      'Pausada: esta execução gastou o orçamento de entregas. Inicie para capturar novos eventos de novo.',
     standby: 'Outro processo ({surface}, pid {pid} em {host}) está capturando; os novos eventos aparecem aqui.',
     leaseNote: 'Se esse processo não existir (o nome do host pode ter mudado), apague capture.lease em {folder}.',
     surface: { vscode: 'janela do VS Code', cli: 'comando sf' },
-    firstUse: {
-      empty: 'Ainda não há eventos desta org armazenados.',
-      loadRetained: 'Carregar eventos retidos',
-      onlyNew: 'Só eventos novos',
-      note: 'O Salesforce guarda pelo menos 72 horas; cada evento conta na cota diária de entregas da org{left}; esta execução para após cerca de {budget} entregas e continua no próximo Iniciar.',
-      noteNoBudget: 'O Salesforce guarda pelo menos 72 horas; cada evento conta na cota diária de entregas da org.',
+    notStarted: {
+      text: 'Sem captura. A captura ao vivo guarda os eventos publicados a partir do momento em que começa, nunca os anteriores.',
+      startLive: 'Iniciar captura ao vivo',
+      note: 'Cada evento conta na cota diária de entregas da org{left}; esta execução para após cerca de {budget} entregas.',
+      noteNoBudget: 'Cada evento conta na cota diária de entregas da org.',
       left: ' (cerca de {remaining} de {max} restantes)',
       leftOnly: ' (cerca de {remaining} restantes)'
     },
     failed: 'A captura falhou: {message}',
     deliveryLimit:
-      'O limite diário de entrega de eventos do Salesforce foi usado; a captura continua da posição armazenada mais tarde.',
+      'O limite diário de entrega de eventos do Salesforce foi usado. Inicie de novo mais tarde para capturar os eventos publicados a partir de então.',
     gaps: {
       aria: 'Possíveis lacunas nos eventos armazenados',
       between: 'Podem faltar eventos entre {after} e {before} ({reason})',
@@ -647,10 +641,11 @@ export const customLogsPtBR: CustomLogsMessages = {
       before: 'Podem faltar eventos antes de {before} ({reason})',
       unknown: 'Podem faltar alguns eventos ({reason})',
       reasons: {
-        cursorRejected: 'o Salesforce rejeitou a posição armazenada quando a captura continuou',
-        retentionElapsed: 'a posição armazenada era mais antiga do que o Salesforce guarda eventos',
+        notCapturing: 'nada estava capturando, e a captura ao vivo nunca busca eventos anteriores',
         orgChanged: 'este usuário agora aponta para outra org',
-        malformedEvent: 'o Salesforce entregou um evento que a captura não conseguiu ler'
+        malformedEvent: 'o Salesforce entregou um evento que a captura não conseguiu ler',
+        cursorRejected: 'o Salesforce rejeitou a posição armazenada quando a captura continuou',
+        retentionElapsed: 'a posição armazenada era mais antiga do que o Salesforce guarda eventos'
       }
     }
   },

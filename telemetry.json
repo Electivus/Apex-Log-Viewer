@@ -687,7 +687,7 @@
         "from": {
           "classification": "SystemMetaData",
           "purpose": "FeatureInsight",
-          "values": ["position", "retained", "new", "standby", "none"]
+          "values": ["new", "standby", "none"]
         }
       }
     },
@@ -698,7 +698,7 @@
           "classification": "SystemMetaData",
           "purpose": "FeatureInsight",
           "required": true,
-          "values": ["quiet", "timeLimit", "budget", "aborted", "capturedElsewhere", "needsInitial", "failed"]
+          "values": ["timeLimit", "budget", "aborted", "capturedElsewhere", "notStarted", "failed"]
         },
         "code": {
           "classification": "SystemMetaData",

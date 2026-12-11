@@ -62,15 +62,25 @@ test('an expired session mid-stream: capture renews the session through the auth
   const core = createApexLogViewerCore({ auth, surface: 'cli' });
   t.after(() => core.dispose());
   let failure: unknown;
+  // Capture is live only and ends at its bound, so the test ends it once the run subscribed again after the renewal.
+  const stop = new AbortController();
+  let reconnected = false;
   try {
-    await core.customLog.capture({
-      targetOrg: double.username,
-      projectDir: root,
-      source: 'alv-events',
-      follow: false,
-      initial: 'new',
-      maxDurationMs: 60_000
-    });
+    await core.customLog.capture(
+      {
+        targetOrg: double.username,
+        projectDir: root,
+        source: 'alv-events',
+        follow: true
+      },
+      {
+        signal: stop.signal,
+        onUpdate: update => {
+          if (update.capture.state === 'reconnecting') reconnected = true;
+          else if (reconnected && update.capture.state === 'live') stop.abort();
+        }
+      }
+    );
   } catch (error) {
     failure = error;
   }

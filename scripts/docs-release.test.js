@@ -96,4 +96,3 @@ test('docs/TELEMETRY.md names the Custom Logs capture events and request method 
   const missing = [...events, ...methods].filter(name => !docs.includes(`\`${name}\``));
   assert.deepEqual(missing, [], 'expected docs/TELEMETRY.md to name each of these in code font');
 });
-

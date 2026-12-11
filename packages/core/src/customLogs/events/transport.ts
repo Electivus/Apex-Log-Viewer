@@ -11,14 +11,6 @@ import type { Connection } from '@jsforce/jsforce-node';
 
 import type { EventUuid, ReplayCursor } from './ids.js';
 
-export type ReplayFrom =
-  /** CometD -1 / Pub/Sub LATEST. */
-  | { readonly kind: 'new' }
-  /** CometD -2 / Pub/Sub EARLIEST: everything still retained. Spends one delivery per retained event, stored or not. */
-  | { readonly kind: 'retained' }
-  /** Everything after this event (exclusive, measured). */
-  | { readonly kind: 'after'; readonly cursor: ReplayCursor };
-
 /** One platform event as delivered, parsed at the adapter's boundary. */
 export type BusEvent = Readonly<{
   uuid: EventUuid;
@@ -32,8 +24,6 @@ export type BusEvent = Readonly<{
 }>;
 
 export type TransportFailure =
-  /** The `after` cursor was refused (`400::The replayId ... invalid`): outside retention, ahead of the bus, or from before a reset. Only possible with `after`. */
-  | { readonly kind: 'cursorRejected' }
   /** `401::Authentication invalid` / advice.reconnect none. The connection's token is no longer accepted. */
   | { readonly kind: 'authRejected' }
   | { readonly kind: 'forbidden'; readonly message: string }
@@ -57,10 +47,10 @@ export type EventTransport = {
    * fails for good (rejects with `TransportError`). Transient network loss is `down` then `up`; the
    * adapter reconnects by itself.
    *
-   * Resume rule: on every (re)subscribe the adapter asks `durableCursor()`. When it returns a cursor,
-   * that is the resume point; otherwise `from` is. The run returns the cursor it last checkpointed,
-   * so a reconnect resumes from disk and never from an event that was only delivered. Events that
-   * were delivered but not yet durable are re-delivered and the store dedupes them.
+   * Live only: every subscribe and every resubscribe after a reconnect starts at the newest event
+   * (CometD -1, Pub/Sub LATEST). No adapter ever asks for an event published before it subscribed,
+   * because each delivery spends the org's daily event delivery allocation. Events published while
+   * the subscription was down are not delivered; the run records that stretch as a gap.
    *
    * Always leaves no open socket or timer behind (measured leak: `cancel()` alone, or `disconnect()`
    * before the handshake completes).
@@ -68,8 +58,6 @@ export type EventTransport = {
   open(params: {
     connection: Connection;
     channel: string;
-    from: ReplayFrom;
-    durableCursor(): ReplayCursor | undefined;
     signal: AbortSignal;
     onSignal(signal: TransportSignal): void;
   }): Promise<void>;

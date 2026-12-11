@@ -57,11 +57,9 @@ const ptBrByLegacyKey = {
   'customLogs.status.standby': 'Em espera',
   'customLogs.status.standby.detail':
     'Outra janela do VS Code ou comando sf está capturando {0}; os novos eventos aparecem aqui.',
-  'customLogs.status.catchingUp': 'Recuperando',
-  'customLogs.status.catchingUp.detail': 'Carregando eventos de {0} publicados antes.',
   'customLogs.status.live': 'Ao vivo',
   'customLogs.status.live.detail':
-    'Capturando {0}. Cada novo evento conta na cota diária de entregas de eventos da org.',
+    'Capturando os novos eventos de {0}. Cada um conta na cota diária de entregas da org; eventos anteriores nunca são buscados.',
   'customLogs.status.reconnecting': 'Reconectando',
   'customLogs.status.reconnecting.detail': 'Reconectando a {0} (tentativa {1}).',
   'customLogs.status.reveal': 'Mostrar Logs Personalizados',

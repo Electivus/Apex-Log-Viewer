@@ -9,41 +9,40 @@
  * runs. Across processes the fenced store lease decides which run subscribes; the others stand by and
  * relay what it stores.
  *
+ * Live only: every subscription, including a resubscribe after a reconnect, starts at new events.
+ * Capture never asks Salesforce for an event published before it subscribed, because each delivery
+ * spends the org's daily event delivery allocation. What was published while nothing was subscribed
+ * is a gap in the store, never a backlog to fetch.
+ *
  * The run reports one public `CustomLogCaptureState`; every change goes through `nextState`:
  *
  *   lease held elsewhere ─► standby ─ poll: relay stored rows and gaps; the holder's pid dies ─┐
  *   lease won (re-read the store's gaps after a standby) ◄─────────────────────────────────────┘
- *     │ connecting: connect, org id, allowance and budget, describe → describe.json, purge, chooseStart
- *     │            a gap decided at start is written BEFORE any subscribe; `needsInitial` and a budget of 0 subscribe nothing
+ *     │ connecting: connect, org id, allowance and budget, describe → describe.json, purge, startGap
+ *     │            `prepareOnly` and a budget of 0 subscribe nothing; otherwise the start gap is written BEFORE the subscribe
  *     ▼
- *   subscribe ─ subscribed ─► catchingUp ─ quiet ─► live{quiet}
- *     │  cursorRejected: gap written first, then `retained` (a second one fails the run)
+ *   subscribe ─ subscribed ─► live
  *     │  authRejected:   connect({ fresh }), backoff (fails after MAX_AUTH_REBUILDS without a `subscribed`)
- *     │  down / queue overflow ─► reconnecting{cause}
+ *     │  down / queue overflow ─► reconnecting{cause} ─ subscribed ─► live, with a `notCapturing` gap
  *     │  deliveryLimit | clientLimit | forbidden | other ─► failed (own codes, CUSTOM_LOG_CAPTURE_FAILED)
  *   LeaseLostError on advance ─► show what the batch stored, release, stand by again
- *   last watcher leaves | budget spent | needsInitial ─► flush, clean end, release ─► stopped{outcome}
+ *   last watcher leaves | budget spent | prepareOnly ─► flush, clean end, release ─► stopped{outcome}
  *
  * Flush (I2 of store.ts): events queue; at FLUSH_MS after the first queued event, at FLUSH_MAX events,
  * or when the stream ends: `append` (durable) → `advance` with the cursor of the last delivered event →
  * close the open gap if a stored event is newer than its `after` → emit the rows. A screen never shows
  * an event that is not on disk. A batch whose `append` resolved is emitted even when the lease turns out lost
  * after it: no other process shows a row this one stored, because a duplicate delivery stores nothing. Flushes are single-flight: every trigger chains on one promise, so
- * `advance` calls land in the order `append` calls complete and a slow disk cannot put a cursor past
- * stored data. `last` (a `RunPosition`) is the run's one piece of position state: `last?.cursor` is what
- * the transport's `durableCursor()` answers, and `last` is what the clean end re-sends.
+ * `advance` calls land in the order `append` calls complete. `last` (a `RunPosition`, seeded from this org's checkpoint)
+ * keeps `lastEvent` from moving back, and is what the clean end re-sends with the coverage the run proved.
  *
  * Queue bound: bytes only (`QUEUE_MAX_BYTES`). Faye hands over one HTTP response synchronously and Salesforce caps
  * one near 15 MB (2,600 events, 14.6 MB measured), so the bound holds one response, and a count would trip on
  * a response of small events. Past it the run aborts the transport, drains and commits the queue, then
- * reopens from `last` with backoff. Nothing is lost: what was dropped is after the committed cursor.
+ * resubscribes to new events with backoff; what the aborted transport still had is a gap.
  *
- * "Live": CometD has no end-of-backlog marker, so catchingUp → live{quiet} after QUIET_MS without events
- * once one arrived, or when the first-event wait expires with none since the ack (`firstEventWait`,
- * `drainBoundOutcome`). That claims nothing about completeness: the cursor is exact. What the store covers
- * past the last stored event is `TipProof` (captureRules.ts), written as `coveredUntil` with every advance;
- * a clean end (quiet, aborted, timeLimit) of a `live` run writes it once more, so a quiet stream captured
- * daily never looks older than retention to `chooseStart`.
+ * What the store covers past the last stored event is `TipProof` (captureRules.ts), written as `coveredUntil`
+ * with every advance and once more at a clean end of a live run.
  */
 
 import { AlvError } from '../../errors.js';
@@ -72,31 +71,21 @@ import {
   FLUSH_MS,
   MAX_AUTH_REBUILDS,
   QUEUE_MAX_BYTES,
-  QUIET_MS,
-  RETAINED,
   STANDBY_POLL_MS,
   backoffMs,
-  chooseStart,
   closesGap,
   deliveryBudget,
-  drainBoundOutcome,
   coveredUntilMs,
-  firstEventWait,
   newestHeldEvent,
   nextState,
   proofOnAck,
   proofOnDown,
-  proofOnLive,
-  replayFrom,
-  resumeAfter,
+  startGap,
   storeGapOf,
   type Allowance,
   type TipProof,
-  type FirstEventWait,
   type RunPosition,
-  type StartDecision,
-  type StateInput,
-  type Start
+  type StateInput
 } from './captureRules.js';
 import { compareNewestFirst, type EventPosition } from './ids.js';
 import {
@@ -174,9 +163,9 @@ export type CaptureDeps = {
   onCallbackError?(error: unknown): void;
 };
 
-/** Bounded fields only: no payload, id, cursor or org value. `gaps` counts gaps this run created. `from: 'none'` is a run that never chose a start point. */
+/** Bounded fields only: no payload, id, cursor or org value. `gaps` counts gaps this run created. `from: 'none'` is a run that never subscribed or stood by. */
 export type CaptureRunEvent =
-  | { type: 'start'; from: 'position' | 'retained' | 'new' | 'standby' | 'none' }
+  | { type: 'start'; from: 'new' | 'standby' | 'none' }
   | {
       type: 'end';
       outcome: CustomLogCaptureOutcome | 'failed';
@@ -192,7 +181,7 @@ export type CaptureRunEvent =
 /** A watcher: one caller of `customLog.capture`, with its own mapping, filter and drain/follow mode. */
 export type CaptureWatcher = {
   source: ResolvedEventSource;
-  params: Pick<CustomLogCaptureParams, 'follow' | 'initial' | 'filter' | 'payloadFields' | 'maxDurationMs'>;
+  params: Pick<CustomLogCaptureParams, 'follow' | 'prepareOnly' | 'filter' | 'payloadFields' | 'maxDurationMs'>;
   signal: AbortSignal;
   onUpdate?(update: CustomLogCaptureUpdate): void;
 };
@@ -200,12 +189,12 @@ export type CaptureWatcher = {
 export type CaptureHub = {
   /**
    * Joins the run for this store (starting it when absent) and resolves when this watcher is done:
-   * drain → at live (`quiet`), at `maxDurationMs` (`timeLimit`), at the budget (`budget`), or at once
-   * with `capturedElsewhere` when another process holds the lease; follow → when its signal aborts, or at
-   * once with `needsInitial`. Rejects with the run's terminal error (an AlvError with a CUSTOM_LOG_* code
-   * for everything capture raises). `initial` of the FIRST watcher of a run wins; it only matters for a
-   * store without a usable position. A watcher that arrives while the run is closing waits for it and
-   * starts the next one.
+   * without `follow` → at `maxDurationMs` (`timeLimit`), at the budget (`budget`), or at once with
+   * `capturedElsewhere` when another process holds the lease; follow → when its signal aborts or at the
+   * budget. Rejects with the run's terminal error (an AlvError with a CUSTOM_LOG_* code for everything
+   * capture raises). `prepareOnly` of the FIRST watcher of a run decides whether it subscribes: such a run
+   * ends with `notStarted` once it holds the lease. A watcher that arrives while the run is closing waits for
+   * it and starts the next one.
    */
   watch(location: EventStoreLocation, watcher: CaptureWatcher, deps: CaptureDeps): Promise<CustomLogCaptureResult>;
   /** Facade dispose: ends every run now (no linger), releases leases, and resolves when all are closed. */
@@ -298,15 +287,15 @@ type EpochExit = { kind: 'end'; end: RunEnd } | { kind: 'standby' };
 type Won = { writer: EventStoreWriter; afterOtherHolder: boolean };
 
 /** Outcomes whose end of a live run writes the last position and the coverage once more. */
-const CLEAN_ENDS: ReadonlySet<CustomLogCaptureOutcome> = new Set(['quiet', 'aborted', 'timeLimit']);
+const CLEAN_ENDS: ReadonlySet<CustomLogCaptureOutcome> = new Set(['aborted', 'timeLimit']);
 
-/** Transport failures with a code of their own; `cursorRejected` and `authRejected` are recoverable. */
+/** Transport failures with a code of their own; `authRejected` is recoverable. */
 const FAILURE_CODES = {
   forbidden: 'CUSTOM_LOG_SUBSCRIBE_FORBIDDEN',
   clientLimit: 'CUSTOM_LOG_CLIENT_LIMIT',
   deliveryLimit: 'CUSTOM_LOG_DELIVERY_LIMIT',
   other: 'CUSTOM_LOG_CAPTURE_FAILED'
-} as const satisfies Record<Exclude<TransportFailure['kind'], 'cursorRejected' | 'authRejected'>, CustomLogErrorCode>;
+} as const satisfies Record<Exclude<TransportFailure['kind'], 'authRejected'>, CustomLogErrorCode>;
 
 type WatcherState = {
   readonly watcher: CaptureWatcher;
@@ -321,10 +310,12 @@ type WatcherState = {
 /** Everything `prepare` decides before a subscription, kept for the stream. */
 type Prepared = {
   session: CaptureSession;
-  decision: StartDecision;
   budget: number;
-  confirmedAt: string | undefined;
   coveredUntil: string | undefined;
+  /** The gap the subscription opens, written before it subscribes. */
+  gap: { reason: GapReason; after?: string } | undefined;
+  /** The stored position of this org, so `lastEvent` never moves back and a clean end can re-send it. Never a resume point. */
+  position: RunPosition | undefined;
 };
 
 const noop = (): void => {};
@@ -349,7 +340,7 @@ function createRun(
 ): { run: Run; result: Promise<CustomLogCaptureResult> } {
   const { clock } = deps;
   const event = first.source.shape.event;
-  const initial = first.params.initial ?? 'retained';
+  const prepareOnly = first.params.prepareOnly === true;
   const startedAtMs = clock.now().getTime();
   const runAbort = new AbortController();
   const watchers = new Set<WatcherState>();
@@ -360,7 +351,6 @@ function createRun(
   let stored = 0;
   let reconnects = 0;
   let dropped = 0;
-  let rejections = 0;
   const newGaps: CustomLogStoreGap[] = [];
   const transport = deps.createTransport();
 
@@ -372,13 +362,7 @@ function createRun(
   let stopRequest: StopRequest | undefined;
   let attemptAbort: AbortController | undefined;
   let startReported = false;
-  /** The wait for the first server response and what arrived since the ack: the inputs of `drainBoundOutcome`. */
-  const waiting: { wait: FirstEventWait; deliveredSinceAck: number } = {
-    wait: { kind: 'drainBound' },
-    deliveredSinceAck: 0
-  };
   let proof: TipProof = {};
-  let cancelLiveTimer: () => void = noop;
   let resolveClosed: () => void = noop;
   const closed = new Promise<void>(resolve => {
     resolveClosed = resolve;
@@ -386,8 +370,6 @@ function createRun(
 
   // -------------------------------------------------------------------------------------------
   // state and watchers
-
-  const anyFollow = (): boolean => [...watchers].some(w => w.watcher.params.follow);
 
   const deliver = (w: WatcherState, view: () => RowView): void => {
     if (w.detached || !w.watcher.onUpdate || !storeInfo) return;
@@ -506,34 +488,13 @@ function createRun(
     stop({ kind: 'finish', ending });
   };
 
-  /** A drain has nothing to wait for when the run is already live or another process captures. */
+  /** A watcher without `follow` has nothing to listen to when another process captures. */
   const endEarly = (w: WatcherState): void => {
     if (w.watcher.params.follow) return;
-    if (state.state === 'live') leave(w, { outcome: 'quiet' });
-    else if (state.state === 'standby') leave(w, { outcome: 'capturedElsewhere', holder: state.holder });
+    if (state.state === 'standby') leave(w, { outcome: 'capturedElsewhere', holder: state.holder });
   };
 
-  const becomeLive = (): void => {
-    if (state.state === 'catchingUp') proof = proofOnLive(proof, waiting.deliveredSinceAck, clock.now().getTime());
-    transition({ type: 'quiet' });
-    if (state.state !== 'live') return;
-    for (const w of [...watchers]) if (!w.watcher.params.follow) leave(w, { outcome: 'quiet' });
-  };
-
-  const armLiveTimer = (ms: number): void => {
-    cancelLiveTimer();
-    cancelLiveTimer = clock.after(ms, becomeLive);
-  };
-
-  const onBound = (w: WatcherState): void => {
-    const { enterLive, outcome } = drainBoundOutcome({
-      wait: waiting.wait,
-      transportUp: state.state === 'catchingUp',
-      deliveredSinceAck: waiting.deliveredSinceAck
-    });
-    if (enterLive) becomeLive();
-    leave(w, { outcome });
-  };
+  const onBound = (w: WatcherState): void => leave(w, { outcome: 'timeLimit' });
 
   const join = (watcher: CaptureWatcher): Promise<CustomLogCaptureResult> =>
     new Promise((resolve, reject) => {
@@ -640,29 +601,27 @@ function createRun(
     await writer.writeDescribe(await deps.describe(session.ctx, store.location.object, signal));
     await writer.purge(deps.retentionDays, clock.now());
     const checkpoint = await store.checkpoint();
-    const decision = chooseStart({
-      checkpoint,
-      orgId: session.orgId,
-      transport: transport.name,
-      initial,
-      now: clock.now()
-    });
-    if (decision.gap) await openAndShowGap(writer, decision.gap);
-    reportStart(
-      decision.kind === 'needsInitial' ? 'none' : decision.start.kind === 'after' ? 'position' : decision.start.kind
-    );
-    return { session, decision, budget, confirmedAt: checkpoint?.updatedAt, coveredUntil: checkpoint?.coveredUntil };
+    return {
+      session,
+      budget,
+      coveredUntil: checkpoint?.coveredUntil,
+      gap: startGap({ checkpoint, orgId: session.orgId }),
+      position:
+        checkpoint?.orgId === session.orgId ? { cursor: checkpoint.cursor, lastEvent: checkpoint.lastEvent } : undefined
+    };
   };
 
   // -------------------------------------------------------------------------------------------
   // stream: one lease, from the first subscribe until the run has to stop
 
-  const stream = async (writer: EventStoreWriter, prepared: Prepared, initialStart: Start): Promise<void> => {
+  const stream = async (writer: EventStoreWriter, prepared: Prepared): Promise<void> => {
     let { session } = prepared;
-    let { confirmedAt } = prepared;
+    if (prepared.gap) await openAndShowGap(writer, prepared.gap);
+    reportStart('new');
     proof = prepared.coveredUntil === undefined ? {} : { coveredMs: Date.parse(prepared.coveredUntil) };
-    let activeStart = initialStart;
-    let last: RunPosition | undefined = initialStart.kind === 'after' ? initialStart.position : undefined;
+    let last: RunPosition | undefined = prepared.position;
+    /** Whether this lease subscribed before: every later `subscribed` follows a stretch that nothing captured. */
+    let subscribedBefore = false;
     /** `createdDate` of the newest event this subscription delivered: the neighbour an unreadable delivery has before it. */
     let lastDelivered: string | undefined;
     const deliveredAtStart = delivered;
@@ -697,7 +656,6 @@ function createRun(
           ...coverage()
         });
         last = next;
-        confirmedAt = clock.now().toISOString();
         const gap = await writer.openGapNow();
         if (gap) {
           const closing = newlyStored
@@ -747,20 +705,22 @@ function createRun(
      * is written after the events delivered before it are on disk and before any later event is, which keeps
      * the checkpoint from passing it without one. Its neighbours bound it: it closes at the next stored event.
      */
-    const onMalformed = (): void => {
-      delivered += 1;
-      dropped += 1;
-      waiting.deliveredSinceAck += 1;
-      if (state.state === 'catchingUp') armLiveTimer(QUIET_MS);
-      const after = lastDelivered ?? last?.lastEvent.createdDate;
+    /** Opens a gap once the events delivered before it are on disk and before any later event is. */
+    const scheduleGap = (reason: GapReason, after: string | undefined): void => {
       void schedule(async () => {
         if (!writable()) return;
         try {
-          await openAndShowGap(writer, { reason: 'malformedEvent', ...(after !== undefined ? { after } : {}) });
+          await openAndShowGap(writer, { reason, ...(after !== undefined ? { after } : {}) });
         } catch (error) {
           fail(error);
         }
       });
+    };
+
+    const onMalformed = (): void => {
+      delivered += 1;
+      dropped += 1;
+      scheduleGap('malformedEvent', lastDelivered ?? last?.lastEvent.createdDate);
       if (delivered - deliveredAtStart >= prepared.budget) stop({ kind: 'finish', ending: { outcome: 'budget' } });
     };
 
@@ -768,12 +728,10 @@ function createRun(
       if (events.length === 0) return;
       lastDelivered = events[events.length - 1]!.createdDate;
       delivered += events.length;
-      waiting.deliveredSinceAck += events.length;
       for (const received of events) {
         queue.push(received);
         queueBytes += received.bytes;
       }
-      if (state.state === 'catchingUp') armLiveTimer(QUIET_MS);
       if (queueBytes > QUEUE_MAX_BYTES) stop({ kind: 'overflow' });
       else if (queue.length >= FLUSH_MAX) void flush();
       else if (!cancelFlushTimer) {
@@ -790,20 +748,11 @@ function createRun(
         case 'subscribed': {
           retry.attempt = 0;
           retry.auth = 0;
-          waiting.deliveredSinceAck = 0;
-          lastDelivered = undefined;
-          const from = last ? 'after' : activeStart.kind;
-          proof = proofOnAck(proof, from, clock.now().getTime());
-          transition({ type: 'subscribed', from });
-          // Decided from the watchers present at the acknowledgement; a follower that joins a drain later waits for events.
-          waiting.wait = firstEventWait({
-            from,
-            checkpointUpdatedAt: confirmedAt,
-            follow: anyFollow(),
-            now: clock.now()
-          });
-          if (waiting.wait.kind === 'timer') armLiveTimer(waiting.wait.ms);
-          else cancelLiveTimer();
+          // A resubscribe starts at new events, so what was published while the subscription was down is lost.
+          if (subscribedBefore) scheduleGap('notCapturing', lastDelivered ?? last?.lastEvent.createdDate);
+          subscribedBefore = true;
+          proof = proofOnAck(proof, clock.now().getTime());
+          transition({ type: 'subscribed' });
           break;
         }
         case 'events':
@@ -815,12 +764,10 @@ function createRun(
         case 'down':
           reconnects += 1;
           proof = proofOnDown(proof, clock.now().getTime());
-          cancelLiveTimer();
           transition({ type: 'down' });
           break;
         case 'up':
-          transition({ type: 'up' });
-          if (state.state === 'catchingUp') armLiveTimer(QUIET_MS);
+          // The transport is back but has not resubscribed yet: the state stays `reconnecting` until `subscribed`.
           break;
         default:
           assertNever(signal, 'transport signal');
@@ -836,8 +783,6 @@ function createRun(
         await transport.open({
           connection: session.ctx.connection,
           channel: event.channel,
-          from: replayFrom(activeStart),
-          durableCursor: () => last?.cursor,
           signal: attemptAbort.signal,
           onSignal
         });
@@ -848,11 +793,10 @@ function createRun(
           : { kind: 'crashed', error };
       } finally {
         attemptAbort = undefined;
-        cancelLiveTimer();
       }
     };
 
-    /** The state of a reconnect, then its backoff. A rejected cursor resubscribes at once. */
+    /** The state of a reconnect, then its backoff. */
     const reconnect = async (cause: 'transport' | 'auth' | 'overflow', backoff: boolean): Promise<void> => {
       retry.attempt += 1;
       reconnects += 1;
@@ -860,24 +804,9 @@ function createRun(
       if (backoff) await sleep(backoffMs(retry.attempt));
     };
 
-    const resume = (): Start => (last ? resumeAfter(last) : activeStart);
-
-    /** Sets the start point of the next attempt after a transport failure, or ends the run with a failure. */
+    /** Prepares the next attempt after a transport failure, or ends the run with a failure. */
     const recover = async (failure: TransportFailure): Promise<void> => {
       switch (failure.kind) {
-        case 'cursorRejected': {
-          rejections += 1;
-          if (rejections > 1) {
-            fail(captureFailed('Salesforce rejected the retained replay too, so capture cannot resume.'));
-            return;
-          }
-          const after = last?.lastEvent.createdDate;
-          await openAndShowGap(writer, { reason: 'cursorRejected', ...(after !== undefined ? { after } : {}) });
-          last = undefined;
-          activeStart = RETAINED;
-          await reconnect('transport', false);
-          return;
-        }
         case 'authRejected':
           if (retry.auth >= MAX_AUTH_REBUILDS) {
             fail(
@@ -891,7 +820,6 @@ function createRun(
           await reconnect('auth', true);
           if (isTerminal(stopRequest)) return;
           session = await deps.connect({ fresh: true, signal: runAbort.signal });
-          activeStart = resume();
           return;
         case 'forbidden':
         case 'clientLimit':
@@ -904,7 +832,7 @@ function createRun(
       }
     };
 
-    /** The clean end of a live run writes the coverage it proved since the last flush, so a quiet stream never looks older than retention. */
+    /** The clean end of a live run writes the coverage it proved since the last flush. */
     const cleanEnd = async (): Promise<void> => {
       const request = stopRequest;
       if (request?.kind !== 'finish' || !CLEAN_ENDS.has(request.ending.outcome)) return;
@@ -922,8 +850,6 @@ function createRun(
       }
     };
 
-    waiting.wait = { kind: 'drainBound' };
-    waiting.deliveredSinceAck = 0;
     while (!isTerminal(stopRequest)) {
       const ended = await openOnce();
       // Whatever the transport delivered goes to disk before anything else happens.
@@ -931,7 +857,6 @@ function createRun(
       if (isTerminal(stopRequest) || stopRequest?.kind === 'leaseLost') break;
       if (stopRequest?.kind === 'overflow') {
         stopRequest = undefined;
-        activeStart = resume();
         await reconnect('overflow', true);
         continue;
       }
@@ -951,9 +876,9 @@ function createRun(
       // does not show a gap that already exists. Read here, so that a failed read still releases the lease.
       if (afterOtherHolder) await showForeignGaps();
       const prepared = await prepare(writer);
-      if (prepared.decision.kind === 'needsInitial') stop({ kind: 'finish', ending: { outcome: 'needsInitial' } });
+      if (prepareOnly) stop({ kind: 'finish', ending: { outcome: 'notStarted' } });
       else if (prepared.budget === 0) stop({ kind: 'finish', ending: { outcome: 'budget' } });
-      else await stream(writer, prepared, prepared.decision.start);
+      else await stream(writer, prepared);
     } catch (error) {
       fail(error);
     }
@@ -991,7 +916,6 @@ function createRun(
 
   const conclude = async (end: RunEnd): Promise<void> => {
     concluded = true;
-    cancelLiveTimer();
     for (const w of watchers) {
       w.cancelBound();
       w.cancelAbort();

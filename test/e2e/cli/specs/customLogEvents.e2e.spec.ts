@@ -11,9 +11,7 @@ import {
   EVENT_SOURCE_ID,
   RESTRICTED_ALIAS,
   createEventsProject,
-  cursorAhead,
   deliveredBy,
-  daysAgo,
   eventsOrgConfigured,
   eventsOrgUsername,
   holdClientsUntilRefused,
@@ -25,7 +23,6 @@ import {
   readStoredEvents,
   runCli,
   settledAllowance,
-  writeCheckpoint,
   type Allowance,
   type CliOutcome,
   type EventsProject
@@ -37,11 +34,10 @@ import {
  *
  * Every scenario owns a temporary project and so its own store, filters by a unique run tag, and spends at most
  * DELIVERIES_PER_RUN deliveries. The org's daily allocation is shared by every run, so the last hook compares what the
- * scenarios report against /limits once the counter has settled. Scenarios that replay `-2` use ALV_Test_Replay__e,
- * whose retained backlog is only what these scenarios published in the last 72 hours.
+ * scenarios report against /limits once the counter has settled. Capture is live only, so no scenario ever receives
+ * an event published before it subscribed.
  *
- * Not here: the budget outcome (it needs a backlog larger than half of the remaining allocation, so it runs once by
- * hand after the 10,000-event measurement, docs/TESTING.md) and the proxy path (pnpm run test:e2e:proxy-lab).
+ * Not here: the budget outcome (it needs more live traffic than half of the remaining allocation) and the proxy path (pnpm run test:e2e:proxy-lab).
  */
 
 const configured = eventsOrgConfigured();
@@ -68,7 +64,7 @@ test.describe('Custom Logs platform event capture on the events org', () => {
     return project;
   };
 
-  /** Shared by the scenarios that start from the resume scenario's store. */
+  /** Shared by the scenarios that start from the live-only scenario's store. */
   let resumed: { project: EventsProject; eventsRoot: string; tags: string[] } | undefined;
 
   test.beforeAll(async () => {
@@ -123,12 +119,13 @@ test.describe('Custom Logs platform event capture on the events org', () => {
   const tagged = (events: Awaited<ReturnType<typeof readStoredEvents>>, transactionId: string) =>
     events.filter(event => event.payload.Transaction_Id__c === transactionId);
 
-  test('resume is exact: 50 events live, 30 while stopped, then a drain delivers and stores exactly 30', async ({}, testInfo) => {
+  test('live only: a follow stores what it hears, events published while stopped are never fetched, and the time between is a notCapturing gap', async ({}, testInfo) => {
     const project = await projectFor({ object: EVENT_OBJECTS.log, gitInit: true });
 
-    const follow = CliProcess.start([...CAPTURE, '--initial', 'new', '--follow'], { cwd: project.dir });
-    await follow.waitForStderr(/Waiting for new events\./);
-    const first = await publishEvents({ count: 50, transactionId: 'resume' });
+    const live = /Live\. Receiving events published from now on; earlier events are never fetched\./;
+    const follow = CliProcess.start([...CAPTURE, '--follow'], { cwd: project.dir });
+    await follow.waitForStderr(live);
+    const first = await publishEvents({ count: 50, transactionId: 'live' });
     await follow.waitForStdoutLines(new RegExp(`\\(${first.runTag}\\)$`), 50);
     follow.interrupt();
     const stopped = await finish(follow);
@@ -138,18 +135,27 @@ test.describe('Custom Logs platform event capture on the events org', () => {
     expect(summary, stopped.stderr).not.toBeNull();
     expect([Number(summary![1]), Number(summary![2])]).toEqual([50, 50]);
     const eventsRoot = summary![3]!.trim();
+    const newestBefore = (await readCheckpoint(eventsRoot)).lastEvent.createdDate;
 
-    const second = await publishEvents({ count: 30, transactionId: 'resume' });
-    const { result } = await drain(testInfo, project, 'resume-drain', ['--max-time', '40']);
-    expect(result).toMatchObject({ outcome: 'quiet', delivered: 30, stored: 30, newGaps: [] });
-    expect(result.store).toMatchObject({ state: 'captured', gaps: [], eventsRoot });
+    const missed = await publishEvents({ count: 30, transactionId: 'missed' });
+    const again = CliProcess.start([...CAPTURE, '--follow'], { cwd: project.dir });
+    await again.waitForStderr(live);
+    const third = await publishEvents({ count: 20, transactionId: 'live' });
+    await again.waitForStdoutLines(new RegExp(`\\(${third.runTag}\\)$`), 20);
+    again.interrupt();
+    const restarted = await finish(again);
+    await attach(testInfo, 'follow-again', restarted);
+    expect(restarted.exitCode).toBe(0);
+    expect(restarted.stderr, 'the 30 published while stopped were never delivered').toMatch(
+      /Delivered 20, stored 20\./
+    );
 
     const events = await readStoredEvents(eventsRoot);
-    const ours = [...tagged(events, first.transactionId), ...tagged(events, second.transactionId)];
     expect(tagged(events, first.transactionId)).toHaveLength(50);
-    expect(tagged(events, second.transactionId)).toHaveLength(30);
-    expect(new Set(ours.map(event => event.uuid)).size, 'no duplicate in the store').toBe(80);
-    expect(new Set(ours.map(event => event.replayId)).size).toBe(80);
+    expect(tagged(events, missed.transactionId), 'nothing published while stopped is fetched').toHaveLength(0);
+    expect(tagged(events, third.transactionId)).toHaveLength(20);
+    const ours = [...tagged(events, first.transactionId), ...tagged(events, third.transactionId)];
+    expect(new Set(ours.map(event => event.uuid)).size, 'no duplicate in the store').toBe(70);
     const checkpoint = await readCheckpoint(eventsRoot);
     expect(checkpoint.cursor).toBe(
       events
@@ -158,10 +164,26 @@ test.describe('Custom Logs platform event capture on the events org', () => {
         .at(-1)
     );
 
-    const nothingNew = await drain(testInfo, project, 'resume-nothing-new', ['--max-time', '40']);
-    expect(nothingNew.result).toMatchObject({ outcome: 'quiet', delivered: 0, stored: 0, newGaps: [] });
+    const listing = await run(
+      ['custom-log', 'list', '--source', EVENT_SOURCE_ID, '--target-org', EVENTS_ORG_ALIAS, '--json'],
+      { cwd: project.dir }
+    );
+    expect(listing.json.result.store.gaps, 'the second run names the time nothing captured').toEqual([
+      expect.objectContaining({ reason: 'notCapturing', after: newestBefore, before: expect.any(String) })
+    ]);
 
-    resumed = { project, eventsRoot, tags: [first.runTag, second.runTag] };
+    resumed = { project, eventsRoot, tags: [first.runTag, third.runTag] };
+  });
+
+  test('a run without --follow listens for --max-time and ends timeLimit, with an open notCapturing gap', async ({}, testInfo) => {
+    expect(resumed).toBeDefined();
+    const { project } = resumed!;
+
+    const quiet = await drain(testInfo, project, 'listen', ['--max-time', '20']);
+    expect(quiet.result).toMatchObject({ outcome: 'timeLimit', delivered: 0, stored: 0 });
+    expect(quiet.result.newGaps).toEqual([expect.objectContaining({ reason: 'notCapturing' })]);
+    expect(quiet.result.newGaps[0].before, 'no event arrived, so the gap stays open').toBeUndefined();
+    expect(quiet.durationMs, 'it listens the whole --max-time').toBeGreaterThan(18_000);
   });
 
   test('list and entry read the stored events with no org connection and no Salesforce home', async ({}, testInfo) => {
@@ -176,13 +198,13 @@ test.describe('Custom Logs platform event capture on the events org', () => {
       expect(list.exitCode, list.stderr || list.stdout).toBe(0);
       const rows: { id: string; title: string; transactionId: string }[] = list.json.result.rows;
       const ours = rows.filter(row => tags.some(tag => row.transactionId.endsWith(`-${tag}`)));
-      expect(ours).toHaveLength(80);
+      expect(ours).toHaveLength(70);
       expect(list.json.result.store).toMatchObject({ state: 'captured' });
       const ids = rows.map(row => row.id);
       expect([...ids].sort().reverse(), 'rows are newest first and ids compare in list order').toEqual(ids);
-      const newestFirst = ours.slice(0, 30).map(row => Number(row.title.match(/entry (\d+) of 30/)?.[1]));
-      expect(newestFirst, 'the 30 published last come first, in reverse publish order').toEqual(
-        Array.from({ length: 30 }, (_, index) => 30 - index)
+      const newestFirst = ours.slice(0, 20).map(row => Number(row.title.match(/entry (\d+) of 20/)?.[1]));
+      expect(newestFirst, 'the 20 published last come first, in reverse publish order').toEqual(
+        Array.from({ length: 20 }, (_, index) => 20 - index)
       );
 
       const entry = await run(
@@ -245,95 +267,11 @@ test.describe('Custom Logs platform event capture on the events org', () => {
     await testInfo.attach('git-status.txt', { body: status.stdout || '(clean)', contentType: 'text/plain' });
   });
 
-  test('a position older than 72 hours raises retentionElapsed even though Salesforce accepts the cursor, and a fresh one does not', async ({}, testInfo) => {
-    expect(resumed).toBeDefined();
-    const { project, eventsRoot } = resumed!;
-
-    await writeCheckpoint(eventsRoot, checkpoint => ({ ...checkpoint, updatedAt: daysAgo(4) }));
-    const stale = await drain(testInfo, project, 'retention-elapsed', ['--max-time', '30']);
-    expect(stale.result.newGaps.map((gap: { reason: string }) => gap.reason)).toEqual(['retentionElapsed']);
-    expect(stale.result.delivered, 'the cursor was accepted, so nothing was replayed').toBe(0);
-    expect(stale.durationMs, 'a drain over an old position waits for a backlog until --max-time').toBeGreaterThan(
-      25_000
-    );
-
-    await writeCheckpoint(eventsRoot, checkpoint => ({
-      ...checkpoint,
-      lastEvent: { ...checkpoint.lastEvent, createdDate: daysAgo(4) },
-      updatedAt: new Date().toISOString()
-    }));
-    const fresh = await drain(testInfo, project, 'retention-fresh', ['--max-time', '30']);
-    expect(fresh.result.newGaps, 'an old last event with a fresh confirmation is no gap').toEqual([]);
-    expect(
-      fresh.result.store.gaps.map((gap: { reason: string }) => gap.reason),
-      'the earlier gap is still reported'
-    ).toEqual(['retentionElapsed']);
-  });
-
-  test('a cursor Salesforce rejects records a gap before the -2 replay, reports what the replay cost, and closes at the next event', async ({}, testInfo) => {
-    const project = await projectFor({ object: EVENT_OBJECTS.replay });
-    const seeded = await publishEvents({ count: 20, transactionId: 'rejected', object: EVENT_OBJECTS.replay });
-
-    const initial = await drain(testInfo, project, 'rejected-initial', ['--initial', 'retained', '--max-time', '60']);
-    const retained = initial.result.delivered;
-    expect(retained).toBeGreaterThanOrEqual(20);
-    expect(initial.result).toMatchObject({ outcome: 'quiet', stored: retained, newGaps: [] });
-    const eventsRoot: string = initial.result.store.eventsRoot;
-
-    const before = await readCheckpoint(eventsRoot);
-    await writeCheckpoint(eventsRoot, checkpoint => ({ ...checkpoint, cursor: cursorAhead(checkpoint.cursor) }));
-    const rejected = await drain(testInfo, project, 'rejected-cursor', ['--max-time', '60']);
-    expect(rejected.result.newGaps).toEqual([
-      expect.objectContaining({ reason: 'cursorRejected', after: before.lastEvent.createdDate })
-    ]);
-    expect(rejected.result.delivered, 'the -2 replay delivers every retained event, stored or not').toBe(retained);
-    expect(rejected.result.stored, 'the store already holds every one of them').toBe(0);
-    const copies = (await readStoredEvents(eventsRoot)).filter(event =>
-      String(event.payload.Transaction_Id__c).endsWith(`-${seeded.runTag}`)
-    );
-    expect(copies, 'one line per event on disk').toHaveLength(seeded.published);
-    const listing = await run(
-      ['custom-log', 'list', '--source', EVENT_SOURCE_ID, '--target-org', EVENTS_ORG_ALIAS, '--limit', '200', '--json'],
-      { cwd: project.dir }
-    );
-    const rows: { id: string; transactionId: string }[] = listing.json.result.rows.filter(
-      (row: { transactionId: string }) => row.transactionId.endsWith(`-${seeded.runTag}`)
-    );
-    expect(rows, 'and each event shows once').toHaveLength(seeded.published);
-    expect(new Set(rows.map(row => row.id)).size).toBe(seeded.published);
-    expect(rejected.result.store.gaps).toHaveLength(1);
-    expect(rejected.result.store.gaps[0].before, 'nothing newer arrived, so the gap stays open').toBeUndefined();
-    expect((await readCheckpoint(eventsRoot)).cursor).toBe(before.cursor);
-
-    const sources = await run(['custom-log', 'sources', '--target-org', EVENTS_ORG_ALIAS, '--json'], {
-      cwd: project.dir
-    });
-    const listed = sources.json.result.sources.find((source: { id: string }) => source.id === EVENT_SOURCE_ID);
-    expect(
-      listed.store.gaps.map((gap: { reason: string }) => gap.reason),
-      'sources shows the gap too'
-    ).toEqual(['cursorRejected']);
-
-    const later = await publishEvents({ count: 3, transactionId: 'rejected', object: EVENT_OBJECTS.replay });
-    const closing = await drain(testInfo, project, 'rejected-closing', ['--max-time', '40']);
-    expect(closing.result).toMatchObject({ delivered: 3, stored: 3, newGaps: [] });
-    expect(closing.result.store.gaps).toHaveLength(1);
-    expect(closing.result.store.gaps[0], 'the first stored event newer than `after` closes the gap').toMatchObject({
-      reason: 'cursorRejected',
-      before: expect.any(String)
-    });
-    expect(seeded.object).toBe(EVENT_OBJECTS.replay);
-    expect(later.published).toBe(3);
-  });
-
   test('a user without Read on the event cannot capture, and core classifies the refusal Salesforce sends', async ({}, testInfo) => {
     const project = await projectFor({ object: EVENT_OBJECTS.log });
-    const outcome = await run(
-      [...CAPTURE.slice(0, -1), RESTRICTED_ALIAS, '--initial', 'new', '--max-time', '20', '--json'],
-      {
-        cwd: project.dir
-      }
-    );
+    const outcome = await run([...CAPTURE.slice(0, -1), RESTRICTED_ALIAS, '--max-time', '20', '--json'], {
+      cwd: project.dir
+    });
     await attach(testInfo, 'restricted-capture', outcome);
     expect(outcome.exitCode).toBe(1);
     expect(outcome.json).toMatchObject({ name: 'CUSTOM_LOG_SOURCE_UNAVAILABLE' });
@@ -350,7 +288,7 @@ test.describe('Custom Logs platform event capture on the events org', () => {
     const { project, eventsRoot } = resumed!;
 
     const holder = CliProcess.start([...CAPTURE, '--follow'], { cwd: project.dir });
-    await holder.waitForStderr(/Catching up from the stored position\./);
+    await holder.waitForStderr(/Live\. Receiving events published from now on/);
     expect((await readLease(eventsRoot))?.pid).toBe(holder.pid);
 
     const refused = await run([...CAPTURE, '--max-time', '20', '--json'], { cwd: project.dir });
@@ -364,7 +302,7 @@ test.describe('Custom Logs platform event capture on the events org', () => {
 
     holder.kill();
     const killedAt = Date.now();
-    const tookOver = await standby.waitForStderr(/Catching up from the stored position\./);
+    const tookOver = await standby.waitForStderr(/Live\. Receiving events published from now on/);
     const takeoverMs = tookOver.atMs - killedAt;
     console.info(JSON.stringify({ takeoverMs }));
     await testInfo.attach('takeover.json', { body: JSON.stringify({ takeoverMs }), contentType: 'application/json' });
@@ -385,7 +323,7 @@ test.describe('Custom Logs platform event capture on the events org', () => {
     const held = await holdClientsUntilRefused();
     try {
       expect(held.result.refusal?.failureReason).toBe('403::Organization concurrent user limit exceeded');
-      const outcome = await run([...CAPTURE, '--initial', 'new', '--max-time', '20', '--json'], {
+      const outcome = await run([...CAPTURE, '--max-time', '20', '--json'], {
         cwd: project.dir
       });
       await attach(testInfo, 'client-limit', outcome);

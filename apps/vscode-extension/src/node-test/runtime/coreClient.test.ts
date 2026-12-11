@@ -145,24 +145,24 @@ suite('shared core client', () => {
     const core = fakeCore();
     core.customLog.capture = async (params, options) => {
       seen = { params, options };
-      return { outcome: 'needsInitial', store: { state: 'notCaptured' } } as never;
+      return { outcome: 'notStarted', store: { state: 'notCaptured' } } as never;
     };
     const client = new CoreClient({ core });
     const controller = new AbortController();
     const onUpdate = () => undefined;
 
     const result = await client.customLogCapture(
-      { targetOrg: 'demo', projectDir: '/project', source: 'app-events', follow: true, initial: 'none' },
+      { targetOrg: 'demo', projectDir: '/project', source: 'app-events', follow: true, prepareOnly: true },
       { signal: controller.signal, onUpdate }
     );
 
-    assert.equal(result.outcome, 'needsInitial');
+    assert.equal(result.outcome, 'notStarted');
     assert.deepEqual(seen?.params, {
       targetOrg: 'demo',
       projectDir: '/project',
       source: 'app-events',
       follow: true,
-      initial: 'none'
+      prepareOnly: true
     });
     assert.equal(seen?.options?.signal, controller.signal);
     assert.equal(seen?.options?.onUpdate, onUpdate);

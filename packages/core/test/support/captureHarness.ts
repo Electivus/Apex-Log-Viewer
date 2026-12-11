@@ -28,7 +28,6 @@ import {
   TransportError,
   type BusEvent,
   type EventTransport,
-  type ReplayFrom,
   type TransportFailure,
   type TransportSignal
 } from '../../src/customLogs/events/transport.ts';
@@ -205,9 +204,6 @@ export const cursorOf = (n: number): ReplayCursor => cometdCursor(1_000 + n);
 // the transport
 
 export type FakeAttempt = {
-  readonly from: ReplayFrom;
-  /** What the run answers when the adapter asks where to resume. */
-  durableCursor(): ReplayCursor | undefined;
   readonly aborted: boolean;
   /** Runs after `open` was called; what a hook read from the store is what the store held at that moment. */
   readonly ready: Promise<void>;
@@ -231,15 +227,13 @@ export function fakeTransport(
   const attempts: FakeAttempt[] = [];
   const transport: EventTransport = {
     name: 'cometd',
-    open: ({ from, durableCursor, signal, onSignal }) =>
+    open: ({ signal, onSignal }) =>
       new Promise<void>((resolve, reject) => {
         let closed = false;
         const emit = (next: TransportSignal): void => {
           if (!closed) onSignal(next);
         };
         const attempt: FakeAttempt = {
-          from,
-          durableCursor,
           get aborted() {
             return signal.aborted;
           },

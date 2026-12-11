@@ -174,7 +174,7 @@ export type CustomLogApexLogLink =
   | { state: 'noRequestId' };
 
 export type CustomLogStoreGapView = {
-  reason: 'cursorRejected' | 'retentionElapsed' | 'orgChanged' | 'malformedEvent';
+  reason: 'notCapturing' | 'orgChanged' | 'malformedEvent' | 'cursorRejected' | 'retentionElapsed';
   after?: string;
   before?: string;
   detectedAt: string;
@@ -193,9 +193,8 @@ export type CustomLogStoreView =
       gaps: CustomLogStoreGapView[];
     };
 
-/** `needsInitial`: this org was never captured; the strip offers "Load retained events" and "Only new events". */
-export type CustomLogCaptureOutcomeView =
-  'quiet' | 'timeLimit' | 'budget' | 'aborted' | 'capturedElsewhere' | 'needsInitial';
+/** `notStarted`: the panel opened the source without subscribing; the strip offers to start live capture. */
+export type CustomLogCaptureOutcomeView = 'timeLimit' | 'budget' | 'aborted' | 'capturedElsewhere' | 'notStarted';
 
 /** The process that holds the capture lease; `since` is when it took the lease. */
 export type CustomLogLeaseHolderView = { surface: 'vscode' | 'cli'; pid: number; host: string; since: string };
@@ -203,22 +202,14 @@ export type CustomLogLeaseHolderView = { surface: 'vscode' | 'cli'; pid: number;
 export type CustomLogCaptureStateView =
   | { state: 'connecting' }
   | { state: 'standby'; holder: CustomLogLeaseHolderView }
-  | { state: 'catchingUp'; from: 'position' | 'retained' | 'new' }
-  /** `quiet` renders a tooltip: inferred from 10 s without events, not a server signal. */
-  | { state: 'live'; basis: 'quiet' | 'signal' }
+  /** Subscribed to new events only: capture never fetches events published before it subscribed. */
+  | { state: 'live' }
   | { state: 'reconnecting'; attempt: number; cause: 'transport' | 'auth' | 'overflow' }
   | { state: 'stopped'; outcome: CustomLogCaptureOutcomeView }
   /** `code` is a core `CustomLogErrorCode`, kept a plain string like `unavailable.reason`. */
   | { state: 'failed'; code: string; message: string };
 
 export type CustomLogCaptureAllowanceView = { remaining?: number; max?: number; budget: number };
-
-/**
- * What the user picks on the `needsInitial` prompt. Core's `CustomLogCaptureInitial` adds `none`, which only
- * the panel's own automatic start uses, so a webview can never send it.
- */
-export const CUSTOM_LOG_CAPTURE_CHOICES = ['retained', 'new'] as const;
-export type CustomLogCaptureChoice = (typeof CUSTOM_LOG_CAPTURE_CHOICES)[number];
 
 /** What the capture strip renders. `undefined` in the view state means the selected source is not an event source. */
 export type CustomLogCaptureView = {

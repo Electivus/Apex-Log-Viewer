@@ -38,8 +38,6 @@ async function main(): Promise<void> {
   const finished = createCometdTransport().open({
     connection,
     channel,
-    from: { kind: 'new' },
-    durableCursor: () => undefined,
     signal: abort.signal,
     onSignal: signal => {
       if (signal.type !== 'down') return;

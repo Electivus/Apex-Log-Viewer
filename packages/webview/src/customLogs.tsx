@@ -309,13 +309,7 @@ export function CustomLogsApp({
               sourceLabel={selectedSource?.label ?? ''}
               capture={capture}
               onStop={() => post({ type: 'customLogsCapture', action: 'stop' })}
-              onStart={initial =>
-                post(
-                  initial
-                    ? { type: 'customLogsCapture', action: 'start', initial }
-                    : { type: 'customLogsCapture', action: 'start' }
-                )
-              }
+              onStart={() => post({ type: 'customLogsCapture', action: 'start' })}
             />
           ) : null}
           <div className={dock === 'right' ? 'flex min-h-0 flex-1 flex-row' : 'flex min-h-0 flex-1 flex-col'}>
