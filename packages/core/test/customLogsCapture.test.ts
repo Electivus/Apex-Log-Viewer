@@ -1,6 +1,4 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 import test from 'node:test';
 
 import { AlvError } from '../src/errors.ts';
@@ -9,7 +7,7 @@ import { customLogError } from '../src/customLogs/errors.ts';
 import { createCaptureHub, type CaptureHub } from '../src/customLogs/events/capture.ts';
 import { FLUSH_MAX } from '../src/customLogs/events/captureRules.ts';
 import type { EventStore } from '../src/customLogs/events/store.ts';
-import type { BusEvent, TransportFailure } from '../src/customLogs/events/transport.ts';
+import type { TransportFailure } from '../src/customLogs/events/transport.ts';
 import {
   CHANNEL,
   ManualClock,
@@ -33,23 +31,6 @@ import {
 const HOUR = 3_600_000;
 
 type Settled = { result: CustomLogCaptureResult } | { error: unknown };
-
-/**
- * A real store is older than its checkpoint: the checkpoint is rewritten at the clean end of every run, minutes or
- * days after the files it covers were written. Freshly seeded files sit within the writer's mtime slack of
- * `updatedAt` and hide that, so a test that depends on history being old ages it.
- */
-function ageStoredFiles(store: EventStore, hours = 1): void {
-  const past = new Date(Date.now() - hours * HOUR);
-  const walk = (dir: string): void => {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const entryPath = path.join(dir, entry.name);
-      if (entry.isDirectory()) walk(entryPath);
-      else if (entry.name.endsWith('.ndjson')) fs.utimesSync(entryPath, past, past);
-    }
-  };
-  walk(store.eventsRoot);
-}
 
 /** The outcome of a `watch` that may reject, observed without leaving a rejection unhandled. */
 const settledOf = (promise: Promise<CustomLogCaptureResult>): Promise<Settled> =>
@@ -75,18 +56,6 @@ const gapsOnScreen = (w: ReturnType<typeof watcher>) => {
   const shown = w.updates.at(-1)?.store;
   return shown?.state === 'captured' ? shown.gaps.map(gap => [gap.reason, gap.after, gap.before]) : [];
 };
-
-/** Event lines on disk, counting a re-stored copy that the readers would merge into one row. */
-function storedLines(store: EventStore): number {
-  return fs
-    .readdirSync(store.eventsRoot, { recursive: true, encoding: 'utf8' })
-    .filter(file => /^\d{4}-\d{2}-\d{2}[\\/]\d{2}\.[0-9a-f]{8}\.ndjson$/.test(file))
-    .reduce(
-      (count, file) =>
-        count + fs.readFileSync(path.join(store.eventsRoot, file), 'utf8').split('\n').filter(Boolean).length,
-      0
-    );
-}
 
 async function tick(): Promise<void> {
   await new Promise<void>(resolve => setTimeout(resolve, 5));
