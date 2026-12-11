@@ -1268,6 +1268,30 @@ suite('Custom Logs view provider', () => {
       assert.equal(captures[1]?.params.prepareOnly, true, 'the restart subscribes nothing before a Start');
     });
 
+    test('a mapping edit that turns the event source into a record source takes the strip down', async () => {
+      const ctx = loadEvents();
+      const host = await openEvents(ctx);
+      const captures = ctx.fake.calls.customLogCapture;
+      captures[0]!.report();
+      await settle();
+      assert.notEqual(strip(host), undefined);
+
+      const recordSource = { ...APP_LOG, id: EVENTS.id, label: EVENTS.label };
+      ctx.fake.handlers.customLogSources = async () => ({ sources: [NEBULA, recordSource, APP_LOG], issues: [] });
+      ctx.fake.handlers.customLogList = async () => ({
+        columns: [],
+        rows: [row(LOG_IDS.first)],
+        payloadFields: [],
+        nextCursor: null
+      });
+      await ctx.provider.onProjectConfigChanged();
+      await settle();
+
+      assert.equal(captures[0]?.aborted, true);
+      assert.equal(captures.length, 1, 'a record source captures nothing');
+      assert.equal(host.last('customLogsCapture')?.value, undefined, 'no strip claims a capture over records');
+    });
+
     test('a batch the old capture reports after a switch never joins the entries of a record source', async () => {
       const ctx = loadEvents();
       const host = await openEvents(ctx);

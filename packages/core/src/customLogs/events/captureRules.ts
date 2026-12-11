@@ -140,6 +140,8 @@ export type StateInput =
   | { type: 'standby'; holder: CustomLogLeaseHolder }
   | { type: 'subscribed' }
   | { type: 'down' }
+  /** The transport recovered the same session after `down`: the subscription and its position survived. */
+  | { type: 'up' }
   | { type: 'reconnecting'; attempt: number; cause: 'transport' | 'auth' | 'overflow' }
   | { type: 'stopped'; outcome: CustomLogCaptureOutcome }
   | { type: 'failed'; code: CustomLogErrorCode; message: string };
@@ -152,7 +154,7 @@ const sameHolder = (a: CustomLogLeaseHolder, b: CustomLogLeaseHolder): boolean =
  * nothing returns `current` itself, so the caller can tell by identity.
  *
  *   connecting | reconnecting ─ subscribed ─► live
- *   live ─ down ─► reconnecting{transport}
+ *   live ─ down ─► reconnecting{transport} ─ up ─► live
  *   any ─ reconnecting | standby | connecting ─► that state
  */
 export function nextState(current: CustomLogCaptureState, input: StateInput): CustomLogCaptureState {
@@ -168,6 +170,8 @@ export function nextState(current: CustomLogCaptureState, input: StateInput): Cu
       return current.state === 'live' ? current : { state: 'live' };
     case 'down':
       return current.state === 'live' ? { state: 'reconnecting', attempt: 1, cause: 'transport' } : current;
+    case 'up':
+      return current.state === 'reconnecting' && current.cause === 'transport' ? { state: 'live' } : current;
     case 'reconnecting':
       return { state: 'reconnecting', attempt: input.attempt, cause: input.cause };
     case 'stopped':

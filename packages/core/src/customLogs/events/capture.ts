@@ -767,7 +767,10 @@ function createRun(
           transition({ type: 'down' });
           break;
         case 'up':
-          // The transport is back but has not resubscribed yet: the state stays `reconnecting` until `subscribed`.
+          // The same Bayeux session came back, so the subscription kept its place and nothing was skipped. A new
+          // session resubscribes instead, and that `subscribed` writes the gap.
+          proof = proofOnAck(proof, clock.now().getTime());
+          transition({ type: 'up' });
           break;
         default:
           assertNever(signal, 'transport signal');

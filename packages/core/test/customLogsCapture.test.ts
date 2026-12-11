@@ -234,6 +234,33 @@ test('a resubscribe after a drop opens a notCapturing gap after the last stored 
   });
 });
 
+test('a drop that the same session recovers without a resubscribe goes back to live and records no gap', async () => {
+  await withProject(async root => {
+    const store = openStore(root);
+    const { clock, transport, deps, hub } = setup(store);
+    const w = watcher({ follow: true });
+
+    const done = hub.watch(store.location, w.watcher, deps);
+    const attempt = await transport.opened(0);
+    attempt.subscribed();
+    attempt.events(busEvent(1));
+    await clock.advance(250);
+    await until(() => w.rows().length === 1, 'the first event to reach the watcher');
+
+    attempt.emit({ type: 'down' });
+    await until(() => w.states().at(-1) === 'reconnecting', 'the drop to reach the watcher');
+    attempt.emit({ type: 'up' });
+    attempt.events(busEvent(2));
+    await clock.advance(250);
+    await until(() => w.rows().length === 2, 'the event after the recovery to reach the watcher');
+
+    assert.deepEqual(w.states(), ['connecting', 'live', 'reconnecting', 'live']);
+    assert.deepEqual(gapsOnScreen(w), []);
+    w.abort();
+    assert.deepEqual(resultOf(await settledOf(done)).newGaps, []);
+  });
+});
+
 test('an unreadable delivery that nothing follows shows a watcher its gap', async () => {
   await withProject(async root => {
     const store = openStore(root);

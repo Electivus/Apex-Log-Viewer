@@ -99,6 +99,9 @@ const stateCases: StateCase[] = [
   ['live', { type: 'subscribed' }, 'same'],
   ['live', { type: 'down' }, { state: 'reconnecting', attempt: 1, cause: 'transport' }],
   ['reconnectingTransport', { type: 'down' }, 'same'],
+  ['reconnectingTransport', { type: 'up' }, { state: 'live' }],
+  ['reconnectingAuth', { type: 'up' }, 'same'],
+  ['live', { type: 'up' }, 'same'],
   ['reconnectingTransport', { type: 'subscribed' }, { state: 'live' }],
   ['reconnectingAuth', { type: 'subscribed' }, { state: 'live' }],
   [

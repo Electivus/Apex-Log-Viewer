@@ -483,7 +483,7 @@ export class CustomLogsViewProvider implements vscode.WebviewViewProvider, vscod
   }
 
   private captureSelection(): string {
-    return JSON.stringify([this.selectedOrg, this.state.sources?.selected]);
+    return JSON.stringify([this.selectedOrg, this.state.sources?.selected, this.selectedSource()?.shape]);
   }
 
   /** What a capture is started for: the org and source on screen, and the part of the filter core applies to live rows. */
