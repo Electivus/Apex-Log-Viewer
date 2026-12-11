@@ -30,9 +30,12 @@ test('code outside customLogs/ imports only its api and contracts modules', () =
 });
 
 const WORKSPACE_FS = path.join(SRC, 'localStore', 'workspaceFs');
-const WORKSPACE_FS_IMPORTERS = new Set([path.join(SRC, 'logLifecycle.ts')]);
+const WORKSPACE_FS_IMPORTERS = new Set([
+  path.join(SRC, 'logLifecycle.ts'),
+  path.join(CUSTOM_LOGS, 'events', 'store.ts')
+]);
 
-test('only logLifecycle.ts imports localStore/workspaceFs.ts', () => {
+test('only logLifecycle.ts and customLogs/events/store.ts import localStore/workspaceFs.ts', () => {
   const violations = sourceFiles(SRC)
     .filter(file => !WORKSPACE_FS_IMPORTERS.has(file))
     .flatMap(file =>

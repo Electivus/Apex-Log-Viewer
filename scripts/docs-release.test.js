@@ -64,13 +64,15 @@ function unionMembers(source, declaration) {
   return members;
 }
 
-test('docs/CUSTOM_LOGS.md names every source shape, unavailable reason, issue code, and error code', () => {
+test('docs/CUSTOM_LOGS.md names every source shape, unavailable reason, gap reason, capture outcome, issue code, and error code', () => {
   const contracts = withoutComments(fs.readFileSync(CONTRACTS_PATH, 'utf8'));
   const docs = fs.readFileSync('docs/CUSTOM_LOGS.md', 'utf8');
   const lists = {
     'source shape': unionMembers(contracts, /export type CustomLogSourceShape =/),
     'unavailable reason': unionMembers(contracts, /export type CustomLogUnavailableReason =/),
     'configuration issue code': unionMembers(contracts, /export type CustomLogConfigIssueCode =/),
+    'gap reason': unionMembers(contracts, /export type CustomLogStoreGap = \{[\s\S]*?\breason:/),
+    'capture outcome': unionMembers(contracts, /export type CustomLogCaptureOutcome =/),
     'error code': unionMembers(contracts, /export type CustomLogErrorCode =/)
   };
 
@@ -80,3 +82,18 @@ test('docs/CUSTOM_LOGS.md names every source shape, unavailable reason, issue co
 
   assert.deepEqual(missing, [], 'expected docs/CUSTOM_LOGS.md to name each of these in code font');
 });
+
+test('docs/TELEMETRY.md names the Custom Logs capture events and request method that telemetry.json declares', () => {
+  const telemetry = JSON.parse(fs.readFileSync('telemetry.json', 'utf8'));
+  const docs = fs.readFileSync('docs/TELEMETRY.md', 'utf8');
+  const events = Object.keys(telemetry.events).filter(name => name.startsWith('customLogs.capture.'));
+  const methods = telemetry.events['core.request'].properties.method.values.filter(name =>
+    name.startsWith('custom_log_capture')
+  );
+
+  assert.notEqual(events.length, 0, 'expected telemetry.json to declare the customLogs.capture events');
+  assert.notEqual(methods.length, 0, 'expected telemetry.json to declare a custom_log_capture core.request method');
+  const missing = [...events, ...methods].filter(name => !docs.includes(`\`${name}\``));
+  assert.deepEqual(missing, [], 'expected docs/TELEMETRY.md to name each of these in code font');
+});
+

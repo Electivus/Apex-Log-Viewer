@@ -12,6 +12,7 @@ import { LevelBadge } from './LevelBadge';
 import { PayloadCell } from './PayloadCell';
 import { GridScroller } from './CustomLogsGridScroller';
 import { useGridList } from './useGridList';
+import { useLiveAnchor } from './useLiveAnchor';
 
 const ROW_HEIGHT = 24;
 
@@ -164,11 +165,13 @@ export function CustomLogsTable({
   onToggleColumn,
   onRemoveColumn
 }: CustomLogsTableProps) {
-  const { setScroller, setBody, virtualItems, totalSize, onKeyDown } = useGridList(rows, selectedId, onSelect, {
-    itemSize: ROW_HEIGHT,
-    overscanCount: 10,
-    onOpen
-  });
+  const { scroller, setScroller, setBody, virtualItems, totalSize, onKeyDown } = useGridList(
+    rows,
+    selectedId,
+    onSelect,
+    { itemSize: ROW_HEIGHT, overscanCount: 10, onOpen }
+  );
+  useLiveAnchor(rows, ROW_HEIGHT, scroller);
 
   const { gridTemplate, totalWidth } = useMemo(() => columnGrid(columns), [columns]);
   const firstPayloadColumnId = useMemo(() => columns.find(column => column.kind === 'payload')?.id, [columns]);

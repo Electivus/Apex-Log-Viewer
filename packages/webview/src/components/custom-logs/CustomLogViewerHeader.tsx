@@ -62,7 +62,8 @@ function apexLogHint(link: Exclude<CustomLogApexLogLink, { state: 'linked' }>, t
     case 'notFound':
       return t.viewer.apexNotFound;
     case 'unavailable':
-      return t.viewer.apexUnavailable;
+      // Only `noAccess` is about permissions; `offline` means the org could not be reached.
+      return link.reason === 'offline' ? t.viewer.apexOffline : t.viewer.apexUnavailable;
     case 'noRequestId':
       return t.viewer.apexNoRequestId;
   }
