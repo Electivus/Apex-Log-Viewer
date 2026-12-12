@@ -56,7 +56,12 @@
         "description": "Electivus Salesforce tools.",
         "subtopics": {
           "custom-log": {
-            "description": "Find an org's application log sources, such as Nebula Logger, and list and read their transactions and entries."
+            "description": "Find an org's application log sources, read their transactions and entries, and capture new platform events.",
+            "subtopics": {
+              "service": {
+                "description": "Manage live Custom Logs capture at login with a per-user macOS service."
+              }
+            }
           },
           "debug-level": {
             "description": "List, get, create, update and delete debug levels."
