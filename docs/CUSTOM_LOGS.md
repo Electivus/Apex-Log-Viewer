@@ -3,7 +3,7 @@
 Custom Logs reads application logs that a logging framework writes to Salesforce. The logs are records, such as the `Log__c` and `LogEntry__c` records of Nebula Logger, or platform events, such as its `LogEntryEvent__e`. It has two surfaces over one core:
 
 - The **Custom Logs** panel in VS Code, in the bottom panel area next to Logs and Tail.
-- The `sf electivus custom-log` commands of the Salesforce CLI plugin: `sources`, `list`, `get`, `entry`, and `capture`.
+- The `sf electivus custom-log` commands of the Salesforce CLI plugin: `sources`, `list`, `get`, `entry`, `capture`, and, on macOS, `service start`, `service status`, and `service stop`.
 
 Both surfaces read the same mapping from `sfdx-project.json` and return the same data. Custom Logs writes nothing to Salesforce. It keeps no copy of custom-log records on disk. A platform event is the one exception, because Salesforce cannot query an event after it is delivered. Core stores each event it captures under `apexlogs/`. See [Event sources](#event-sources).
 
@@ -661,7 +661,7 @@ An event source adds a capture strip above the table. See [Capture in the panel]
 
 A platform event is not a record. Salesforce delivers it to the clients that are subscribed at that moment and cannot return it from a query. An `events` source therefore works in two steps. `capture` subscribes and writes every event it receives to a local store under `apexlogs/`. `list`, `get`, and `entry` then read that store, so they work offline and keep the history for as long as `eventRetentionDays` says.
 
-Capture is live only. Every subscription, including a resubscribe after a dropped connection, starts with the events published from that moment. Capture never asks Salesforce for an event published earlier, because each delivery counts against the org's daily event delivery allocation, and a replay of what Salesforce still keeps could spend a large part of it. Capture runs only while you ask for it, from the panel or from a `capture` command. Nothing captures in the background. Events published while nothing is capturing are never fetched. Custom Logs shows that interval as a [gap](#gaps).
+Capture is live only. Every subscription, including a resubscribe after a dropped connection, starts with the events published from that moment. Capture never asks Salesforce for an event published earlier, because each delivery counts against the org's daily event delivery allocation, and a replay of what Salesforce still keeps could spend a large part of it. Start capture from the panel, run `capture` in a terminal, or [run capture as a macOS service](#run-capture-as-a-macos-service). No service starts unless you install it. Events published while nothing is capturing are never fetched. Custom Logs shows that interval as a [gap](#gaps).
 
 ### The local event store
 
@@ -799,11 +799,46 @@ The result is the JSON shown in [A platform event](#a-platform-event). `delivere
 
 `allowance` is the org's daily delivery allocation as Salesforce reported it when the run first took the lease. `remaining` and `max` count `DailyDeliveredPlatformEvents` for the whole org, and they are absent when Salesforce does not report them. `budget` is what the run may spend on that read. The result keeps the read from before the first delivery, so `remaining` minus `delivered` estimates what the org has left, apart from other subscribers. A run that loses the lease and wins it back reads the allowance again and spends up to a new budget, so in that case `delivered` can exceed `budget`. `allowance` is present in every result of a run that connected, including a `budget` stop before any delivery. It is absent when the run never connected, as for a drain that finds the lease held from the start.
 
-A `capturedElsewhere` result names the process that holds the lease in `holder`: the `surface` (`vscode` or `cli`), the `pid`, the `host`, and `since`, the time it took the lease. A VS Code window captures while it shows an event source, also in a hidden panel, so close that panel or the window to free the lease.
+A `capturedElsewhere` result names the process that holds the lease in `holder`: the `surface` (`vscode` or `cli`), the `pid`, the `host`, and `since`, the time it took the lease. A VS Code capture keeps running in a hidden panel. Use **Stop** in the panel to end that capture. For a CLI holder, check the [service status](#run-capture-as-a-macos-service) before you assume another terminal is open.
 
 With `--follow`, `capture` keeps running. It prints each stored row to stdout as `<time> <level> <user> <title>`, with `-` for a missing level or user. It prints state changes and the allowance to stderr. Ctrl-C ends the run with `Delivered <n>, stored <m>. Store: <eventsRoot>`, then `The budget of this run was about <b> deliveries; the org had <r> of <max> daily event deliveries left when it first took the lease.` when the run connected, or only `The budget of this run was about <b> deliveries.` when Salesforce did not report the allowance, and a line for each gap the run created, and exits with code 0. A second Ctrl-C quits at once with exit code 130. A closed stdout, as in `| head -1`, ends the run like Ctrl-C. With `--json`, `--follow` prints nothing until the run ends and then prints the result. SIGTERM and SIGHUP exit with code 130 and no summary. The stored position and the lease reclaim cover that case.
 
 Every finished outcome exits with code 0, including `budget` and `capturedElsewhere`. A failure exits with code 1 and carries its code in `code` and `name`. `actions` lists what to try next, except for `INVALID_ARGUMENT`. See [Error codes](#error-codes).
+
+### Run capture as a macOS service
+
+To capture without an open terminal or VS Code, install a user LaunchAgent. It runs `capture --follow` now and at each macOS login. It does not run before login or after logout. macOS can restart the process after a crash, but not after a normal exit or an error such as a delivery limit. On other systems, run [`capture --follow` in a terminal](#capture-with-the-cli).
+
+1. In your Salesforce project, run `sf electivus custom-log sources --target-org my-org --json`. Pick a source with `shape: "events"` and `state: "ready"`. Use the same project, exact org alias or username, and source ID for all service commands.
+2. Each event delivered counts against the org's shared daily allocation. Pass `--yes` to authorize background capture now and at future logins.
+
+   ```bash
+   sf electivus custom-log service start --source app-events --target-org my-org --yes --json
+   ```
+
+3. Check the job and read the events it stored.
+
+   ```bash
+   sf electivus custom-log service status --source app-events --target-org my-org --json
+   sf electivus custom-log list --source app-events --target-org my-org --since 10m --json
+   ```
+
+   Read `result.state` and `result.installed`. The latter tells you whether the login file at `plistPath` exists.
+
+   - `running` includes the process ID in `pid`. The process can still be connecting or [waiting for another subscriber](#standby-and-the-capture-lease). Check `logPath` for the latest capture state and look for a known event published after subscription.
+   - `idle` means macOS has the job but no process. Check `lastExitCode` when present and the diagnostics at `logPath`. Reaching the delivery budget ends the run without an automatic retry.
+   - `unloaded` means the login file exists but macOS has not loaded the job.
+   - `absent` means neither a job nor a login file exists.
+
+   Repeating `start` reports an existing job without replacing it. To resume an idle or unloaded job before the next login, stop it first, then start it again. Check the remaining allocation before starting a new run.
+
+4. To stop the job and remove it from future logins, run the following command. It keeps the stored events. Stopping a capture in VS Code does not stop the service.
+
+   ```bash
+   sf electivus custom-log service stop --source app-events --target-org my-org --json
+   ```
+
+The job uses the Salesforce username resolved at installation, not a later assignment of the alias. It reads the project's source mapping on each run. Stop the service before moving the project or removing the plugin. If an update moves Node or the plugin, stop and start the service to record the new paths.
 
 ### Gaps
 
@@ -961,13 +996,16 @@ sf electivus log read --log-id 07L000000000001AAA --target-org my-org
 
 ## Commands
 
-| Command                           | Flags                                                                                                                                                          | Returns                                                                                                                                                               |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sf electivus custom-log sources` | `--target-org`                                                                                                                                                 | Every source with its state, `defaultSourceId`, `projectFile`, and `issues`.                                                                                          |
-| `sf electivus custom-log list`    | `--target-org`, `--source`, `--limit` (1 to 200, default 50), `--cursor`, `--entries`, `--min-level`, `--user`, `--since`, `--until`, `--payload-fields`       | One page of rows, newest first, with `columns`, `payloadFields`, and `nextCursor`. With `--entries` on a `transactions` source, also `logColumns`.                    |
-| `sf electivus custom-log get`     | `--target-org`, `--log-id` or `--transaction-id` (exactly one), `--source`, `--limit` (1 to 2,000, default 200), `--cursor`, `--min-level`, `--payload-fields` | The `log` row, one page of `entries` in transaction order, `entryColumns`, `payloadFields`, `nextCursor`, `apexLog`, and `logPayload` when the header maps a payload. |
-| `sf electivus custom-log entry`   | `--target-org`, `--entry-id`, `--source`                                                                                                                       | The full `entry`, its `logId`, every mapped detail in `details`, and `rawPayload`.                                                                                    |
-| `sf electivus custom-log capture` | `--source` (required), `--target-org`, `--follow`, `--max-time`, `--min-level`, `--user`                                                                       | One `CustomLogCaptureResult`: `source`, `outcome`, `delivered`, `stored`, `newGaps`, and `store`. See [Capture with the CLI](#capture-with-the-cli).                  |
+| Command                                  | Flags                                                                                                                                                          | Returns                                                                                                                                                               |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sf electivus custom-log sources`        | `--target-org`                                                                                                                                                 | Every source with its state, `defaultSourceId`, `projectFile`, and `issues`.                                                                                          |
+| `sf electivus custom-log list`           | `--target-org`, `--source`, `--limit` (1 to 200, default 50), `--cursor`, `--entries`, `--min-level`, `--user`, `--since`, `--until`, `--payload-fields`       | One page of rows, newest first, with `columns`, `payloadFields`, and `nextCursor`. With `--entries` on a `transactions` source, also `logColumns`.                    |
+| `sf electivus custom-log get`            | `--target-org`, `--log-id` or `--transaction-id` (exactly one), `--source`, `--limit` (1 to 2,000, default 200), `--cursor`, `--min-level`, `--payload-fields` | The `log` row, one page of `entries` in transaction order, `entryColumns`, `payloadFields`, `nextCursor`, `apexLog`, and `logPayload` when the header maps a payload. |
+| `sf electivus custom-log entry`          | `--target-org`, `--entry-id`, `--source`                                                                                                                       | The full `entry`, its `logId`, every mapped detail in `details`, and `rawPayload`.                                                                                    |
+| `sf electivus custom-log capture`        | `--source` (required), `--target-org`, `--follow`, `--max-time`, `--min-level`, `--user`                                                                       | One `CustomLogCaptureResult`: `source`, `outcome`, `delivered`, `stored`, `newGaps`, and `store`. See [Capture with the CLI](#capture-with-the-cli).                  |
+| `sf electivus custom-log service start`  | `--source`, `--target-org`, `--yes` (all required)                                                                                                             | The [macOS capture job](#run-capture-as-a-macos-service) after registration.                                                                                          |
+| `sf electivus custom-log service status` | `--source`, `--target-org` (both required)                                                                                                                     | The local job state.                                                                                                                                                  |
+| `sf electivus custom-log service stop`   | `--source`, `--target-org` (both required)                                                                                                                     | The local job state after removal.                                                                                                                                    |
 
 The commands have no project flag. They read the `sfdx-project.json` of the project that contains the current directory, as `sf project deploy` does.
 

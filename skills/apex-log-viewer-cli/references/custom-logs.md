@@ -119,9 +119,40 @@ A source whose `shape` is `events` reads a platform event, such as `nebula-event
 
 - `timeLimit`: `--max-time` passed. Events published after it are not captured.
 - `budget`: the run used its delivery budget, which is about half of the remaining daily allocation, or 5,000 deliveries when Salesforce does not report the allowance, and that can be more than half of what remains. The run checks the budget as responses arrive, and Salesforce sends a whole response at a time, so it can pass the budget by one response. Run `capture` again to capture the events published from then on.
-- `capturedElsewhere`: another process holds the capture lease and stores the events. `holder` names it: `surface` (`vscode` or `cli`), `pid`, `host`, and `since`, the time it took the lease. A VS Code window keeps capturing while its Custom Logs panel shows an event source, even hidden, so tell the user which process holds it. Search the store, or run `capture --follow` to stand by.
+- `capturedElsewhere`: another process holds the capture lease and stores the events. `holder` names it: `surface` (`vscode` or `cli`), `pid`, `host`, and `since`, the time it took the lease. The holder can be a VS Code capture, a foreground CLI command, or a capture service. A hidden panel can still hold the lease. Tell the user which process holds it. Search the store, or run `capture --follow` to stand by.
 
 `store.gaps` and `newGaps` list the intervals that may be missing. `reason` is `notCapturing` for the time when nothing was subscribed, before a run that follows an earlier one or around a reconnect, `orgChanged` when the username now names another org, and `malformedEvent` when Salesforce delivered a message that capture could not read as an event. `after` and `before` bound the interval, and `before` is absent while the gap is open. Report a gap when you conclude that an event is absent in or near it. Events published outside a capture are never fetched. Stores from earlier versions can also hold `cursorRejected` and `retentionElapsed` gaps. A `store.state` of `notCaptured` means that nothing is stored yet, and `list` returns an empty page.
+
+## Manage the macOS capture service
+
+Use the service only for ongoing collection, not for a one-off investigation. It runs as the signed-in macOS user, even with the terminal and VS Code closed. Each delivery spends the org's shared daily allocation. Events published while no one listens are lost.
+
+1. Run `sf electivus custom-log service --help` in the Salesforce project. If the plugin lacks the command or the host is not macOS, explain the limitation. Offer foreground `capture --follow` if the installed version supports live-only capture. Do not install another supervisor.
+2. Keep the same project, exact `--target-org` spelling, and `--source` throughout. Check the service before changing anything. A status or stop request needs no new capture.
+
+   ```bash
+   sf electivus custom-log service status --source app-events --target-org my-org --json
+   ```
+
+3. For a new service, run `sf electivus custom-log sources --target-org my-org --json`. Select the requested source only if it has `state: "ready"` and `shape: "events"`. Use `--yes` only with authorization to capture now and at future logins.
+
+   ```bash
+   sf electivus custom-log service start --source app-events --target-org my-org --yes --json
+   ```
+
+4. Check status again. Read `result.installed` for the login file and `result.state` for the job. A `running` job has a `pid` but can be connecting or waiting for another subscriber. Check the latest diagnostics at `logPath`. Confirm delivery with a known event published after subscription. Do not publish test events without permission.
+
+   ```bash
+   sf electivus custom-log list --source app-events --target-org my-org --since 10m --json
+   ```
+
+   Report the service state separately from the events you verified. Check `store.gaps`. An `idle` job has no process. An `unloaded` job has only a login file. Repeating `start` leaves both unchanged. Check the quota and the user's intent before a stop and restart. Never loop on a spent budget.
+
+5. To end automatic collection, stop the requested service and check status again. Expect `absent` and `installed: false`. This leaves stored events intact. Do not stop another user's capture or delete a lease.
+
+   ```bash
+   sf electivus custom-log service stop --source app-events --target-org my-org --json
+   ```
 
 ## Handle errors
 

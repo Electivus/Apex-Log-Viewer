@@ -100,7 +100,7 @@ sf electivus log status --target-org my-org
 
 The plugin runs inside `sf` with its own copy of `@salesforce/core`. It reads org auth in-process and, after Salesforce rejects a session, refreshes the token and saves it itself, as any `sf` command does. The VS Code extension instead asks `sf` for tokens and writes no auth file.
 
-`sf electivus custom-log` reads the same application logs as the Custom Logs panel, for example `sf electivus custom-log list --target-org my-org --min-level ERROR --since 24h --json`. A logging framework that only publishes platform events, such as `nebula-events`, needs `sf electivus custom-log capture --source nebula-events --target-org my-org` first. It stores the events under `apexlogs/`, and `list` then reads them offline. See [Custom Logs commands](docs/CUSTOM_LOGS.md#commands) and [Event sources](docs/CUSTOM_LOGS.md#event-sources).
+`sf electivus custom-log` reads the same application logs as the Custom Logs panel, for example `sf electivus custom-log list --target-org my-org --min-level ERROR --since 24h --json`. A logging framework that only publishes platform events, such as `nebula-events`, needs `sf electivus custom-log capture --source nebula-events --target-org my-org` first. It stores the events under `apexlogs/`, and `list` then reads them offline. On macOS, use the [Custom Logs service](docs/CUSTOM_LOGS.md#run-capture-as-a-macos-service) to capture at login without an open terminal. See [Custom Logs commands](docs/CUSTOM_LOGS.md#commands) and [Event sources](docs/CUSTOM_LOGS.md#event-sources).
 
 The VS Code extension and plugin are independent adapters over the private shared `@alv/core`. The extension bundles the core directly and never packages or spawns the plugin, so extension users do not install the plugin. The published plugin provides the same camelCase JSON operations for terminal and agent workflows.
 The standalone plugin runs on Node.js 22.19+; extension users get the compatible runtime through VS Code 1.105+.
@@ -181,7 +181,7 @@ The extension activates automatically when the workspace contains `sfdx-project.
 
 - Custom Logs is experimental and off by default. Set `electivus.apexLogViewer.customLogs.enabled` to `true` to show it; no reload is needed. The `sf electivus custom-log` commands work without the setting.
 - Open **Custom Logs** in the VS Code panel area to read the log records that a logging framework stores in Salesforce. For Nebula Logger, the list shows one row per `LogEntry__c`, with fields of its `Log__c` as columns.
-- Pick an event source, such as `nebula-events`, to read logs that exist only as platform events. The panel captures the events into a local store while the source is open, shows what it stored, and marks any interval that may be missing as a gap.
+- Pick an event source, such as `nebula-events`, to read logs that exist only as platform events. The panel shows events from the local store and marks possible gaps. Choose **Start live capture** to receive new events in VS Code. Opening the panel does not start a subscription.
 - Nebula Logger needs no configuration. Map other objects under `plugins.electivus.customLogs` in `sfdx-project.json`. **Configure** opens that block, and the editor validates it.
 - Search the loaded rows, their record columns and their JSON paths and values from one box, filter by level, user, and time in Salesforce from **Filters**, and add JSON payload keys as columns.
 - Open a row to read the whole transaction, its long fields, and the matching Apex debug log.

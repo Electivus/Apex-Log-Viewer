@@ -43,6 +43,8 @@ rg --no-ignore -l -F -g '*.ndjson' -- 'business-id' '/absolute/store.eventsRoot'
 
 `store.eventsRoot` comes from the `capture` result. Each hit line has an `id` that `sf electivus custom-log entry --source nebula-events --entry-id <id> --json` decodes. `get --source nebula-events --log-id <id>` returns the event with its transaction and, when the source maps a request id, the `apexLog` link described above. `capture` spends the org's daily event allocation, so run it once per reproduction, not per search. Read `newGaps` and `store.gaps` before you conclude that an event is absent, because a gap marks an interval that may be missing. `stored` counts only the events that were new to the store, and `delivered` counts every event Salesforce sent. A user without Read access to the event fails with `CUSTOM_LOG_SOURCE_UNAVAILABLE` before any subscription, so report it and do not work around permissions. The `apex-log-viewer-cli` skill covers the outcomes, `--follow`, and the error codes.
 
+For ongoing capture on macOS, check `sf electivus custom-log service --help`, then `sf electivus custom-log service status --source nebula-events --target-org my-org --json` for the requested project, org, and source. If a service is running, check the stored events and gaps before starting another capture. A running process alone does not prove delivery. Follow the `apex-log-viewer-cli` service procedure only when the user requests automatic capture at login. Do not install or stop a service as part of a routine investigation.
+
 ## Explain, correct, verify
 
 1. Establish entry point, failing stage and actual outcome. `EXCEPTION_THROWN` and `triage.hasErrors` can include caught exceptions.
