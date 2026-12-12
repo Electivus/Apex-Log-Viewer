@@ -7,10 +7,17 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
+import type { CustomLogSourceShape } from '@alv/core/contracts';
 import { envVars, SfProject } from '@salesforce/core';
 import { Flags } from '@salesforce/sf-plugins-core';
 
 import { core } from './core.js';
+
+const SHAPE_CAPTURES = {
+  transactions: false,
+  entries: false,
+  events: true
+} as const satisfies Record<CustomLogSourceShape, boolean>;
 
 export const serviceFlags = {
   'target-org': Flags.string({
@@ -143,7 +150,9 @@ export async function runCustomLogService(
   const { username } = await core.org.resolve({ targetOrg });
   const { sources } = await core.customLog.sources({ projectDir: projectRoot, targetOrg: username });
   if (
-    !sources.some(candidate => candidate.id === source && candidate.shape === 'events' && candidate.state === 'ready')
+    !sources.some(
+      candidate => candidate.id === source && SHAPE_CAPTURES[candidate.shape] && candidate.state === 'ready'
+    )
   ) {
     throw new Error(
       `"${source}" is not a ready event source. Run "sf electivus custom-log sources -o <org>" in this project to check its configuration.`
