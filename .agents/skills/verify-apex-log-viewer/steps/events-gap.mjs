@@ -1,8 +1,4 @@
-// Custom Logs event source, gap: stop a live capture, publish an event while nothing captures, start again and watch
-// the strip say that events may be missing. Live capture never fetches the event published while stopped, so the
-// step requires it to stay out of the store, and an event published after Start to close the gap. Run
-// `events-capture` first, on the same object.
-// args: { object?: 'ALV_Test_Replay__e' }
+#!/usr/bin/env node
 import {
   DEFAULT_OBJECT,
   eventsRoot,
@@ -22,10 +18,17 @@ export default async function ({ h, expect, session, args }) {
   const root = await eventsRoot(session, object);
   const gaps = logs.getByRole('list', { name: 'Possible gaps in the stored events' });
 
-  // Showing the source subscribes nothing; an event closes whatever gap this Start opens.
-  await logs.getByRole('button', { name: 'Start live capture' }).click();
+  await expect(strip).toHaveAttribute('data-state', /^(live|stopped)$/, { timeout: 120_000 });
+  if ((await strip.getAttribute('data-state')) === 'stopped') {
+    await h.clickInWebview(strip.getByRole('button', { name: /^Start( live capture)?$/ }));
+  }
   await expect(strip).toHaveAttribute('data-state', 'live', { timeout: 120_000 });
-  await publishEvents(session, { count: 1, object, transactionId: 'verify-gap' });
+  const tagged = (events, runTag) =>
+    events.filter(event => String(event.payload.Transaction_Id__c).endsWith(`-${runTag}`));
+  const first = await publishEvents(session, { count: 1, object, transactionId: 'verify-gap' });
+  await expect
+    .poll(async () => tagged(await readStoredEvents(root), first.runTag), { timeout: 90_000 })
+    .toHaveLength(1);
   await expect
     .poll(async () => (await openGaps(root)).length, { timeout: 90_000, message: 'no gap is left open' })
     .toBe(0);
@@ -56,8 +59,7 @@ export default async function ({ h, expect, session, args }) {
     .poll(async () => (await openGaps(root)).length, { timeout: 90_000, message: 'the next stored event closes it' })
     .toBe(0);
   const stored = await readStoredEvents(root);
-  const tagged = runTag => stored.filter(event => String(event.payload.Transaction_Id__c).endsWith(`-${runTag}`));
-  expect(tagged(missed.runTag), 'the event published while stopped is never fetched').toHaveLength(0);
-  expect(tagged(closing.runTag)).toHaveLength(1);
+  expect(tagged(stored, missed.runTag), 'the event published while stopped is never fetched').toHaveLength(0);
+  expect(tagged(stored, closing.runTag)).toHaveLength(1);
   return { gapLines, stripText: await strip.innerText(), gapShot, missed: missed.runTag };
 }

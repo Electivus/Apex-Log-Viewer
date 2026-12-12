@@ -16,7 +16,8 @@ export const DEFAULT_OBJECT = 'ALV_Test_Replay__e';
 /** Writes the source into the session workspace's sfdx-project.json, the file a user edits. `mapping` is a full `event` object that replaces the default one. */
 export async function mapEventSource(session, object, mapping) {
   const file = path.join(session.workspacePath, 'sfdx-project.json');
-  const project = JSON.parse(await readFile(file, 'utf8'));
+  const original = await readFile(file, 'utf8');
+  const project = JSON.parse(original);
   project.plugins = {
     electivus: {
       customLogs: {
@@ -40,7 +41,8 @@ export async function mapEventSource(session, object, mapping) {
       }
     }
   };
-  await writeFile(file, JSON.stringify(project, null, 2), 'utf8');
+  const next = JSON.stringify(project, null, 2);
+  if (next !== original) await writeFile(file, next, 'utf8');
 }
 
 /** Publishes `count` synthetic events to the events org and returns `{ runTag, transactionId, published }`. */

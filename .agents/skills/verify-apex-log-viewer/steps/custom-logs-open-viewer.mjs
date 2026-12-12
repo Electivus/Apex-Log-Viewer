@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 // Custom Logs view → open one row in the transaction viewer, which selects that entry; optionally its linked Apex log.
 // args: { source?: string, rowId?: string, title?: string, openApexLog?: boolean }
 //   source: the label in the Source picker (only needed when the org has several ready sources)
@@ -18,8 +19,13 @@ export default async function ({ h, expect, args }) {
   }
 
   if (args.source) {
-    await logs.getByTestId('custom-logs-source').click();
-    await logs.getByRole('option', { name: args.source }).click();
+    const refresh = logs.getByRole('button', { name: 'Refresh', exact: true });
+    const source = logs.getByTestId('custom-logs-source');
+    await expect(refresh).toBeEnabled({ timeout: 180_000 });
+    await source.click();
+    await logs.getByRole('option', { name: args.source, exact: true }).click();
+    await expect(source).toHaveText(args.source);
+    await expect(refresh).toBeEnabled({ timeout: 180_000 });
   }
 
   const search = logs.getByRole('searchbox', { name: 'Search loaded rows' });
