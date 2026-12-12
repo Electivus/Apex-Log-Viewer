@@ -838,6 +838,8 @@ To capture without an open terminal or VS Code, install a user LaunchAgent. It r
    sf electivus custom-log service stop --source app-events --target-org my-org --json
    ```
 
+A login job does not inherit your shell environment. At installation, the service records `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` and their lowercase forms, plus `NODE_EXTRA_CA_CERTS` when set and `NODE_USE_SYSTEM_CA` when it equals `1`. It does not store proxy credentials. If the proxy URL includes a username or password, run `capture --follow` in the foreground instead. Stop and start the service to pick up changed settings.
+
 The job uses the Salesforce username resolved at installation, not a later assignment of the alias. It reads the project's source mapping on each run. Stop the service before moving the project or removing the plugin. If an update moves Node or the plugin, stop and start the service to record the new paths.
 
 ### Gaps

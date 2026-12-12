@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import test, { mock, type TestContext } from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import type { CustomLogSourceInfo } from '@alv/core/contracts';
@@ -51,6 +51,7 @@ async function world(t: TestContext) {
   });
   const home = path.join(root, 'account');
   const authHome = path.join(root, 'auth & keychain');
+  t.mock.property(process, 'env', { HOME: authHome, USERPROFILE: authHome });
   const project = path.join(root, 'project & source');
   const nested = path.join(project, 'src');
   await mkdir(nested, { recursive: true });
@@ -147,9 +148,33 @@ test('all commands require explicit nonblank scope; start needs consent; other s
   assert.equal(w.resolve.mock.callCount(), 0);
 });
 
+async function readDefinition(plistPath: string) {
+  const definition =
+    process.platform === 'darwin'
+      ? execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', plistPath], { encoding: 'utf8' })
+      : await readFile(plistPath, 'utf8');
+  return JSON.parse(definition);
+}
+
 test('start installs a login job for the canonical project and pins its resolved Salesforce username', async t => {
   const w = await world(t);
   t.mock.method(serviceSystem, 'execPath', () => '/some Node & CLI/bin/node');
+  const proxies = {
+    HTTP_PROXY: 'http://proxy.example:8080',
+    http_proxy: '',
+    HTTPS_PROXY: 'https://[::1]:8443/',
+    https_proxy: 'http://corp.example:3128',
+    NO_PROXY: 'localhost, .internal.example,127.0.0.1:8080,*.example,[::1],10.0.0.0/8',
+    no_proxy: ''
+  };
+  Object.assign(process.env, proxies, {
+    NODE_EXTRA_CA_CERTS: './certs/Company & root.pem',
+    NODE_USE_SYSTEM_CA: '1',
+    NODE_OPTIONS: '--inspect',
+    NODE_TLS_REJECT_UNAUTHORIZED: '0',
+    ALL_PROXY: 'http://private@proxy.example',
+    SF_ACCESS_TOKEN: 'private'
+  });
 
   const service = await start();
   assert.equal(service.state, 'running');
@@ -162,11 +187,7 @@ test('start installs a login job for the canonical project and pins its resolved
   assert.deepEqual(w.resolve.mock.calls[0]?.arguments, [{ targetOrg: 'dev' }]);
   assert.deepEqual(w.sources.mock.calls[0]?.arguments, [{ targetOrg: username, projectDir: w.projectRoot }]);
 
-  const definition =
-    process.platform === 'darwin'
-      ? execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', service.plistPath], { encoding: 'utf8' })
-      : await readFile(service.plistPath, 'utf8');
-  assert.deepEqual(JSON.parse(definition), {
+  assert.deepEqual(await readDefinition(service.plistPath), {
     Label: service.label,
     ProgramArguments: [
       '/some Node & CLI/bin/node',
@@ -185,12 +206,79 @@ test('start installs a login job for the canonical project and pins its resolved
     ThrottleInterval: 300,
     StandardOutPath: '/dev/null',
     StandardErrorPath: service.logPath,
-    EnvironmentVariables: { HOME: w.authHome, SF_USE_GENERIC_UNIX_KEYCHAIN: 'true' }
+    EnvironmentVariables: {
+      HOME: w.authHome,
+      SF_USE_GENERIC_UNIX_KEYCHAIN: 'true',
+      ...proxies,
+      NODE_EXTRA_CA_CERTS: path.join(w.where.cwd, 'certs', 'Company & root.pem'),
+      NODE_USE_SYSTEM_CA: '1'
+    }
   });
   assert.deepEqual(
     w.calls.find(([op]) => op === 'bootstrap'),
     ['bootstrap', 'gui/501', service.plistPath]
   );
+});
+
+test('start supports SOCKS proxies and only opts into system trust with 1', async t => {
+  const w = await world(t);
+  process.env.HTTP_PROXY = '  HTTP://proxy.example:80/  ';
+  process.env.http_proxy = 'socks://localhost:1080';
+  process.env.HTTPS_PROXY = 'socks5://proxy.example';
+  process.env.https_proxy = '';
+  process.env.NODE_USE_SYSTEM_CA = '0';
+  const service = await start();
+  assert.deepEqual((await readDefinition(service.plistPath)).EnvironmentVariables, {
+    HOME: w.authHome,
+    SF_USE_GENERIC_UNIX_KEYCHAIN: 'true',
+    HTTP_PROXY: 'HTTP://proxy.example:80/',
+    http_proxy: 'socks://localhost:1080',
+    HTTPS_PROXY: 'socks5://proxy.example',
+    https_proxy: ''
+  });
+});
+
+test('unsafe proxy settings fail before Salesforce or installation without printing their values', async t => {
+  const w = await world(t);
+  for (const [name, value] of [
+    ['HTTP_PROXY', 'http://user:private@proxy.example:8080'],
+    ['https_proxy', 'https://private@proxy.example'],
+    ['http_proxy', 'socks5://proxy.example/private/..'],
+    ['HTTPS_PROXY', 'https://proxy.example?token=private'],
+    ['http_proxy', 'socks://proxy.example#private'],
+    ['HTTP_PROXY', 'private:8080'],
+    ['HTTPS_PROXY', 'https://private:0'],
+    ['HTTP_PROXY', 'http://private:99999'],
+    ['https_proxy', 'ftp://private'],
+    ['https_proxy', 'socks5:///private'],
+    ['http_proxy', '   '],
+    ['NO_PROXY', 'localhost,http://private@proxy.example'],
+    ['NODE_EXTRA_CA_CERTS', 'https://private@proxy.example/ca.pem']
+  ] as const) {
+    process.env[name] = value;
+    await assert.rejects(start(), (error: Error) => {
+      assert.ok(error.message.includes(name));
+      assert.match(error.message, /capture --follow/);
+      assert.doesNotMatch(error.message, /private|proxy\.example/);
+      return true;
+    });
+    delete process.env[name];
+  }
+  assert.equal(w.resolve.mock.callCount(), 0);
+  assert.equal(w.sources.mock.callCount(), 0);
+  assert.ok(w.calls.every(([op]) => op === 'print'));
+  await assert.rejects(stat(w.home), { code: 'ENOENT' });
+});
+
+test('the CLI names the unsafe variable without exposing credentials in JSON or stderr', async t => {
+  await world(t);
+  process.env.HTTPS_PROXY = 'https://user:secretMarker@proxy.example:443';
+  process.env.https_proxy = '';
+  const { out, err } = await withStreams(async () => {
+    await assert.rejects(new Start([...argv, '--yes'], config)._run(), { exitCode: 1 });
+  });
+  assert.match(JSON.parse(out).message, /HTTPS_PROXY.*capture --follow/);
+  assert.doesNotMatch(out + err, /secretMarker|proxy\.example/);
 });
 
 test('a record source or unavailable event source never installs or starts capture', async t => {
@@ -220,6 +308,7 @@ test('nested directory, offline status and repeated start refer to the same job 
   t.mock.method(core.org, 'resolve', () => assert.fail('Do not resolve the alias again.'));
   t.mock.method(core.customLog, 'sources', () => assert.fail('Do not inspect Salesforce sources.'));
   w.where.cwd = w.projectRoot;
+  process.env.HTTPS_PROXY = 'http://private@proxy.example';
   const result = await status();
   assert.deepEqual(result, { ...created, state: 'running', pid: 42 });
   assert.deepEqual(await start(), result);

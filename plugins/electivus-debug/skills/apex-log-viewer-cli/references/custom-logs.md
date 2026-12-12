@@ -134,7 +134,7 @@ Use the service only for ongoing collection, not for a one-off investigation. It
    sf electivus custom-log service status --source app-events --target-org my-org --json
    ```
 
-3. For a new service, run `sf electivus custom-log sources --target-org my-org --json`. Select the requested source only if it has `state: "ready"` and `shape: "events"`. Use `--yes` only with authorization to capture now and at future logins.
+3. For a new service, run `sf electivus custom-log sources --target-org my-org --json`. Select the requested source only if it has `state: "ready"` and `shape: "events"`. Use `--yes` only with authorization to capture now and at future logins. If the service refuses a proxy URL with credentials, offer foreground `capture --follow`. Do not print the URL or remove the proxy.
 
    ```bash
    sf electivus custom-log service start --source app-events --target-org my-org --yes --json

@@ -86,6 +86,41 @@ function readStatus(service: Service, job: string, requireGui = false): ServiceR
   return installed ? { ...service, installed, state: 'unloaded' } : { ...service, installed, state: 'absent' };
 }
 
+function networkEnvironment(env: NodeJS.ProcessEnv, cwd: string): Record<string, string> {
+  const network: Record<string, string> = {};
+  const unsafe = (name: string, guidance: string) =>
+    new Error(
+      `Cannot save ${name} in a login service. ${guidance} Or run "sf electivus custom-log capture --follow -o <org> --source <source>" in the foreground.`
+    );
+  for (const name of ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy']) {
+    const value = env[name];
+    if (value === undefined) continue;
+    const endpoint = value.trim();
+    if (value !== '') {
+      const url = URL.parse(endpoint);
+      const bareProxy = /^(?:https?|socks5?):\/\/(?:[\w-]+(?:\.[\w-]+)*\.?|\[[\da-f:.]+\])(?::\d+)?\/?$/i;
+      if (!url?.hostname || url.port === '0' || !bareProxy.test(endpoint)) {
+        throw unsafe(name, 'Use a proxy URL without credentials, a path, a query or a fragment.');
+      }
+    }
+    network[name] = endpoint;
+  }
+  for (const name of ['NO_PROXY', 'no_proxy']) {
+    const value = env[name];
+    if (value === undefined) continue;
+    if (value.split(/[,\s]+/).some(host => host && !/^[\w.*:[\]-]+(?:\/\d+)?$/.test(host))) {
+      throw unsafe(name, 'List hosts, not URLs or credentials.');
+    }
+    network[name] = value;
+  }
+  if (env.NODE_EXTRA_CA_CERTS) {
+    if (env.NODE_EXTRA_CA_CERTS.includes('://')) throw unsafe('NODE_EXTRA_CA_CERTS', 'Use a local certificate file.');
+    network.NODE_EXTRA_CA_CERTS = path.resolve(cwd, env.NODE_EXTRA_CA_CERTS);
+  }
+  if (env.NODE_USE_SYSTEM_CA === '1') network.NODE_USE_SYSTEM_CA = '1';
+  return network;
+}
+
 async function install(file: string, contents: string): Promise<boolean> {
   const directory = path.dirname(file);
   await mkdir(directory, { recursive: true, mode: 0o700 });
@@ -117,7 +152,8 @@ export async function runCustomLogService(
     );
   }
 
-  const projectRoot = await realpath(await SfProject.resolveProjectPath(serviceSystem.cwd()));
+  const cwd = serviceSystem.cwd();
+  const projectRoot = await realpath(await SfProject.resolveProjectPath(cwd));
   const accountHome = serviceSystem.accountHome();
   const key = createHash('sha256')
     .update(JSON.stringify([projectRoot, targetOrg, source]))
@@ -146,6 +182,7 @@ export async function runCustomLogService(
   }
   if (action === 'status' || current.state !== 'absent') return current;
 
+  const network = networkEnvironment(process.env, cwd);
   await (await SfProject.resolve(projectRoot)).retrieveSfProjectJson();
   const { username } = await core.org.resolve({ targetOrg });
   const { sources } = await core.customLog.sources({ projectDir: projectRoot, targetOrg: username });
@@ -184,6 +221,7 @@ export async function runCustomLogService(
       StandardOutPath: '/dev/null',
       StandardErrorPath: logPath,
       EnvironmentVariables: {
+        ...network,
         HOME: serviceSystem.authHome(),
         ...(serviceSystem.genericKeychain() && { SF_USE_GENERIC_UNIX_KEYCHAIN: 'true' })
       }
