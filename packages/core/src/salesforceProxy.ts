@@ -51,11 +51,11 @@ export function unwrapSalesforceProxyError(error: unknown): unknown {
 
 /**
  * Routes every jsforce request of this process, connection calls and token refreshes alike, through one dispatcher
- * that honors NO_PROXY; jsforce's own per-request proxy agent ignores it. Calling it again replaces the route for
- * the next request. Each protocol keeps its own proxy. When undici rejects a protocol's proxy URL, every request over
- * that protocol, bypass hosts included, fails with a `SalesforceProxyError` and is never sent direct. An https
- * request whose http or https proxy cannot be connected to fails at once with a `SalesforceProxyError` naming that
- * proxy's source.
+ * that honors NO_PROXY; jsforce's own per-request proxy agent ignores it. CometD streaming runs on Faye and is not
+ * covered. Calling it again replaces the route for the next request. Each protocol keeps its own proxy. When undici
+ * rejects a protocol's proxy URL, every request over that protocol, bypass hosts included, fails with a
+ * `SalesforceProxyError` and is never sent direct. An https request whose http or https proxy cannot be connected to
+ * fails at once with a `SalesforceProxyError` naming that proxy's source.
  */
 export function configureSalesforceProxy(settings: SalesforceProxySettings = {}): void {
   const proxyUrl = settings.proxyUrl?.trim();

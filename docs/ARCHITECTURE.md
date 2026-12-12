@@ -47,7 +47,7 @@ The extension's source (`apps/vscode-extension/src/host/salesforce/sfCliAuth.ts`
 
 A held token that starts with the second half of a surrogate pair, or ends with the first half, is also looked for by a second automaton that reads the held tokens and the text by code points, where each half of a pair is a different symbol from a lone surrogate, so it finds a token only where the text has its first and last characters whole. The rules for secret-named values and token shapes also run with that automaton's matches replaced, the runs of credential characters are also read with them replaced, and every place that any pass finds is replaced. That costs a second pass over the text; without such a token the second automaton is not built and the search makes the same moves as with one. A replaced stretch that would start or end between the two halves of a surrogate pair takes the whole pair.
 
-Extension Open, Replay, Tail body reads, full-log search preparation, triage, sync, status, and local purge all cross `ApexLogLifecycle`. The extension retains presentation, Tail's streaming subscription, Replay commands, ripgrep execution, and Apex log retention-policy selection; it does not construct cache paths or write Apex log bodies.
+Extension Open, Replay, Tail body reads, full-log search preparation, triage, sync, status, and local purge all cross `ApexLogLifecycle`. The extension retains presentation, Tail's streaming subscription, Replay commands, ripgrep execution, and Apex log retention-policy selection; it does not construct cache paths, write Apex log bodies, or open event files. Custom Logs event capture (the subscription, the checkpoint, and the store) is the core operation `customLog.capture`, which the extension and the CLI both call.
 
 ### Webview Session
 
@@ -83,7 +83,7 @@ Repository-based Agent Skills and `@electivus/plugin-electivus` can update indep
 
 `config/agent-plugin.json` declares the independent `electivus-debug` version and pinned official Certinia MCP command. `build:agent-plugin` derives `plugins/electivus-debug` and the Codex/Claude-compatible marketplace catalogs from this configuration and the same skill sources. The bundle includes portable Agent Plugins 1.0 manifests and client overlays. `check:agent-plugin` rejects drift, including stale files. It carries MCP configuration and license notices, not a vendored analyzer runtime. The MCP runs in the client's local filesystem with anonymous Apex execution disabled; skills also support plain local file analysis.
 
-Investigation starts with bulk sync, then content search across the local corpus. Core sync results expose absolute roots and bounded failure details; status exposes the previous failed count without auth. There is no additional search index, remote filtering surface or capture-session store.
+Investigation starts with bulk sync, then content search across the local corpus. Core sync results expose absolute roots and bounded failure details; status exposes the previous failed count without auth. There is no additional search index or remote filtering surface for Apex logs. The platform events that Custom Logs captures are the one capture store: `apexlogs/orgs/<safe-org>/events/`, owned by core. A single `capture.lease` per event object picks the one process that subscribes.
 
 ## Local log storage
 
@@ -94,7 +94,7 @@ Both surfaces use the same org-first store:
 - `apexlogs/orgs/<safe-org>/org.json` — resolved org metadata.
 - `apexlogs/orgs/<safe-org>/logs/<YYYY-MM-DD>/<logId>.log` — canonical full log bodies.
 
-Legacy `<safeUser>_<logId>.log` files remain readable for backward compatibility. New writes use the org-first layout; no third Apex log layout is introduced.
+Legacy `<safeUser>_<logId>.log` files remain readable for backward compatibility. New writes use the org-first layout; no third Apex log layout is introduced. The event store is a separate, versioned sibling of `logs/`, and no Apex log walker reads it.
 Before the first workspace write, the lifecycle best-effort adds `apexlogs/` to an existing regular `.gitignore`; it never follows a symbolic-link `.gitignore`.
 
 The lifecycle receives an explicit absolute workspace root and treats the resolved Salesforce username as the canonical org identity. Alias metadata and prior sync-state shapes remain readable offline. Required consumers receive a dependable local path or a stable error; Tail alone opts into best-effort persistence so a freshly acquired body can still be displayed when disk persistence fails.

@@ -30,6 +30,8 @@ type FilterMenuInput = {
   capabilities: { levelFilter: boolean; userFilter: boolean };
   /** Every user the list has shown since the org and source were selected, as `withUsersOf` builds it. */
   users: readonly string[];
+  /** The source reads a local event store, so a change re-reads it instead of querying Salesforce. */
+  stored: boolean;
   t: CustomLogsMessages['filters'];
 };
 
@@ -46,7 +48,7 @@ function withCurrent(current: string | undefined, options: FilterOption[]): Filt
     : options;
 }
 
-export function filterMenuModel({ filter, capabilities, users, t }: FilterMenuInput): FilterMenuModel {
+export function filterMenuModel({ filter, capabilities, users, stored, t }: FilterMenuInput): FilterMenuModel {
   const fields: FilterMenuField[] = [];
   if (capabilities.levelFilter) {
     fields.push({
@@ -85,7 +87,7 @@ export function filterMenuModel({ filter, capabilities, users, t }: FilterMenuIn
   return {
     fields,
     activeCount: [filter.minLevel, filter.user, filter.since].filter(Boolean).length,
-    note: t.note
+    note: stored ? t.noteStored : t.note
   };
 }
 

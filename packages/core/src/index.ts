@@ -3,6 +3,7 @@ export * from './logLifecycle.js';
 export { AlvError, createApexLogViewerCore, parseApexLogIds } from './runtime.js';
 export type {
   ApexLogViewerCore,
+  CaptureCallOptions,
   CoreCallOptions,
   CoreInstrumentation,
   LogSyncCallOptions,

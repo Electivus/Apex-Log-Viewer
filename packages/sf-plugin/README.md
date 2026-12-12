@@ -9,7 +9,7 @@ sf electivus doctor --json
 
 ## Bundled Agent Skills (no GitHub access required)
 
-After installing the plugin from npm or your corporate npm mirror, install its bundled skills without network access: `apex-log-viewer-cli` for CLI operations, `apex-debug-investigate` for functional debugging, and `apex-debug-performance` for limits and profiling.
+After installing the plugin from npm or your corporate npm mirror, install its bundled skills without network access: `apex-log-viewer-cli` for CLI/capture operations, `apex-debug-investigate` for functional debugging, and `apex-debug-performance` for limits and profiling.
 
 ```bash
 sf electivus skill install
@@ -51,9 +51,19 @@ sf electivus custom-log list --source app-log --payload-fields orderId,http.stat
 
 `list` and `get` take `--source` when more than one source is ready, and fail with `CUSTOM_LOG_SOURCE_REQUIRED` rather than guess. On Nebula Logger, `list` returns one row per transaction; `list --entries` returns one row per entry record (message, level, origin) instead, with its transaction in `log` and the transaction's columns named in `logColumns`, and `--min-level` then filters the entry's own level. Pass `log.id` to `get --log-id` to read that transaction. `nextCursor` is opaque; pass it back as `--cursor` with the same flags. A JSON payload field mapped on a source comes back as flat dot paths under `payload.values`; `--payload-fields` keeps only the paths you name (`[]` stands for every array index, as in `metrics[].name`), and `payloadFields` still lists every path on the page, with array indexes grouped as `[]`. `get` also returns the Apex debug log of the same request as `apexLog` (`linked`, `notFound`, `unavailable` with `reason: noAccess` when this user cannot read debug logs, or `noRequestId`); open it with `sf electivus log read --log-id <id>`.
 
-### Platform events
+### Event sources
 
-The commands read records only. `capture` and platform event sources were removed, because every event delivered to a subscriber counts against the org's daily event delivery allocation, which the org shares with its integrations. A source with an `event` key in `sfdx-project.json` is skipped with a warning in `sources`, and the other sources still load. An event store that an earlier release wrote under `apexlogs/orgs/<org>/events/` is left on disk and no longer read; delete it when you no longer need it.
+A source that maps a platform event (`event` in `sfdx-project.json`, or the built-in `nebula-events`) has no records to query: Salesforce delivers each event to the clients subscribed at that moment. `capture` subscribes to the events published from then on and stores every event it receives under `apexlogs/orgs/<org>/events/<object>/`. After that, `list`, `get` and `entry` read the store and never contact the org, so they work offline. An event source is never chosen implicitly, because capturing spends the org's daily event delivery allocation: pass `--source`.
+
+```bash
+sf electivus custom-log capture --source app-events --target-org my-org --json
+sf electivus custom-log list --source app-events --min-level ERROR --since 2026-10-28 --json
+sf electivus custom-log capture --source app-events --target-org my-org --follow --min-level WARN
+```
+
+Capture is live only: every subscription, including a resubscribe after a dropped connection, starts with new events, and no flag fetches events published earlier, because each delivery spends the org's daily event delivery allocation. By default `capture` listens for `--max-time` seconds (`outcome: timeLimit`, default 120) or until it has used about half of the org's remaining daily allocation (`budget`). It prints one JSON result with `delivered`, `stored`, `newGaps` and `store`, plus `allowance` (the org's remaining and maximum daily deliveries when the run first took the lease, and the run's `budget`) whenever the run read it. `delivered` can pass `budget` when the run loses the lease and wins it back, because each lease gets a new budget. A run that finds another VS Code window or `sf` command capturing the source stops at once with `capturedElsewhere`, and `holder` names that process (`surface`, `pid`, `host`, `since`). With `--follow` it keeps capturing, prints each stored row to stdout and state changes to stderr, and ends on Ctrl-C with the same result and exit code 0. A second Ctrl-C quits at once. Events published while nothing captured are never fetched; they show up as `notCapturing` gaps in `store.gaps` and `newGaps` ("may be missing"), never silently.
+
+Failures exit 1 and name their code in `name`, with next steps in `actions`: `CUSTOM_LOG_SOURCE_NOT_FOUND`, `CUSTOM_LOG_NOT_EVENT_SOURCE`, `CUSTOM_LOG_SOURCE_UNAVAILABLE`, `CUSTOM_LOG_UNSUPPORTED_FILTER`, `CUSTOM_LOG_STORE_UNAVAILABLE`, `CUSTOM_LOG_DELIVERY_LIMIT`, `CUSTOM_LOG_CLIENT_LIMIT`, `CUSTOM_LOG_SUBSCRIBE_FORBIDDEN` and `CUSTOM_LOG_CAPTURE_FAILED`. The store keeps what was captured, so running the command again captures the events published from then on.
 
 ## Local investigation metadata
 

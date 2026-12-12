@@ -50,8 +50,11 @@ import type {
   UserSearchResult
 } from './contracts.js';
 import { DEFAULT_TRACE_FLAG_LOG_TYPE, TRACE_FLAG_LOG_TYPES } from './contracts.js';
-import { createCustomLogApi, type CustomLogEnv } from './customLogs/api.js';
+import { createCustomLogApi, type CaptureRunEvent, type CustomLogEnv } from './customLogs/api.js';
 import type {
+  CustomLogCaptureParams,
+  CustomLogCaptureResult,
+  CustomLogCaptureUpdate,
   CustomLogEntryParams,
   CustomLogGetParams,
   CustomLogListParams,
@@ -73,6 +76,7 @@ import {
   createOrgSessions,
   createSessionConnection,
   renewalFailureOf,
+  resolveTargetOrg,
   type OrgAuthSource,
   type OrgSessions,
   type SourceOrg
@@ -99,6 +103,11 @@ export type LogSyncCallOptions = CoreCallOptions & {
   onProgress?: (progress: LogSyncProgress) => void;
 };
 
+export type CaptureCallOptions = CoreCallOptions & {
+  /** Every state change and every durable batch of the capture. */
+  onUpdate?: (update: CustomLogCaptureUpdate) => void;
+};
+
 export type CoreInstrumentation = {
   onCall?: (event: {
     method: string;
@@ -106,6 +115,11 @@ export type CoreInstrumentation = {
     durationMs: number;
     error?: unknown;
   }) => void;
+  /**
+   * One `start` and one `end` per capture run, not per caller. `customLog.capture` lasts as long as
+   * the stream does, so it is not timed as one `onCall`.
+   */
+  onCapture?: (event: CaptureRunEvent) => void;
 };
 
 const DEFAULT_API_VERSION = '63.0';
@@ -282,6 +296,8 @@ type OrgConnections = {
     signal: AbortSignal | undefined,
     run: (ctx: ConnectionContext) => Promise<T>
   ): Promise<T>;
+  /** The cached connection of a resolved username. `fresh` follows a rejected session: it renews the token in place. */
+  connect(username: string, options: { fresh?: boolean; signal?: AbortSignal }): Promise<ConnectionContext>;
   clear(): void;
 };
 
@@ -361,6 +377,23 @@ function createOrgConnections(sessions: OrgSessions): OrgConnections {
         }
         throw failure;
       }
+    },
+    async connect(username, { fresh, signal }) {
+      throwIfAborted(signal);
+      const { org } = await sessions.resolve(username, signal);
+      const ctx = await awaitWithAbort(cachedConnection(org), signal);
+      // `fresh` follows a rejected handshake. A streaming client sends the connection's token as is, so
+      // renew it. When renewing fails, the next handshake is rejected again and capture asks the user to log in.
+      if (fresh) {
+        try {
+          const next = await awaitWithAbort(sessions.renew(org, String(ctx.connection.accessToken ?? '')), signal);
+          ctx.connection.accessToken = next.accessToken;
+          ctx.connection.instanceUrl = next.instanceUrl;
+        } catch {
+          throwIfAborted(signal);
+        }
+      }
+      return { ...ctx, alias: org.alias };
     },
     clear: () => byUsername.clear()
   };
@@ -1287,6 +1320,7 @@ export function createApexLogViewerCore(options: {
   auth: OrgAuthSource;
   instrumentation?: CoreInstrumentation;
   apexLogRemote?: ApexLogRemote;
+  surface?: CustomLogEnv['surface'];
 }) {
   const call = <T>(
     method: string,
@@ -1301,13 +1335,38 @@ export function createApexLogViewerCore(options: {
     callOptions: CoreCallOptions | undefined,
     run: (ctx: ConnectionContext, signal?: AbortSignal) => Promise<T>
   ) => call(method, callOptions, signal => connections.use(targetOrg, signal, ctx => run(ctx, signal)));
-  const customLogs = createCustomLogApi();
+  const customLogs = createCustomLogApi({
+    hooks: {
+      onCapture: event => options.instrumentation?.onCapture?.(event),
+      onCallbackError: error =>
+        options.instrumentation?.onCall?.({
+          method: 'customLog.capture.callback',
+          outcome: 'error',
+          durationMs: 0,
+          error
+        })
+    }
+  });
   const customLogEnv = async (
     targetOrg: string | undefined,
     signal: AbortSignal | undefined
   ): Promise<CustomLogEnv> => {
-    const { username } = (await sessions.resolve(targetOrg, signal)).org;
-    return { username, use: (use, useSignal = signal) => connections.use(username, useSignal, use) };
+    const username = await sessions.resolve(targetOrg, signal).then(
+      resolved => resolved.org.username,
+      async (error: unknown) => {
+        const requested = asString(targetOrg);
+        // A name the CLI lists no auth for still keys the events stored for it, which list, get and entry read offline.
+        if (!requested || resolveTargetOrg(await sessions.orgs({ signal }), requested)) throw error;
+        return requested;
+      }
+    );
+    return {
+      username,
+      surface: options.surface ?? 'cli',
+      use: (use, useSignal = signal) => connections.use(username, useSignal, use),
+      connection: ({ fresh, signal: connectionSignal = signal } = {}) =>
+        connections.connect(username, { fresh, signal: connectionSignal })
+    };
   };
   const customLogCall = <T>(
     method: string,
@@ -1590,7 +1649,14 @@ export function createApexLogViewerCore(options: {
       entry: (params: CustomLogEntryParams, callOptions?: CoreCallOptions) =>
         customLogCall('customLog.entry', params.targetOrg, callOptions, (env, signal) =>
           customLogs.entry(env, params, signal)
-        )
+        ),
+      // The username resolves from local files, so it ignores the signal: an aborted capture resolves with
+      // outcome `aborted` from the api, at whatever step it stopped, and never rejects with ABORTED.
+      capture: async (
+        params: CustomLogCaptureParams,
+        callOptions?: CaptureCallOptions
+      ): Promise<CustomLogCaptureResult> =>
+        customLogs.capture(await customLogEnv(params.targetOrg, undefined), params, callOptions)
     },
     user: {
       search: (params: UserSearchParams = {}, callOptions?: CoreCallOptions) =>
@@ -1641,8 +1707,9 @@ export function createApexLogViewerCore(options: {
           connectionRequest(ctx.connection, 'GET', resolveOrgRequestPath(ctx, params.path))
         )
     },
+    /** Ends the capture runs and releases their leases before the connections and sessions are cleared. */
     dispose: async (): Promise<void> => {
-      customLogs.dispose();
+      await customLogs.dispose();
       connections.clear();
       sessions.clear();
       rawLogLifecycle.dispose();

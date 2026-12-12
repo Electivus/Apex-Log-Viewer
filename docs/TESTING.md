@@ -28,6 +28,8 @@ Run `pnpm run test:conformance` to execute the v1 scenarios through `createApexL
 - `pnpm run test:webview:browser` builds the webview and checks scrolling in the built Tail with `packages/webview/src/__tests__/tailListViewport.browser.test.mjs`. The tests use installed Chrome, or a Chromium executable selected with `CHROME_PATH`. They cover native End, a dragged scrollbar thumb, and wheel and touch scrolling up over wrapped rows that are measured for the first time. They sample the rows before each paint and rely on the browser's layout and scroll anchoring, which jsdom does not have. CI runs them in the `Tail Browser Tests` job on Linux and macOS, with the Chromium build that the locked `@playwright/test` version installs. Linux Chromium animates End, so there the End test also covers a scroll that moves the offset before its scroll event.
 - `pnpm run test:extension:node`: executes Node-only extension tests under Mocha without launching VS Code.
 - `pnpm run test:conformance`: executes the core behavioral contract scenarios through its public facade.
+- `pnpm run test:shifted-clock`: runs the Custom Logs event suites with the wall clock moved by +45, +400 and -1 days, so a test that depends on today's date fails now and not next month. `node scripts/test-shifted-clock.mjs --days 31,90` picks other shifts and `--all` runs every core and plugin test file. The runs execute concurrently, because the event suites mostly wait on timers, and report in a fixed order. Each failure prints its assertion message, its location and, for a test file whose process died, its exit code. It also runs in `test:scripts`.
+- Slow disk: `scripts/slow-disk.mjs` is a preload that waits `ALV_TEST_SLOW_SYNC_MS` milliseconds before every `FileHandle.sync` and `FileHandle.datasync`, which are all the syncs the Custom Logs event store makes. Use it to reproduce a capture test that fails only on a slow runner: CPU load does not reproduce those failures, a slow sync does. From `packages/core` or `packages/sf-plugin`, run one file with `ALV_TEST_SLOW_SYNC_MS=400 node --import ../../scripts/slow-disk.mjs --import tsx --test test/<file>.test.ts`, and add `--import ../../scripts/shift-clock.mjs` with `ALV_TEST_CLOCK_SHIFT_DAYS` to move the clock in the same run. For the whole shifted sweep on a slow disk, run `ALV_TEST_SLOW_SYNC_MS=150 NODE_OPTIONS="--import $PWD/scripts/slow-disk.mjs" node scripts/test-shifted-clock.mjs`. The preload refuses to run without a delay. No CI job runs it.
 - `pnpm run test:unit`: fast path; runs Jest first and then the VS Code-hosted unit scope.
 - `pnpm run test:integration`: installs dependency extensions if needed and runs integration tests.
 - `pnpm run test:all`: runs the Jest webview suites, the Node-only extension lane, and then both VS Code-hosted scopes.
@@ -134,7 +136,7 @@ $env:SF_DEVHUB_ALIAS = 'MyDevHub'
 pnpm run test:e2e
 ```
 
-To run one spec, pass its path after `--`, for example `pnpm run test:e2e -- test/e2e/specs/openLogViewer.e2e.spec.ts` or `pnpm run test:e2e:cli -- test/e2e/cli/specs/logs.e2e.spec.ts`. pnpm hands the script the `--` itself, and Playwright ignores every path after a `--`, so both runners drop a leading `--` before they start Playwright. Check a filter with `--list` first when a full run would be costly.
+To run one spec, pass its path after `--`, for example `pnpm run test:e2e -- test/e2e/specs/openLogViewer.e2e.spec.ts` or `pnpm run test:e2e:cli -- test/e2e/cli/specs/logs.e2e.spec.ts`. pnpm hands the script the `--` itself, and Playwright ignores every path after a `--`, so both runners drop a leading `--` before they start Playwright. Check a filter with `--list` first when a full run would be costly: the suite includes `customLogEventsPanel.e2e.spec.ts`, which publishes platform events to `alv-events` when this machine has it authenticated.
 
 The first run creates a scratch org under `SF_SCRATCH_ALIAS` (default `ALV_E2E_Scratch`); later runs reuse it while it is active. Local runs keep the scratch org by default; set `SF_TEST_KEEP_ORG=0` to delete it after the run. The scratch is created in your normal Salesforce CLI state, so no JWT key or operator configuration is involved, and no pool lease unless you also set `SF_SCRATCH_POOL_NAME`. A local Pool Lease reuses healthy slots and never recreates one; see [Slot ownership](SCRATCH_ORG_POOL.md#slot-ownership). `SF_DEVHUB_ALIAS` also skips the automatic Linux/macOS JWT setup from [DEVHUB_LOCAL.md](DEVHUB_LOCAL.md).
 
@@ -258,6 +260,83 @@ Troubleshooting:
 
 - CLI artifacts (screenshots/traces/videos and attached command/stdout/stderr files on failure) are written under `output/playwright-cli/`.
 - VS Code Playwright artifacts (screenshots/traces/videos on failure) are written under `output/playwright/`.
+
+### Platform events org (Custom Logs capture)
+
+The Custom Logs platform event source is verified against a real org that no other suite uses: the scratch org `alv-events`, owned by `scripts/events-org.mjs`. Never point these tests at a harness org: publishing `LogEntryEvent__e` into Nebula persists it into `Log__c`.
+
+```bash
+node scripts/events-org.mjs ensure     # once: create or reuse the org, deploy the events, assign the permission set (needs $SF_DEVHUB_ALIAS)
+node scripts/events-org.mjs verify     # before every spec: exits 1 if anything subscribes to an ALV test event or the describe drifted
+node scripts/events-org.mjs limits     # DailyDeliveredPlatformEvents, the allocation every subscriber shares
+node scripts/events-org.mjs publish --count 25 --transaction-id demo [--object ALV_Test_Replay__e]
+node scripts/events-org.mjs measure --object ALV_Test_Backlog__e --replay -2 --max-events 10000   # timing of a replay; spends one delivery per event
+```
+
+The org holds three high-volume events with the same eleven fields and no trigger, flow or process: `ALV_Test_Log__e` for the CLI and panel specs, `ALV_Test_Replay__e` for the verify steps, and `ALV_Test_Backlog__e` for the 10,000-event measurement with `measure`. The product never replays: capture is live only and receives only the events published after it subscribes. Only `scripts/events-org.mjs measure --replay -2` delivers what a channel still retains, so separate events keep that cost away from the specs. `alv-events-restricted` is a user without the permission set. The specs publish through the script only, which refuses every other alias.
+
+Every delivery counts against the org's daily allocation (25,000), shared by every run. The CLI spec reads `/limits` before and after, waits until the counter settles (it lags a delivery by one to three minutes and is not monotonic while it lags: a live run read 23685, 23687, 23685 within 25 s), and fails when the org spent more than its commands reported. In four runs the commands reported 80, 120, 166 and 242 deliveries and `/limits` showed 80, 120, 169 and 245, so a run is off by about three. A capture inside a scenario stays at or under 600 deliveries, and costs only what the scenario publishes while it listens.
+
+| Spec                                                 | Scenarios                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `test/e2e/cli/specs/customLogEvents.e2e.spec.ts`     | Live only (50 events while following, 30 published while stopped are never fetched, 20 after a restart, and a `notCapturing` gap between); a run without `--follow` listens until `--max-time`; offline `list` and `entry` with an empty Salesforce home; whole-event storage and the documented `rg --no-ignore -g '*.ndjson'` search inside a `git init`ed project; a user without Read; two processes; the client limit |
+| `test/e2e/cli/specs/customLogEventsPoll.e2e.spec.ts` | A followed subscription outlives the 110 s long poll and receives the next event (2.3 min, one delivery)                                                                                                                                                                                                                                                                                                                   |
+| `test/e2e/specs/customLogEventsPanel.e2e.spec.ts`    | The panel on an event source: showing it subscribes nothing and shows the allowance and the budget, then "Start live capture" reaches Live with its tooltip and shows five events published after it, newest first                                                                                                                                                                                                         |
+
+Windows direct CI runs the panel spec in its own step. It leases an events scratch org through the Dev Hub JWT and prepares and verifies it before Playwright starts. The step fails if preparation fails or the report lacks two passes with zero skips. The JSON report and captures are in `events-panel/` inside the Windows Playwright artifact.
+
+That step uses the dedicated one-slot pool `alv-events-panel-1551`. Bootstrap that pool once with its JWT identity. The Windows job creates or renews the scratch under the lease.
+
+```bash
+pnpm run scratch-pool:bootstrap -- --pool-key alv-events-panel-1551 --target-size 1 --slot-alias-prefix ALV_EVENTS_PANEL_1551 --scratch-duration-days 1 --seed-version alv-events-panel-v1
+```
+
+The CLI specs and the panel spec outside this Windows step can skip when `sf org display --target-org alv-events` fails. Pass the spec path without `--` so Playwright reads it as a filter.
+
+```bash
+pnpm run test:e2e:cli specs/customLogEvents.e2e.spec.ts
+pnpm run test:e2e:cli specs/customLogEventsPoll.e2e.spec.ts
+node scripts/run-playwright-e2e.js specs/customLogEventsPanel.e2e.spec.ts   # set ALV_E2E_SHOW_VSCODE=1 to watch VS Code
+```
+
+The `verify-apex-log-viewer` skill has the same flows as steps for PR evidence: start a session with `--target-org alv-events`, then `run events-capture` and `run events-gap` (screenshots of the not-started strip, the Live strip with its tooltip and a `notCapturing` gap line).
+
+What a real org showed that the doubles did not:
+
+- A user without Read on the event never reaches the subscribe: the describe fails first, so `capture` ends `CUSTOM_LOG_SOURCE_UNAVAILABLE` (`objectNotReadable`). The refusal Salesforce sends is `403:denied_by_security_policy:create_denied`, not the documented `403::Restricted channel`; core classifies both as `forbidden`, and the spec proves it through core's transport. A Create-only permission set cannot exist (Create depends on Read), and platform event fields have no field-level security (no `FieldPermissions` rows exist for them), so a field the describe hides cannot be produced on a real org. The `hidden` state is covered by unit tests only.
+- The concurrent client limit is refused at the handshake with `403::Handshake denied` and `ext.sfdc.failureReason` `403::Organization concurrent user limit exceeded`. The first client refused was the 21st, on a Developer Edition scratch org.
+- A project whose only ready source is an event source used to show "No custom log source is ready": the Source picker needs two ready sources, and the panel never selected an event source by itself. It does now, and it still subscribes nothing until "Start live capture".
+- Event key prefixes are `e00`, `e01` and `e02`, not always `e00`.
+- The process standing by took over 3.2 s after the holder was killed (one run).
+- The daily delivery limit text stays documented and unobserved: seeing it takes the whole day's allocation.
+
+#### Not verified against the real org
+
+- **The budget outcome.** It needs more live traffic in one run than half of the remaining allocation, so it was not run against the org. Unit tests cover it.
+- **The proxy lab.** `pnpm run test:e2e:proxy-lab` gives its container the Dev Hub JWT identity and nothing else (`node scripts/devhub-local.js verify` confirms the JWT on the maintainer's machine). `alv-events` is a scratch org whose authorization exists only in the operator's own Salesforce home, and the Dev Hub's JWT cannot reach it. Passing a session token taken from a host alias is the alias fallback the lab forbids, so the real-org proxy smoke is **blocked** until the lab has a sanctioned way to authorize `alv-events`. The direct baseline exists: `customLogEventsPoll.e2e.spec.ts` holds a `--follow` subscription for 130 s, past the 110 s poll, publishes one event and receives it with no `Reconnecting` state. Faye honors `https_proxy` and ignores `NO_PROXY`, and that path is still unexercised against the real org.
+
+#### First-event latency of a `-2` replay (measured 2026-10-31)
+
+This measurement predates live-only capture and used `measure`, a plain Faye client. The product no longer replays, so it now describes Salesforce, not the extension or the CLI.
+
+Claim: for a 10,000-event backlog of 5.6 KB events, the first event of a `-2` replay arrives 6.1 to 6.6 s after the subscribe is sent (5.3 to 5.4 s after Salesforce acknowledges it), and Salesforce then delivers the backlog in responses of up to 2,600 events (14.6 MB).
+
+Method: `publish --count 5000 --transaction-id backlog --object ALV_Test_Backlog__e --message-chars 5000 --level mixed`, twice (10,000 events in 4 min 52 s, 5.6 KB each as delivered). Then `measure --object ALV_Test_Backlog__e --replay -2 --max-events 10000 --quiet-ms 30000` and, from where it stopped, `measure --replay 1630896 --max-events 6000 --quiet-ms 120000`. `measure` is a plain Faye client, the one core uses, on a 15-core Mac (load average 3 to 6) at about 09:40 local time. It stamps the subscribe call, the acknowledgement and the first callback of each HTTP response. Faye hands a response over only when it is whole, so the first event is the end of the first response.
+
+| Run                  | Ack    | Responses (events, size, seconds after subscribe)                                                         | Stopped                        |
+| -------------------- | ------ | --------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| `-2`                 | 1.18 s | 1,600 events 9.0 MB at 6.6 s; 2,600 events 14.6 MB at 13.4 s                                              | 30 s of silence, 4,200 events  |
+| after replay 1630896 | 0.80 s | 2,000 events 11.2 MB at 6.1 s; 2,600 events 14.6 MB at 13.2 s; 400 events at 64.7 s; 800 events at 69.0 s | 120 s of silence, 5,800 events |
+
+Both runs received contiguous replay ids with no duplicate (4,200 and 5,800 distinct uuids, 1626697 to 1636696), so together they are the whole backlog, and `/limits` fell from 21,415 to 11,415, exactly 10,000 deliveries.
+
+What limits it. The responses arrive at 1.7 to 2.2 MB/s whatever their size (9.0 MB in 5.4 s, 14.6 MB in 6.8 s, 11.2 MB in 5.3 s, 14.6 MB in 7.1 s), about 360 events a second. The same machine downloaded 30 MB from another host at 44 MB/s, 20 times faster, and parsing a 14.6 MB response takes milliseconds, so neither the link nor the client is the limiter. The pace belongs to Salesforce's replay. That is an inference from consistent rates and the comparison, not a server-side profile. It also says why the first event does not wait for a bigger backlog: Salesforce caps a response near 15 MB, so the first event arrives about 6 s after the subscribe for any backlog of 5.6 KB events. The 870-event recording (0.7 KB events) took 4.8 s.
+
+What it meant for capture. A replay can pause for almost a minute between responses, and one response can be near 15 MB, which is why the capture queue is bounded by bytes alone (32 MiB).
+
+Limits of the number: two raw replays (a third costs 10,000 deliveries, 40 % of a day), one event size, one network path, one time of day. The latency is stated as 6.1 to 6.6 s on n = 2, not as a distribution.
+
+**Retained replays and the 72 hours.** Salesforce keeps a platform event for at least 72 hours and may purge it later; a `-2` replay of `ALV_Test_Replay__e` on 2026-11-05 delivered events 123 hours old. `ALV_Test_Backlog__e` held its 10,000 events until at least 2026-11-03 12:30 UTC, and its retention beyond that was not measured, because measuring it costs 10,000 deliveries. Do not run a `-2` replay of it with `measure` unless a cost of 10,000 deliveries (40 % of the day) is acceptable. The other two events are unaffected, which is why the backlog has its own event. Do not point a source at `ALV_Test_Backlog__e` except to use that backlog. The counter is a rolling 24 hours: after this work (specs, the two replays and the product run) 3,815 of 25,000 were left at 12:45 UTC on 2026-10-31, and it recovers as those deliveries age out.
 
 ### Extension host congestion lab
 

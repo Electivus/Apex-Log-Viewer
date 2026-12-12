@@ -18,7 +18,15 @@
       "minLength": 1
     },
     "operation": {
-      "enum": ["log.status", "log.list", "log.resolve", "log.triage"]
+      "enum": [
+        "log.status",
+        "log.list",
+        "log.resolve",
+        "log.triage",
+        "customLog.list",
+        "customLog.get",
+        "customLog.entry"
+      ]
     },
     "request": {
       "oneOf": [
@@ -33,6 +41,15 @@
         },
         {
           "$ref": "#/$defs/triageRequest"
+        },
+        {
+          "$ref": "#/$defs/customLogListRequest"
+        },
+        {
+          "$ref": "#/$defs/customLogGetRequest"
+        },
+        {
+          "$ref": "#/$defs/customLogEntryRequest"
         }
       ]
     },
@@ -55,6 +72,15 @@
         },
         {
           "$ref": "#/$defs/triageSuccess"
+        },
+        {
+          "$ref": "#/$defs/customLogListSuccess"
+        },
+        {
+          "$ref": "#/$defs/customLogGetSuccess"
+        },
+        {
+          "$ref": "#/$defs/customLogEntrySuccess"
         },
         {
           "$ref": "#/$defs/failureOutcome"
@@ -162,6 +188,87 @@
             "oneOf": [
               {
                 "$ref": "#/$defs/triageSuccess"
+              },
+              {
+                "$ref": "#/$defs/failureOutcome"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "customLog.list"
+          }
+        },
+        "required": ["operation"]
+      },
+      "then": {
+        "properties": {
+          "request": {
+            "$ref": "#/$defs/customLogListRequest"
+          },
+          "expected": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/customLogListSuccess"
+              },
+              {
+                "$ref": "#/$defs/failureOutcome"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "customLog.get"
+          }
+        },
+        "required": ["operation"]
+      },
+      "then": {
+        "properties": {
+          "request": {
+            "$ref": "#/$defs/customLogGetRequest"
+          },
+          "expected": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/customLogGetSuccess"
+              },
+              {
+                "$ref": "#/$defs/failureOutcome"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "customLog.entry"
+          }
+        },
+        "required": ["operation"]
+      },
+      "then": {
+        "properties": {
+          "request": {
+            "$ref": "#/$defs/customLogEntryRequest"
+          },
+          "expected": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/customLogEntrySuccess"
               },
               {
                 "$ref": "#/$defs/failureOutcome"
@@ -705,6 +812,206 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/httpInteraction"
+          }
+        }
+      }
+    },
+    "customLogFilter": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "minLevel": {
+          "enum": ["FINEST", "FINER", "FINE", "DEBUG", "INFO", "WARN", "ERROR"]
+        },
+        "user": {
+          "type": "string",
+          "minLength": 1
+        },
+        "since": {
+          "type": "string",
+          "minLength": 1
+        },
+        "until": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "customLogListRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["targetOrg", "projectDir"],
+      "properties": {
+        "targetOrg": {
+          "type": "string",
+          "minLength": 1
+        },
+        "projectDir": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        },
+        "cursor": {
+          "type": "string",
+          "minLength": 1
+        },
+        "filter": {
+          "$ref": "#/$defs/customLogFilter"
+        },
+        "payloadFields": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "customLogGetRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["targetOrg", "projectDir"],
+      "properties": {
+        "targetOrg": {
+          "type": "string",
+          "minLength": 1
+        },
+        "projectDir": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2000
+        },
+        "cursor": {
+          "type": "string",
+          "minLength": 1
+        },
+        "minLevel": {
+          "enum": ["FINEST", "FINER", "FINE", "DEBUG", "INFO", "WARN", "ERROR"]
+        },
+        "payloadFields": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "logId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "transactionId": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "oneOf": [
+        {
+          "required": ["logId"],
+          "properties": {
+            "logId": true,
+            "transactionId": false
+          }
+        },
+        {
+          "required": ["transactionId"],
+          "properties": {
+            "transactionId": true,
+            "logId": false
+          }
+        }
+      ]
+    },
+    "customLogEntryRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["targetOrg", "projectDir", "entryId"],
+      "properties": {
+        "targetOrg": {
+          "type": "string",
+          "minLength": 1
+        },
+        "projectDir": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "entryId": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "customLogListSuccess": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["result"],
+      "properties": {
+        "result": {
+          "type": "object",
+          "required": ["source", "columns", "rows", "payloadFields", "nextCursor"],
+          "properties": {
+            "source": true,
+            "columns": true,
+            "rows": true,
+            "payloadFields": true,
+            "nextCursor": true
+          }
+        }
+      }
+    },
+    "customLogGetSuccess": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["result"],
+      "properties": {
+        "result": {
+          "type": "object",
+          "required": ["source", "log", "entryColumns", "entries", "payloadFields", "nextCursor", "apexLog"],
+          "properties": {
+            "source": true,
+            "log": true,
+            "entryColumns": true,
+            "entries": true,
+            "payloadFields": true,
+            "nextCursor": true,
+            "apexLog": true
+          }
+        }
+      }
+    },
+    "customLogEntrySuccess": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["result"],
+      "properties": {
+        "result": {
+          "type": "object",
+          "required": ["source", "logId", "entry", "details", "rawPayload"],
+          "properties": {
+            "source": true,
+            "logId": true,
+            "entry": true,
+            "details": true,
+            "rawPayload": true
           }
         }
       }

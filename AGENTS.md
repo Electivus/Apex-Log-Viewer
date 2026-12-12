@@ -42,7 +42,7 @@ Each rule here comes from a mistake agents made more than once. When a reviewer 
 - `scripts/` contains build/test helper scripts.
 - `skills/` contains the neutral, portable Agent Skills catalog: `apex-log-viewer-cli`, `apex-debug-investigate`, and `apex-debug-performance`. Install through the standard `skills` CLI, the offline Salesforce plugin installer, or the complete `electivus-debug` agent plugin.
 - `plugins/electivus-debug/` and the root marketplace catalogs are generated from `skills/` and `config/agent-plugin.json`. Run `pnpm run build:agent-plugin` after source edits and commit the outputs; do not hand-edit the bundle. `pnpm run check:agent-plugin` verifies freshness.
-- `.agents/skills/` contains the repo-only agent skills for working on this repository: `verify-apex-log-viewer` (drive the product against a real org). Hermes, Codex and other agents read `.agents/skills/`. Claude Code reads only `.claude/skills/`, so each skill has a relative symlink there (`ln -s ../../.agents/skills/<name> .claude/skills/<link>`); the link name may differ from the skill name, as `.claude/skills/verify` points at `verify-apex-log-viewer`. Hermes loads them once the checkout is trusted with `hermes skills trust`. Each skill sets `metadata.internal: true`, which keeps it out of the public `skills/` catalog. `scripts/repo-agent-skills.test.js` enforces the link targets and the `metadata.internal` flag.
+- `.agents/skills/` contains the repo-only agent skills for working on this repository: `verify-apex-log-viewer` (drive the product against a real org) and `verify-capture-lease` (TLA+ model check of the Custom Logs capture lease, replayed on the real code). Hermes, Codex and other agents read `.agents/skills/`. Claude Code reads only `.claude/skills/`, so each skill has a relative symlink there (`ln -s ../../.agents/skills/<name> .claude/skills/<link>`); the link name may differ from the skill name, as `.claude/skills/verify` points at `verify-apex-log-viewer`. Hermes loads them once the checkout is trusted with `hermes skills trust`. Each skill sets `metadata.internal: true`, which keeps it out of the public `skills/` catalog. `scripts/repo-agent-skills.test.js` enforces the link targets and the `metadata.internal` flag.
 
 ## Shared Runtime Strategy
 
@@ -53,11 +53,11 @@ Each rule here comes from a mistake agents made more than once. When a reviewer 
 - For Logs and Tail, use the single rebindable Webview Session in `apps/vscode-extension/src/provider/webviewSession.ts` for host binding, delayed mount/readiness, visibility, classified delivery, latest-snapshot replay, retries, generation safety, detach/disposal, and mechanical diagnostics; do not recreate those mechanics in providers.
 - Keep presentation, authoritative replay snapshots, bootstrap/refresh policy, validated interactions, workflow errors, and surface diagnostics in the Logs/Tail providers. Let host adapters expose remount/replacement capabilities instead of adding panel/sidebar identity branches to Webview Session.
 - For log-local workflows, treat the org-first `apexlogs/orgs/<safe-org>/logs/...` layout as the canonical structure while preserving the existing `<safeUser>_<logId>.log` files for backward compatibility; during the transition both layouts may coexist, but avoid introducing additional Apex log layouts.
-- Core owns every layout under `apexlogs/`. Both surfaces read and write it only through core, so they never diverge.
+- Core owns every layout under `apexlogs/`: the Apex logs and the Custom Logs event store at `apexlogs/orgs/<safe-org>/events/`. Both surfaces read and write them only through core, so they never diverge. The event store is a versioned sibling of `logs/` that no Apex log walker reads, and one `capture.lease` per event object picks the single process that subscribes.
 - Treat `apexlogs/.alv/sync-state.json` as the shared incremental-sync contract for both surfaces; preserve backward-readable state fields and avoid breaking extension or CLI consumers when evolving it.
 - When a CLI flag overlaps with familiar Salesforce CLI behavior, prefer the `sf`-style spelling such as `--target-org`.
 - Keep the portable `skills/` catalog as the only Agent Skill source. Bundle it in the npm plugin for offline installation through `sf electivus skill install`; keep installation mechanics in the CLI adapter, with explicit agent/destination selection and no network or agent-home writes during npm installation.
-- Debugging workflows synchronize the available log corpus before local content search, then analyze selected transactions. Preserve offline investigation and optional MCP fallback. Keep the agent plugin version independent of the Salesforce CLI release, and reference the official pinned analyzer with anonymous Apex execution disabled.
+- Debugging workflows synchronize the available log corpus before local content search, then analyze selected transactions. Platform event capture (`sf electivus custom-log capture`) is live only and never fetches events published before it subscribed, so workflows search the event store first and capture while a scenario is reproduced. Preserve offline investigation and optional MCP fallback. Keep the agent plugin version independent of the Salesforce CLI release, and reference the official pinned analyzer with anonymous Apex execution disabled.
 
 ## Build and Development
 
@@ -84,6 +84,7 @@ Each rule here comes from a mistake agents made more than once. When a reviewer 
 - Node-only extension suite: `pnpm run test:extension:node`.
 - Shared package and plugin suites: `pnpm run test:core`, `pnpm run test:protocol`, and `pnpm run test:sf-plugin`.
 - Core public-contract scenarios: `pnpm run test:conformance` (also included in `test:core`).
+- Shifted-clock event suites: `pnpm run test:shifted-clock` (also included in `test:scripts`).
 - E2E utility Jest suite: `pnpm run test:e2e:utils`.
 - Script/security regression suite: `pnpm run test:scripts`.
 - Unit-focused local test suite: `pnpm run test:unit`.
