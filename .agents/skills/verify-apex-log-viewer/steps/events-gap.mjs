@@ -10,34 +10,29 @@ import {
   openGaps,
   publishEvents,
   readGaps,
-  readStoredEvents,
-  waitForRunToEnd
+  readStoredEvents
 } from './lib/events.mjs';
 
 const NOT_CAPTURING = 'may be missing (nothing was capturing, and live capture never fetches earlier events)';
 
 export default async function ({ h, expect, session, args }) {
   const object = args.object ?? DEFAULT_OBJECT;
-  const { logs, strip } = await openEventsPanel({ h, session, expect }, object);
+  await using panel = await openEventsPanel({ h, session, expect }, object);
+  const { logs, strip } = panel;
   const root = await eventsRoot(session, object);
   const gaps = logs.getByRole('list', { name: 'Possible gaps in the stored events' });
 
-  // Showing the source subscribes nothing; an event closes whatever gap this Start opens.
-  await logs.getByRole('button', { name: 'Start live capture' }).click();
-  await expect(strip).toHaveAttribute('data-state', 'live', { timeout: 120_000 });
+  await panel.start();
   await publishEvents(session, { count: 1, object, transactionId: 'verify-gap' });
   await expect
     .poll(async () => (await openGaps(root)).length, { timeout: 90_000, message: 'no gap is left open' })
     .toBe(0);
   const gapsBefore = await readGaps(root);
 
-  await logs.getByRole('button', { name: 'Stop' }).click();
-  await expect(strip).toHaveAttribute('data-state', 'stopped', { timeout: 60_000 });
-  await waitForRunToEnd(root);
+  await panel.stop();
   const missed = await publishEvents(session, { count: 1, object, transactionId: 'verify-missed' });
 
-  await logs.getByRole('button', { name: 'Start' }).click();
-  await expect(strip).toHaveAttribute('data-state', 'live', { timeout: 120_000 });
+  await panel.start();
   await expect
     .poll(
       async () => [...(await readGaps(root)).values()].filter(gap => !gapsBefore.has(gap.id)).map(gap => gap.reason),

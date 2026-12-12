@@ -7,9 +7,10 @@ import { DEFAULT_OBJECT, eventsRoot, openEventsPanel, publishEvents } from './li
 export default async function ({ h, expect, session, args }) {
   const object = args.object ?? DEFAULT_OBJECT;
   const count = args.count ?? 5;
-  const { logs, strip } = await openEventsPanel({ h, session, expect }, object);
+  await using panel = await openEventsPanel({ h, session, expect }, object);
+  const { logs, strip } = panel;
 
-  await expect(strip).toHaveAttribute('data-state', 'stopped', { timeout: 120_000 });
+  await expect(strip.getByRole('button', { name: 'Start live capture' })).toBeVisible();
   await expect(strip).toContainText('Not capturing.');
   await expect(strip).toContainText(
     /daily delivery allocation \(about [\d,]+ of [\d,]+ left\); this run stops after about [\d,]+ deliveries/
@@ -17,8 +18,7 @@ export default async function ({ h, expect, session, args }) {
   const notStartedText = await strip.innerText();
   const notStartedShot = await h.shot('events-not-started', logs);
 
-  await logs.getByRole('button', { name: 'Start live capture' }).click();
-  await expect(strip).toHaveAttribute('data-state', 'live', { timeout: 60_000 });
+  await panel.start();
   const label = strip.getByText('Live', { exact: true });
   await expect(label).toHaveAttribute('title', /Earlier events are never fetched/);
   const tooltip = await label.getAttribute('title');

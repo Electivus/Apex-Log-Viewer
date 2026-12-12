@@ -16,9 +16,9 @@ The Log Viewer opens one Apex log in an editor tab. It shows the parsed entries,
 
 ## How to get to it (user POV)
 
-- In the Logs panel, click a row, press Enter on a focused row, or click the row's `Open` button.
+- In the Logs panel, click a row, press Enter or Space on a focused row, or click the row's `Open` button.
 - In the Tail panel, select a streamed log and click `Open Log`.
-- In a Custom Log Viewer, click `Open Apex log`.
+- In a Custom Log Viewer, click `Open Apex log`. The button appears only when the transaction links to an Apex log.
 - With an Apex `.log` file active in a text editor, run `Electivus Apex Logs: Open in Apex Log Viewer`.
 - With a `.log` Apex log open as text, use its `Open in Apex Log Viewer` CodeLens or editor-title button. VS Code opens real logs in language mode `Log`, and both appear there without a language change.
 
@@ -28,7 +28,7 @@ Preconditions:
 
 - Baseline from `README.md`. The canned step works from `session.seeded`.
 
-- **From Logs.** Run `node .agents/skills/verify-apex-log-viewer/scripts/verify.mjs run logs-open-viewer`. It returns `ok: true`, `panelShot`, `viewerShot` and `cachedLogFiles` containing `<logId>.log`. The viewer frame shows the log id and the highlighted marker. `'{"query":"<text>","logId":"<07L…>"}'` opens another log, for example one from `h.seedErrorLog()`.
+- **From Logs.** Run `node .agents/skills/verify-apex-log-viewer/scripts/verify.mjs run logs-open-viewer`. Check `ok: true` at the top level. `result` contains `panelShot`, `viewerShot` and `cachedLogFiles`. The file list includes `<logId>.log`. The viewer frame shows the log id and the highlighted marker. `'{"query":"<text>","logId":"<07L…>"}'` opens another log, for example one from `h.seedErrorLog()`.
 - **Search navigation.** `logs-open-viewer` leaves the seeded marker in the search box; it does not assert the counter. On the seed fixture, expect `1/2` for the marker. The seed has 8 entries, and the marker, `EXECUTION` and `CODE_UNIT` each match exactly two. After confirming the active viewer is for the seeded log, fill `input[placeholder="Search entries…"]` with `EXECUTION`. The counter `viewer.getByText(/^\d+\/\d+$/)` reads `1/2`. `button[aria-label="Next match"]` moves it to `2/2` and the outlined row (`.log-row-active-match`) to `EXECUTION_FINISHED`; another click wraps to `1/2`. A query with no match reads `0/0` and disables both buttons.
 - **Filters.** On the seeded log the badge reads `8 entries` and `Debug Only` gives `1 entry`. `SOQL 0` and `DML 0` are disabled; assert `toBeDisabled()` instead of clicking them. An unmatched search gives `0/0` and disables match navigation without hiding the entries. The chip's name includes its count (`Errors 2`), so `viewer.getByRole('button', { name: 'Errors', exact: true })` is the sidebar tab only. On a log from `h.seedErrorLog()` the chip reads `Errors 1` and gives `1 entry`, and the sidebar lists a `FATAL EXCEPTION` item at `Line 4`.
 - **Long-log jumps.** Generate a real log with many multiline debug messages followed by a caught exception. With `Debug Only` active and a nonmatching search, click `Go to error` once. Require the selected `EXCEPTION_THROWN` row to remain within its scroll container after row heights settle. DOM presence alone does not prove the entry is in view. Check diagnostic and search-navigation jumps with the same viewport assertion.

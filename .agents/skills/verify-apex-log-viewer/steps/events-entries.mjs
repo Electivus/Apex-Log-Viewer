@@ -24,11 +24,9 @@ export default async function ({ h, expect, session, args }) {
     },
     payload: { entries: ['Payload__c', 'Stack_Trace__c'], columns: ['traceId', 'level', 'msg'] }
   };
-  const { logs, strip } = await openEventsPanel({ h, session, expect }, object, mapping);
-
-  await expect(strip).toHaveAttribute('data-state', 'stopped', { timeout: 120_000 });
-  await logs.getByRole('button', { name: 'Start live capture' }).click();
-  await expect(strip).toHaveAttribute('data-state', 'live', { timeout: 60_000 });
+  await using panel = await openEventsPanel({ h, session, expect }, object, mapping);
+  const { logs } = panel;
+  await panel.start();
 
   // The metric item has no msg: only its JSON text carries the run tag, as the transaction id, without parentheses.
   const { runTag } = await publishEvents(session, { count, object, payloadEntries });

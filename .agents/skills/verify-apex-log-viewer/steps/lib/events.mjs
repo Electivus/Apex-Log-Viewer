@@ -147,6 +147,25 @@ export async function openEventsPanel({ h, session, expect }, object, mapping) {
     await h.runCommand('View: Toggle Maximized Panel');
   }
   const strip = logs.getByTestId('custom-logs-capture');
-  await expect(strip).toBeVisible({ timeout: 120_000 });
-  return { logs, strip };
+  await expect(logs.getByTestId('custom-logs-org')).toHaveText(session.org.alias, { timeout: 120_000 });
+  await expect(strip).toHaveAttribute('data-state', 'stopped', { timeout: 120_000 });
+
+  const stop = async () => {
+    const button = strip.getByRole('button', { name: 'Stop', exact: true });
+    if (await button.isVisible()) {
+      await h.clickInWebview(button);
+      await expect(strip).toHaveAttribute('data-state', 'stopped', { timeout: 60_000 });
+    }
+    await waitForRunToEnd(await eventsRoot(session, object));
+  };
+  return {
+    logs,
+    strip,
+    async start() {
+      await h.clickInWebview(strip.getByRole('button', { name: /^Start(?: live capture)?$/ }));
+      await expect(strip).toHaveAttribute('data-state', 'live', { timeout: 120_000 });
+    },
+    stop,
+    [Symbol.asyncDispose]: stop
+  };
 }
