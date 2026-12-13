@@ -114,12 +114,20 @@ export function bind(server: Server, address: string): Promise<void> {
 }
 
 export function askWorker(id: string, request: keyof typeof requestBytes): Promise<string | undefined> {
+  return sendRequest(id, request, AbortSignal.timeout(controlTimeout), request === 'status');
+}
+
+function sendRequest(
+  id: string,
+  request: keyof typeof requestBytes,
+  signal: AbortSignal,
+  canRecheck: boolean
+): Promise<string | undefined> {
   return new Promise((resolve, reject) => {
-    const socket = createConnection(endpoint(id));
+    const socket = createConnection({ path: endpoint(id), signal });
     let response = '';
     let connected = false;
     socket.setEncoding('utf8');
-    socket.setTimeout(controlTimeout, () => socket.destroy(new Error('The Custom Logs worker did not respond.')));
     socket.once('connect', () => {
       connected = true;
       socket.write(requestBytes[request]);
@@ -132,6 +140,8 @@ export function askWorker(id: string, request: keyof typeof requestBytes): Promi
     socket.once('error', (error: NodeJS.ErrnoException) => {
       if (!connected && (error.code === 'ENOENT' || (process.platform !== 'win32' && error.code === 'ECONNREFUSED'))) {
         resolve(undefined);
+      } else if (canRecheck && socket.bytesRead === 0 && (error.code === 'ECONNRESET' || error.code === 'EPIPE')) {
+        resolve(sendRequest(id, request, signal, false));
       } else {
         reject(new Error('Could not contact the Custom Logs worker. Check service status and try again.'));
       }

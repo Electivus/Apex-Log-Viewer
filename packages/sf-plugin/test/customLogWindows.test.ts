@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test, { type TestContext } from 'node:test';
@@ -15,7 +17,7 @@ import Status from '../src/commands/electivus/custom-log/service/status.ts';
 import Stop from '../src/commands/electivus/custom-log/service/stop.ts';
 import { core } from '../src/core.ts';
 import { serviceSystem, type ServiceResult } from '../src/customLogService.ts';
-import { runWindowsWorker, windowsProcessSystem } from '../src/windowsLogProcess.ts';
+import { askWorker, bind, endpoint, runWindowsWorker, windowsProcessSystem } from '../src/windowsLogProcess.ts';
 import { windowsServiceSystem } from '../src/windowsLogService.ts';
 import { withStreams } from './support/streams.ts';
 import { waitForFile, withWorkerPreload } from './support/windowsWorker.ts';
@@ -235,6 +237,20 @@ test('a delayed Windows worker cannot capture through a replacement shortcut', a
     value => outcomes.push(value)
   );
   assert.deepEqual(outcomes, ['unregistered']);
+});
+
+test('only status can recheck the endpoint when the worker exits with a connection queued', async () => {
+  const id = randomBytes(16).toString('hex');
+  const worker = createServer();
+  await bind(worker, endpoint(id));
+  const pendingStatus = askWorker(id, 'status');
+  worker.close();
+  assert.equal(await pendingStatus, undefined);
+
+  await bind(worker, endpoint(id));
+  const pendingStop = askWorker(id, 'stop');
+  worker.close();
+  await assert.rejects(pendingStop, /Could not contact/);
 });
 
 test('a budget exit leaves one idle registration and repeated start does not relaunch it', async t => {
