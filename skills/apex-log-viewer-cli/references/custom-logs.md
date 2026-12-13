@@ -123,11 +123,11 @@ A source whose `shape` is `events` reads a platform event, such as `nebula-event
 
 `store.gaps` and `newGaps` list the intervals that may be missing. `reason` is `notCapturing` for the time when nothing was subscribed, before a run that follows an earlier one or around a reconnect, `orgChanged` when the username now names another org, and `malformedEvent` when Salesforce delivered a message that capture could not read as an event. `after` and `before` bound the interval, and `before` is absent while the gap is open. Report a gap when you conclude that an event is absent in or near it. Events published outside a capture are never fetched. Stores from earlier versions can also hold `cursorRejected` and `retentionElapsed` gaps. A `store.state` of `notCaptured` means that nothing is stored yet, and `list` returns an empty page.
 
-## Manage the macOS capture service
+## Manage the capture service
 
-Use the service only for ongoing collection, not for a one-off investigation. It runs as the signed-in macOS user, even with the terminal and VS Code closed. Each delivery spends the org's shared daily allocation. Events published while no one listens are lost.
+Use the service only for ongoing collection, not for a one-off investigation. It runs under the signed-in account, even with the terminal and VS Code closed. It uses a LaunchAgent on macOS or a shortcut in the current user's Startup folder on Windows. Each delivery spends the org's shared daily allocation. Events published while no one listens are lost.
 
-1. Run `sf electivus custom-log service --help` in the Salesforce project. If the plugin lacks the command or the host is not macOS, explain the limitation. Offer foreground `capture --follow` if the installed version supports live-only capture. Do not install another supervisor.
+1. Run `sf electivus custom-log service --help` in the Salesforce project. If the command is missing, the OS is unsupported, or company policy blocks startup apps, explain the limitation. Offer foreground `capture --follow` if the installed version supports live-only capture. Do not elevate privileges, change policy, or install another supervisor.
 2. Keep the same project, exact `--target-org` spelling, and `--source` throughout. Check the service before changing anything. A status or stop request needs no new capture.
 
    ```bash
@@ -140,13 +140,13 @@ Use the service only for ongoing collection, not for a one-off investigation. It
    sf electivus custom-log service start --source app-events --target-org my-org --yes --json
    ```
 
-4. Check status again. Read `result.installed` for the login file and `result.state` for the job. A `running` job has a `pid` but can be connecting or waiting for another subscriber. Check the latest diagnostics at `logPath`. Confirm delivery with a known event published after subscription. Do not publish test events without permission.
+4. Check status again. Read `result.installed` for the login file and `result.state` for the job. A `running` job has a `pid` but can be connecting or waiting for another subscriber. After a Windows sign-in, check status again. A shortcut can exist even if Windows has disabled it. Check the latest diagnostics at `logPath`. Confirm delivery with a known event published after subscription. Do not publish test events without permission.
 
    ```bash
    sf electivus custom-log list --source app-events --target-org my-org --since 10m --json
    ```
 
-   Report the service state separately from the events you verified. Check `store.gaps`. An `idle` job has no process. An `unloaded` job has only a login file. Repeating `start` leaves both unchanged. Check the quota and the user's intent before a stop and restart. Never loop on a spent budget.
+   Report the service state separately from the events you verified. Check `store.gaps`. An `idle` job has no process. An `unloaded` job has a login file but no complete registration. Repeating `start` leaves both unchanged. Check the quota and the user's intent before a stop and restart. Never loop on a spent budget.
 
 5. To end automatic collection, stop the requested service and check status again. Expect `absent` and `installed: false`. This leaves stored events intact. Do not stop another user's capture or delete a lease.
 

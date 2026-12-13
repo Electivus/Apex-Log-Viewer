@@ -27,7 +27,8 @@
     "@alv/core": "workspace:*",
     "@oclif/core": "^5.1.15",
     "@salesforce/core": "^9.6.0",
-    "@salesforce/sf-plugins-core": "^13.0.9"
+    "@salesforce/sf-plugins-core": "^13.0.9",
+    "cross-spawn": "^7.0.6"
   },
   "bundleDependencies": [
     "@alv/core"
@@ -59,7 +60,7 @@
             "description": "Find an org's application log sources, read their transactions and entries, and capture new platform events.",
             "subtopics": {
               "service": {
-                "description": "Manage live Custom Logs capture at login with a per-user macOS service."
+                "description": "Manage per-user Custom Logs capture at login on macOS and Windows."
               }
             }
           },

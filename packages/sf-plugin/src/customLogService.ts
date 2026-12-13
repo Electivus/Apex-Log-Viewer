@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { lstatSync } from 'node:fs';
+import { constants, lstatSync } from 'node:fs';
 import { link, mkdir, mkdtemp, open, realpath, rm, writeFile } from 'node:fs/promises';
 import { homedir, userInfo } from 'node:os';
 import path from 'node:path';
@@ -12,6 +12,8 @@ import { envVars, SfProject } from '@salesforce/core';
 import { Flags } from '@salesforce/sf-plugins-core';
 
 import { core } from './core.js';
+import { hasCode } from './windowsLogProcess.js';
+import { openWindowsCommandLock, runWindowsLogService } from './windowsLogService.js';
 
 const SHAPE_CAPTURES = {
   transactions: false,
@@ -31,22 +33,18 @@ export const serviceFlags = {
   })
 };
 
-type ServiceAction = 'start' | 'status' | 'stop';
-type Service = {
-  projectRoot: string;
-  targetOrg: string;
-  source: string;
-  label: string;
-  plistPath: string;
-  logPath: string;
-};
+export type ServiceAction = 'start' | 'status' | 'stop';
+export type ServiceScope = { projectRoot: string; targetOrg: string; source: string; label: string };
+type Service = ServiceScope & { plistPath: string; logPath: string };
+export type WindowsService = ServiceScope & { startupPath: string; logPath: string };
 type Registration = { state: 'idle'; lastExitCode?: number } | { state: 'running'; pid: number };
-export type ServiceResult = Service &
-  (
-    | { state: 'absent'; installed: false }
-    | { state: 'unloaded'; installed: true }
-    | (Registration & { installed: boolean })
-  );
+type ServiceState =
+  | { state: 'absent'; installed: false }
+  | { state: 'unloaded'; installed: true }
+  | (Registration & { installed: boolean });
+type MacServiceResult = Service & ServiceState;
+export type WindowsServiceResult = WindowsService & ServiceState;
+export type ServiceResult = MacServiceResult | WindowsServiceResult;
 
 export const serviceSystem = {
   platform: () => process.platform,
@@ -79,7 +77,7 @@ function findRegistration(job: string, requireGui = false): Registration | undef
   return exitCode === undefined ? { state: 'idle' } : { state: 'idle', lastExitCode: Number(exitCode) };
 }
 
-function readStatus(service: Service, job: string, requireGui = false): ServiceResult {
+function readStatus(service: Service, job: string, requireGui = false): MacServiceResult {
   const registration = findRegistration(job, requireGui);
   const installed = lstatSync(service.plistPath, { throwIfNoEntry: false }) !== undefined;
   if (registration) return { ...service, installed, ...registration };
@@ -121,6 +119,28 @@ function networkEnvironment(env: NodeJS.ProcessEnv, cwd: string): Record<string,
   return network;
 }
 
+async function lockCommand(home: string, label: string, waitForStart: boolean) {
+  const directory = path.join(home, 'Library', 'Caches', 'Electivus', 'CustomLogs');
+  if (process.platform === 'darwin') await mkdir(directory, { recursive: true, mode: 0o700 });
+  const deadline = Date.now() + 30_000;
+  for (;;) {
+    try {
+      if (process.platform !== 'darwin') return await openWindowsCommandLock(label.slice(-32) + '-command');
+      const O_EXLOCK = 0x20;
+      return await open(
+        path.join(directory, label),
+        constants.O_CREAT | constants.O_RDWR | constants.O_NONBLOCK | O_EXLOCK,
+        0o600
+      );
+    } catch (error) {
+      if (!hasCode(error, 'EAGAIN') && !hasCode(error, 'EADDRINUSE')) throw error;
+      if (!waitForStart || Date.now() >= deadline)
+        throw new Error('Another command is changing this Custom Logs service. Check status and try again.');
+      await delay(100);
+    }
+  }
+}
+
 async function install(file: string, contents: string): Promise<boolean> {
   const directory = path.dirname(file);
   await mkdir(directory, { recursive: true, mode: 0o700 });
@@ -138,6 +158,23 @@ async function install(file: string, contents: string): Promise<boolean> {
   }
 }
 
+async function prepareCapture(projectRoot: string, cwd: string, targetOrg: string, source: string) {
+  const network = networkEnvironment(process.env, cwd);
+  await (await SfProject.resolve(projectRoot)).retrieveSfProjectJson();
+  const { username } = await core.org.resolve({ targetOrg });
+  const { sources } = await core.customLog.sources({ projectDir: projectRoot, targetOrg: username });
+  if (
+    !sources.some(
+      candidate => candidate.id === source && SHAPE_CAPTURES[candidate.shape] && candidate.state === 'ready'
+    )
+  ) {
+    throw new Error(
+      `"${source}" is not a ready event source. Run "sf electivus custom-log sources -o <org>" in this project to check its configuration.`
+    );
+  }
+  return { username, network };
+}
+
 export async function runCustomLogService(
   action: ServiceAction,
   flags: { 'target-org': string; source: string }
@@ -145,23 +182,39 @@ export async function runCustomLogService(
   const targetOrg = flags['target-org'];
   const source = flags.source;
   if (!targetOrg.trim() || !source.trim()) throw new Error('Pass a nonblank --target-org and --source.');
+  const platform = serviceSystem.platform();
   const uid = serviceSystem.uid();
-  if (serviceSystem.platform() !== 'darwin' || uid === undefined) {
+  if (platform !== 'win32' && (platform !== 'darwin' || uid === undefined)) {
     throw new Error(
-      'Custom Logs services require macOS. Use "sf electivus custom-log capture --follow -o <org> --source <source>" in the foreground.'
+      'Custom Logs services require macOS or Windows. Use "sf electivus custom-log capture --follow -o <org> --source <source>" in the foreground.'
     );
   }
 
   const cwd = serviceSystem.cwd();
   const projectRoot = await realpath(await SfProject.resolveProjectPath(cwd));
   const accountHome = serviceSystem.accountHome();
-  const key = createHash('sha256')
-    .update(JSON.stringify([projectRoot, targetOrg, source]))
-    .digest('hex');
+  const identity = [projectRoot, targetOrg, source];
+  if (platform === 'win32') identity.push(accountHome);
+  const key = createHash('sha256').update(JSON.stringify(identity)).digest('hex');
   const label = `com.electivus.custom-logs.${key.slice(0, 32)}`;
+  const scope = { projectRoot, targetOrg, source, label };
+  const prepare = () => prepareCapture(projectRoot, cwd, targetOrg, source);
+  await using lock =
+    action === 'status'
+      ? undefined
+      : await lockCommand(accountHome, label, platform === 'darwin' && action === 'start');
+  if (platform === 'win32') {
+    return await runWindowsLogService(
+      action,
+      scope,
+      { node: serviceSystem.execPath(), authHome: serviceSystem.authHome },
+      prepare
+    );
+  }
+
   const plistPath = path.join(accountHome, 'Library', 'LaunchAgents', `${label}.plist`);
   const logPath = path.join(accountHome, 'Library', 'Logs', 'Electivus', 'CustomLogs', `${label}.log`);
-  const service = { projectRoot, targetOrg, source, label, plistPath, logPath };
+  const service = { ...scope, plistPath, logPath };
   const domain = `gui/${uid}`;
   const job = `${domain}/${label}`;
   const current = readStatus(service, job, action === 'start');
@@ -182,19 +235,7 @@ export async function runCustomLogService(
   }
   if (action === 'status' || current.state !== 'absent') return current;
 
-  const network = networkEnvironment(process.env, cwd);
-  await (await SfProject.resolve(projectRoot)).retrieveSfProjectJson();
-  const { username } = await core.org.resolve({ targetOrg });
-  const { sources } = await core.customLog.sources({ projectDir: projectRoot, targetOrg: username });
-  if (
-    !sources.some(
-      candidate => candidate.id === source && SHAPE_CAPTURES[candidate.shape] && candidate.state === 'ready'
-    )
-  ) {
-    throw new Error(
-      `"${source}" is not a ready event source. Run "sf electivus custom-log sources -o <org>" in this project to check its configuration.`
-    );
-  }
+  const { username, network } = await prepare();
 
   const program = [
     serviceSystem.execPath(),

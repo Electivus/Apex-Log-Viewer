@@ -1,3 +1,6 @@
+import { stat } from 'node:fs/promises';
+import path from 'node:path';
+
 import { AlvError } from '@alv/core';
 import type {
   CustomLogCaptureAllowance,
@@ -9,6 +12,17 @@ import type {
   CustomLogStoreGap
 } from '@alv/core/contracts';
 import { SfError } from '@salesforce/core';
+
+import { core } from './core.js';
+
+export async function requirePinnedLogin(projectDir: string, targetOrg: string | undefined, signal: AbortSignal) {
+  const manifest = await stat(path.join(projectDir, 'sfdx-project.json'));
+  if (!manifest.isFile()) throw new Error('The service working directory no longer has sfdx-project.json.');
+  const { username } = await core.org.resolve({ targetOrg }, { signal });
+  if (username !== targetOrg) {
+    throw new Error('The pinned username no longer resolves to its login. Stop the service and start it again.');
+  }
+}
 
 // What `capture --follow` prints: rows are the data and go to stdout, one line each, so a pipe sees
 // nothing else; everything the person needs to know about the run goes to stderr.

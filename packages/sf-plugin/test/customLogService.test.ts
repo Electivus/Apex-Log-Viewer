@@ -13,8 +13,8 @@ import Start from '../src/commands/electivus/custom-log/service/start.ts';
 import Status from '../src/commands/electivus/custom-log/service/status.ts';
 import Stop from '../src/commands/electivus/custom-log/service/stop.ts';
 import { core } from '../src/core.ts';
-import { serviceSystem } from '../src/customLogService.ts';
-import { withStreams } from './support/streams.ts';
+import { serviceSystem, type ServiceResult } from '../src/customLogService.ts';
+import { until, withStreams } from './support/streams.ts';
 
 const pluginRoot = fileURLToPath(new URL('..', import.meta.url));
 const config = await Config.load({ root: pluginRoot });
@@ -118,9 +118,14 @@ async function world(t: TestContext) {
   };
 }
 
-const start = (args = argv) => new Start([...args, '--yes'], config).run();
-const status = (args = argv) => new Status(args, config).run();
-const stop = (args = argv) => new Stop(args, config).run();
+function mac(result: ServiceResult) {
+  assert.ok('plistPath' in result);
+  return result;
+}
+
+const start = (args = argv) => new Start([...args, '--yes'], config).run().then(mac);
+const status = (args = argv) => new Status(args, config).run().then(mac);
+const stop = (args = argv) => new Stop(args, config).run().then(mac);
 
 test('all commands require explicit nonblank scope; start needs consent; other systems get a foreground fallback', async t => {
   const w = await world(t);
@@ -267,7 +272,8 @@ test('unsafe proxy settings fail before Salesforce or installation without print
   assert.equal(w.resolve.mock.callCount(), 0);
   assert.equal(w.sources.mock.callCount(), 0);
   assert.ok(w.calls.every(([op]) => op === 'print'));
-  await assert.rejects(stat(w.home), { code: 'ENOENT' });
+  await assert.rejects(stat(path.join(w.home, 'Library', 'LaunchAgents')), { code: 'ENOENT' });
+  await assert.rejects(stat(path.join(w.home, 'Library', 'Logs')), { code: 'ENOENT' });
 });
 
 test('the CLI names the unsafe variable without exposing credentials in JSON or stderr', async t => {
@@ -340,6 +346,27 @@ test('nested directory, offline status and repeated start refer to the same job 
   await assert.rejects(stat(created.plistPath), { code: 'ENOENT' });
   assert.equal(await readFile(path.join(stored, 'record'), 'utf8'), 'stored events');
   assert.equal((await stat(created.logPath)).isFile(), true);
+});
+
+test('stop cannot report absence while start validates the same macOS job', async t => {
+  const w = await world(t);
+  let resume = () => {};
+  const validation = new Promise<void>(resolve => (resume = resolve));
+  w.resolve.mock.mockImplementation(async () => {
+    await validation;
+    return { requested: 'dev', source: 'alias', username };
+  });
+  const starting = start();
+  try {
+    await until(() => w.resolve.mock.callCount() === 1);
+    assert.equal((await status()).state, 'absent');
+    assert.equal((await stop(['-o', 'dev', '--source', 'other-events', '--json'])).state, 'absent');
+    await assert.rejects(stop(), /Another command is changing/);
+  } finally {
+    resume();
+    assert.equal((await starting).state, 'running');
+  }
+  assert.equal((await stop()).state, 'absent');
 });
 
 test('stop waits for launchd to finish unloading a running service', async t => {

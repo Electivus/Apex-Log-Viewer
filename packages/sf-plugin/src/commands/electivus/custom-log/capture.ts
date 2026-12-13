@@ -1,6 +1,3 @@
-import { stat } from 'node:fs/promises';
-import path from 'node:path';
-
 import {
   CUSTOM_LOG_LEVELS,
   CUSTOM_LOG_LIMITS,
@@ -10,7 +7,13 @@ import {
 import { Flags } from '@salesforce/sf-plugins-core';
 import { AlvCommand } from '../../../command.js';
 import { core } from '../../../core.js';
-import { finishLines, updatePrinter, withInterrupt, withNextSteps } from '../../../customLogCapture.js';
+import {
+  finishLines,
+  requirePinnedLogin,
+  updatePrinter,
+  withInterrupt,
+  withNextSteps
+} from '../../../customLogCapture.js';
 import { CUSTOM_LOG_REFERENCE_NOTE } from '../../../customLogReference.js';
 import { targetOrgFlag } from '../../../flags.js';
 
@@ -76,16 +79,7 @@ export default class CustomLogCapture extends AlvCommand<PrintsAsJson<CustomLogC
     try {
       const result = await withInterrupt(
         async signal => {
-          if (serviceMode) {
-            const manifest = await stat(path.join(projectDir, 'sfdx-project.json'));
-            if (!manifest.isFile()) throw new Error('The service working directory no longer has sfdx-project.json.');
-            const { username } = await core.org.resolve({ targetOrg }, { signal });
-            if (username !== targetOrg) {
-              throw new Error(
-                'The pinned username no longer resolves to its login. Stop the service and start it again.'
-              );
-            }
-          }
+          if (serviceMode) await requirePinnedLogin(projectDir, targetOrg, signal);
           return core.customLog.capture(
             {
               targetOrg,
