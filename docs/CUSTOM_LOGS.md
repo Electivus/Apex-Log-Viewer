@@ -810,9 +810,9 @@ Every finished outcome exits with code 0, including `budget` and `capturedElsewh
 The Custom Logs service runs `capture --follow` now and each time you sign in. You can close the terminal and VS Code. The service runs under your account, not before login or after logout.
 
 - **macOS:** A LaunchAgent runs the capture. macOS can restart it after a crash, but not after a normal exit or an error such as a delivery limit.
-- **Windows:** A shortcut in your Startup folder starts the capture when you sign in. This is not a system service. Check `service status` after signing in. Windows can disable a startup app without removing its shortcut.
+- **Windows:** Run the commands below in Git Bash or Command Prompt (`cmd.exe`) with the Windows Salesforce CLI. The plugin uses `reg.exe query` to locate your Startup folder and writes a shortcut there. It doesn't use PowerShell or change the registry. Check `service status` after signing in. Windows can disable a startup app without removing its shortcut.
 
-On other systems, or if your organization blocks startup apps, run [`capture --follow` in a terminal](#capture-with-the-cli).
+On other systems, or if your organization blocks startup apps or access to the Startup folder, run [`capture --follow` in a terminal](#capture-with-the-cli).
 
 1. In your Salesforce project, run `sf electivus custom-log sources --target-org my-org --json`. Pick a source with `shape: "events"` and `state: "ready"`. Use the same project, exact org alias or username, and source ID for all service commands.
 2. Each event delivered counts against the org's shared daily allocation. Pass `--yes` to authorize background capture now and at future logins.

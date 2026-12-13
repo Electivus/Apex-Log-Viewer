@@ -1,7 +1,10 @@
+import { isAscii } from 'node:buffer';
 import { randomBytes } from 'node:crypto';
-import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { once } from 'node:events';
+import { mkdir, mkdtemp, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import path from 'node:path';
+import { buffer } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
 
 import type { ServiceAction, ServiceScope, WindowsService, WindowsServiceResult } from './customLogService.js';
@@ -17,77 +20,73 @@ import {
   workerLog,
   type WindowsJob
 } from './windowsLogProcess.js';
+import { windowsShortcut } from './windowsShortcut.js';
 
 const foreground = 'Use "sf electivus custom-log capture --follow -o <org> --source <source>" in the foreground.';
 const winError = (message: string) => new Error(message + ' ' + foreground);
 
-const startupFolder =
-  "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); [Console]::Write([Environment]::GetFolderPath('Startup'))";
-
-const makeShortcut = [
-  "$ErrorActionPreference = 'Stop'",
-  '$shell = New-Object -ComObject WScript.Shell',
-  '$link = $shell.CreateShortcut($env:ALV_LINK)',
-  '$link.TargetPath = $env:ALV_NODE',
-  '$link.Arguments = $env:ALV_ARGUMENTS',
-  '$link.WorkingDirectory = $env:ALV_WORKDIR',
-  "$link.Description = 'Electivus Custom Logs capture'",
-  '$link.WindowStyle = 7',
-  '$link.Save()'
-].join('; ');
-
 export const windowsServiceSystem = {
   dataHome: () => process.env.LOCALAPPDATA,
-  workerPath: () => fileURLToPath(new URL('./windowsLogWorker.js', import.meta.url)),
-  async powershell(args: string[], env: NodeJS.ProcessEnv): Promise<string> {
-    const root = process.env.SystemRoot;
-    if (!root || !path.isAbsolute(root)) throw winError('Cannot locate Windows PowerShell.');
-    const exe = path.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-    return new Promise((resolve, reject) => {
-      const child = windowsProcessSystem.spawn(exe, args, {
-        env,
-        timeout: 15_000,
-        windowsHide: true,
-        stdio: ['ignore', 'pipe', 'ignore']
-      });
-      let text = '';
-      const failed = () => reject(winError('Windows could not access the Startup folder or create its shortcut.'));
-      child.stdout.setEncoding('utf8').on('data', (data: string) => (text += data));
-      child.once('error', failed);
-      child.once('close', code => (code === 0 ? resolve(text) : failed()));
-    });
-  }
+  workerPath: () => fileURLToPath(new URL('./windowsLogWorker.js', import.meta.url))
 };
 
-function powershell(script: string, data: NodeJS.ProcessEnv = {}): Promise<string> {
-  return windowsServiceSystem.powershell(['-NoProfile', '-NonInteractive', '-Command', script], {
-    ...windowsRuntimeEnvironment(),
-    ...data
-  });
+const shellFolders = 'Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders';
+const utf8Bom = Buffer.from([0xef, 0xbb, 0xbf]);
+
+function absolutePath(value: string): boolean {
+  return path.isAbsolute(value) && (path.sep !== '\\' || path.parse(value).root.length > 1);
 }
 
-function quoteWindowsArgument(arg: string): string {
-  return '"' + arg.replace(/(\\*)"/g, '$1$1\\"').replace(/\\+$/, '$&$&') + '"';
+function startupUnavailable(): never {
+  throw winError('Cannot access the Windows user Startup folder.');
 }
 
-async function installShortcut(startupPath: string, node: string, args: string[]) {
-  const staging = await mkdtemp(path.join(path.dirname(startupPath), '.electivus-'));
-  try {
-    const candidate = path.join(staging, 'capture.lnk');
-    await powershell(makeShortcut, {
-      ALV_LINK: candidate,
-      ALV_NODE: node,
-      ALV_ARGUMENTS: args.map(quoteWindowsArgument).join(' '),
-      ALV_WORKDIR: path.dirname(node)
-    });
-    await rename(candidate, startupPath);
-  } finally {
-    await rm(staging, { force: true, recursive: true });
+function parseStartupFolder(output: Buffer): string | undefined {
+  const utf16 = output.includes(0);
+  if (!utf16 && !isAscii(output) && !output.subarray(0, utf8Bom.length).equals(utf8Bom)) return undefined;
+  const decoded = new TextDecoder(utf16 ? 'utf-16le' : 'utf-8', { fatal: true }).decode(output);
+  const rows = decoded.split(/\r?\n/).filter(Boolean);
+  if (rows.length !== 2 || rows[0]?.toLowerCase() !== ('HKEY_CURRENT_USER\\' + shellFolders).toLowerCase()) {
+    return undefined;
   }
+
+  const match = /^[ \t]*Startup[ \t]+(REG_SZ|REG_EXPAND_SZ)[ \t]+(.+)$/i.exec(rows[1] ?? '');
+  if (!match?.[2]) return undefined;
+  let folder = match[2];
+  if (match[1]?.toUpperCase() === 'REG_EXPAND_SZ') {
+    folder = folder.replace(/%([^%]+)%/g, (token: string, name: string) => process.env[name.toUpperCase()] || token);
+    if (/%[^%]+%/.test(folder)) return undefined;
+  }
+  if (
+    !absolutePath(folder) ||
+    /[<>:"|?*\x00-\x1f]/.test(folder.replace(/^[A-Z]:/i, '')) ||
+    /[. ](?:[\\/]|$)/.test(folder)
+  ) {
+    return undefined;
+  }
+  return folder;
+}
+
+async function startupFolder(): Promise<string | undefined> {
+  const root = process.env.SystemRoot;
+  if (!root || !absolutePath(root)) return undefined;
+  const exe = path.join(root, 'System32', 'reg.exe');
+  // cross-spawn can fall back to a shell if it cannot resolve the executable.
+  if (!(await stat(exe)).isFile()) return undefined;
+  const child = windowsProcessSystem.spawn(exe, ['query', 'HKCU\\' + shellFolders, '/v', 'Startup'], {
+    env: windowsRuntimeEnvironment(),
+    timeout: 15_000,
+    windowsHide: true,
+    stdio: ['ignore', 'pipe', 'ignore']
+  });
+  const [output, [code]] = await Promise.all([buffer(child.stdout), once(child, 'close')]);
+  if (code !== 0) return undefined;
+  const folder = parseStartupFolder(output);
+  return folder && (await stat(folder)).isDirectory() ? folder : undefined;
 }
 
 async function readStatus(service: WindowsService, job: WindowsJob | undefined): Promise<WindowsServiceResult> {
-  const installed = await windowsProcessSystem.shortcutExists(service.startupPath);
+  const installed = await windowsProcessSystem.shortcutExists(service.startupPath).catch(startupUnavailable);
   const response = job && (await askWorker(job.id, 'status'));
   if (response !== undefined) {
     if (!/^[1-9]\d*$/.test(response)) throw new Error('Invalid status from the Custom Logs worker.');
@@ -98,7 +97,7 @@ async function readStatus(service: WindowsService, job: WindowsJob | undefined):
 }
 
 async function removeService(service: WindowsService, file: string, job: WindowsJob | undefined) {
-  await rm(service.startupPath, { force: true });
+  await rm(service.startupPath, { force: true }).catch(startupUnavailable);
   const stopped = job && (await askWorker(job.id, 'stop'));
   if (stopped !== undefined && stopped !== 'stopped')
     throw new Error('The Custom Logs worker did not confirm shutdown.');
@@ -119,14 +118,14 @@ export async function runWindowsLogService(
   prepare: () => Promise<{ username: string; network: Record<string, string> }>
 ): Promise<WindowsServiceResult> {
   const home = windowsServiceSystem.dataHome();
-  if (!home || !path.isAbsolute(home)) throw winError('Cannot locate Windows user data (LOCALAPPDATA).');
+  if (!home || !absolutePath(home)) throw winError('Cannot locate Windows user data (LOCALAPPDATA).');
   const file = path.join(home, 'Electivus', 'CustomLogs', scope.label + '.json');
 
   const previous = await readWindowsJob(file);
   let startupPath = previous?.startupPath;
   if (!startupPath) {
-    const folder = await powershell(startupFolder);
-    if (!path.isAbsolute(folder)) throw winError('Cannot locate the Windows user Startup folder.');
+    const folder = await startupFolder().catch(startupUnavailable);
+    if (!folder) startupUnavailable();
     startupPath = path.join(folder, startupShortcutName(file));
   }
   const service = { ...scope, startupPath, logPath: workerLog(file) };
@@ -156,12 +155,23 @@ export async function runWindowsLogService(
     await rm(staging, { force: true, recursive: true });
   }
 
+  let installed = false;
   try {
-    await installShortcut(startupPath, runtime.node, [worker, 'login', file, job.id]);
+    const link = windowsShortcut(runtime.node, [worker, 'login', file, job.id]);
+    const pending = await mkdtemp(path.join(path.dirname(startupPath), '.electivus-'));
+    try {
+      const candidate = path.join(pending, 'capture.lnk');
+      await writeFile(candidate, link);
+      await rename(candidate, startupPath);
+      installed = true;
+    } finally {
+      await rm(pending, { force: true, recursive: true });
+    }
     const launched = await launchWindowsWorker(runtime.node, worker, file, job);
     if (launched === 'unregistered') throw new Error('The Startup shortcut is no longer installed.');
   } catch {
-    await removeService(service, file, job);
+    if (installed) await removeService(service, file, job);
+    else await rm(file, { force: true });
     throw winError('Could not install or start the Windows Custom Logs service. See the service log if it exists.');
   }
   return readStatus(service, job);
