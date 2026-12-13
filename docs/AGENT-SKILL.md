@@ -2,11 +2,11 @@
 
 The repository publishes three standalone Agent Skills from the canonical `skills/` catalog. Their operational workflow uses the independently installed `@electivus/plugin-electivus` Salesforce CLI plugin. Agent-specific metadata is optional presentation metadata; each `SKILL.md` remains the behavioral source of truth.
 
-| Skill                    | Purpose                                                                                                       |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| `apex-log-viewer-cli`    | Operate the CLI, synchronize logs, inspect cache health, configure capture and read application log records.  |
-| `apex-debug-investigate` | Find the responsible transaction, explain a functional failure, apply an authorized correction and verify it. |
-| `apex-debug-performance` | Investigate CPU, SOQL/DML, heap and recursion; compare equivalent executions before and after a change.       |
+| Skill                    | Purpose                                                                                                                              |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `apex-log-viewer-cli`    | Operate the CLI, synchronize logs, inspect cache health, manage Custom Logs capture on macOS and Windows, and read application logs. |
+| `apex-debug-investigate` | Find the responsible transaction, explain a functional failure, apply an authorized correction and verify it.                        |
+| `apex-debug-performance` | Investigate CPU, SOQL/DML, heap and recursion; compare equivalent executions before and after a change.                              |
 
 ```text
 sf electivus log sync -> local corpus -> content search -> selected transactions
@@ -22,6 +22,7 @@ For current org activity the agent syncs available logs in bulk, then searches t
 Example requests:
 
 - "Sync my sandbox logs and find why order ORDER-4821 failed. Fix the cause and run the relevant local tests."
+- "Keep collecting nebula-events in my sandbox each time I sign in to Windows. Check whether the service is already running first."
 - "Investigate this local log. Determine whether the exception was caught and cite the evidence."
 - "Find which CheckoutService execution exhausted a limit, then compare it with the new capture."
 

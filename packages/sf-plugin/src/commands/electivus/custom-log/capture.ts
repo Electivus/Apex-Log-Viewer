@@ -7,7 +7,13 @@ import {
 import { Flags } from '@salesforce/sf-plugins-core';
 import { AlvCommand } from '../../../command.js';
 import { core } from '../../../core.js';
-import { finishLines, updatePrinter, withInterrupt, withNextSteps } from '../../../customLogCapture.js';
+import {
+  finishLines,
+  requirePinnedLogin,
+  updatePrinter,
+  withInterrupt,
+  withNextSteps
+} from '../../../customLogCapture.js';
 import { CUSTOM_LOG_REFERENCE_NOTE } from '../../../customLogReference.js';
 import { targetOrgFlag } from '../../../flags.js';
 
@@ -53,6 +59,7 @@ export default class CustomLogCapture extends AlvCommand<PrintsAsJson<CustomLogC
       summary:
         'Event source id from "sf electivus custom-log sources". Never chosen for you, because capturing spends the org delivery allocation.'
     }),
+    'service-mode': Flags.boolean({ hidden: true, dependsOn: ['follow', 'target-org'] }),
     'target-org': targetOrgFlag,
     user: Flags.string({
       dependsOn: ['follow'],
@@ -64,15 +71,19 @@ export default class CustomLogCapture extends AlvCommand<PrintsAsJson<CustomLogC
     const { flags } = await this.parse(CustomLogCapture);
     // No flag default: oclif counts a default as the flag being present, which would void dependsOn and exclusive.
     const follow = flags.follow === true;
-    const printsRows = follow && !this.jsonEnabled();
+    const serviceMode = flags['service-mode'] === true;
+    const printsProgress = follow && !this.jsonEnabled();
+    const targetOrg = flags['target-org'];
+    const projectDir = process.cwd();
 
     try {
       const result = await withInterrupt(
-        signal =>
-          core.customLog.capture(
+        async signal => {
+          if (serviceMode) await requirePinnedLogin(projectDir, targetOrg, signal);
+          return core.customLog.capture(
             {
-              targetOrg: flags['target-org'],
-              projectDir: process.cwd(),
+              targetOrg,
+              projectDir,
               source: flags.source,
               follow,
               maxDurationMs: flags['max-time'] === undefined ? undefined : flags['max-time'] * 1000,
@@ -80,14 +91,21 @@ export default class CustomLogCapture extends AlvCommand<PrintsAsJson<CustomLogC
             },
             {
               signal,
-              onUpdate: printsRows
-                ? updatePrinter({ out: line => this.log(line), err: line => this.logToStderr(line) })
+              onUpdate: printsProgress
+                ? updatePrinter({
+                    out: serviceMode ? undefined : line => this.log(line),
+                    err: line => this.logToStderr(line)
+                  })
                 : undefined
             }
-          ),
-        { onInterrupt: printsRows ? () => this.logToStderr('Stopping. Press Ctrl-C again to quit now.') : undefined }
+          );
+        },
+        {
+          onInterrupt: printsProgress ? () => this.logToStderr('Stopping. Press Ctrl-C again to quit now.') : undefined,
+          handleTerminate: serviceMode
+        }
       );
-      if (!printsRows) return this.printResult(result);
+      if (!printsProgress) return this.printResult(result);
       for (const line of finishLines(result)) this.logToStderr(line);
       return result;
     } catch (error) {

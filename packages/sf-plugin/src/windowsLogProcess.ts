@@ -1,0 +1,237 @@
+import type { spawn } from 'node:child_process';
+import { lstat, open, readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { createConnection, createServer, type Server } from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+const crossSpawn: typeof spawn = createRequire(import.meta.url)('cross-spawn');
+const controlTimeout = 30_000;
+const requestBytes = { status: Buffer.from('?'), stop: Buffer.from('!') };
+
+export const windowsProcessSystem = {
+  spawn: crossSpawn,
+  async shortcutExists(file: string): Promise<boolean> {
+    try {
+      return (await lstat(file)).isFile();
+    } catch (error) {
+      if (hasCode(error, 'ENOENT')) return false;
+      throw error;
+    }
+  }
+};
+
+export type WindowsJob = {
+  id: string;
+  projectRoot: string;
+  username: string;
+  source: string;
+  startupPath: string;
+  authHome: string;
+  network: Record<string, string>;
+};
+
+export function hasCode(error: unknown, code: string): boolean {
+  return error instanceof Error && 'code' in error && error.code === code;
+}
+
+export function endpoint(id: string): string {
+  const name = 'alv-' + id;
+  return process.platform === 'win32' ? '\\\\.\\pipe\\' + name : path.join(tmpdir(), name);
+}
+
+export function startupShortcutName(file: string): string {
+  return 'Electivus Custom Logs - ' + path.basename(file, '.json').slice(-32) + '.lnk';
+}
+
+export function workerLog(file: string): string {
+  return path.join(path.dirname(file), path.basename(file, '.json') + '.log');
+}
+
+export async function readWindowsJob(file: string): Promise<WindowsJob | undefined> {
+  let job: unknown;
+  try {
+    job = JSON.parse(await readFile(file, 'utf8'));
+  } catch (error) {
+    if (hasCode(error, 'ENOENT')) return undefined;
+    throw error;
+  }
+  if (
+    !job ||
+    typeof job !== 'object' ||
+    !('id' in job && typeof job.id === 'string' && /^[a-f0-9]{32}$/.test(job.id)) ||
+    !('projectRoot' in job && typeof job.projectRoot === 'string' && path.isAbsolute(job.projectRoot)) ||
+    !('username' in job && typeof job.username === 'string') ||
+    !('source' in job && typeof job.source === 'string') ||
+    !(
+      'startupPath' in job &&
+      typeof job.startupPath === 'string' &&
+      path.isAbsolute(job.startupPath) &&
+      path.basename(job.startupPath) === startupShortcutName(file)
+    ) ||
+    !('authHome' in job && typeof job.authHome === 'string' && path.isAbsolute(job.authHome)) ||
+    !('network' in job && job.network && typeof job.network === 'object')
+  ) {
+    throw new Error('The Windows Custom Logs service definition is invalid.');
+  }
+
+  const network: Record<string, string> = {};
+  for (const [name, value] of Object.entries(job.network)) {
+    if (
+      /^(HTTP_PROXY|HTTPS_PROXY|NO_PROXY|NODE_EXTRA_CA_CERTS|NODE_USE_SYSTEM_CA)$/i.test(name) &&
+      typeof value === 'string'
+    ) {
+      network[name.toUpperCase()] = value;
+    }
+  }
+  return {
+    id: job.id,
+    projectRoot: job.projectRoot,
+    username: job.username,
+    source: job.source,
+    startupPath: job.startupPath,
+    authHome: job.authHome,
+    network
+  };
+}
+
+export function windowsRuntimeEnvironment(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const name of ['SystemRoot', 'WINDIR', 'TEMP', 'TMP', 'TMPDIR', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA']) {
+    env[name] = process.env[name];
+  }
+  return env;
+}
+
+export function bind(server: Server, address: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen({ path: address, exclusive: true }, () => {
+      server.removeListener('error', reject);
+      resolve();
+    });
+  });
+}
+
+export function askWorker(id: string, request: keyof typeof requestBytes): Promise<string | undefined> {
+  return sendRequest(id, request, AbortSignal.timeout(controlTimeout), request === 'status');
+}
+
+function sendRequest(
+  id: string,
+  request: keyof typeof requestBytes,
+  signal: AbortSignal,
+  canRecheck: boolean
+): Promise<string | undefined> {
+  return new Promise((resolve, reject) => {
+    const socket = createConnection({ path: endpoint(id), signal });
+    let response = '';
+    let connected = false;
+    socket.setEncoding('utf8');
+    socket.once('connect', () => {
+      connected = true;
+      socket.write(requestBytes[request]);
+    });
+    socket.on('data', (data: string) => {
+      response += data;
+      if (response.length > 32) socket.destroy(new Error('Invalid response from the Custom Logs worker.'));
+    });
+    socket.once('end', () => resolve(response));
+    socket.once('error', (error: NodeJS.ErrnoException) => {
+      if (!connected && (error.code === 'ENOENT' || (process.platform !== 'win32' && error.code === 'ECONNREFUSED'))) {
+        resolve(undefined);
+      } else if (canRecheck && socket.bytesRead === 0 && (error.code === 'ECONNRESET' || error.code === 'EPIPE')) {
+        resolve(sendRequest(id, request, signal, false));
+      } else {
+        reject(new Error('Could not contact the Custom Logs worker. Check service status and try again.'));
+      }
+    });
+  });
+}
+
+type LaunchResult = 'ready' | 'already-running' | 'unregistered';
+
+export async function launchWindowsWorker(
+  node: string,
+  entry: string,
+  file: string,
+  job: WindowsJob
+): Promise<LaunchResult> {
+  const log = await open(workerLog(file), 'a', 0o600);
+  try {
+    const child = windowsProcessSystem.spawn(node, [entry, 'run', file, job.id], {
+      detached: true,
+      windowsHide: true,
+      cwd: path.dirname(file),
+      env: { ...windowsRuntimeEnvironment(), ...job.network, USERPROFILE: job.authHome, HOME: job.authHome },
+      stdio: ['ignore', 'ignore', log.fd, 'ipc']
+    });
+    const signal = AbortSignal.timeout(controlTimeout);
+    try {
+      return await new Promise<LaunchResult>((resolve, reject) => {
+        const failed = () => reject(new Error('The Custom Logs worker did not start. See logPath for details.'));
+        signal.addEventListener('abort', failed, { once: true });
+        child.once('exit', failed);
+        child.once('disconnect', failed);
+        child.once('error', failed);
+        child.once('message', (message: unknown) => {
+          if (message === 'ready' || message === 'already-running' || message === 'unregistered') resolve(message);
+          else failed();
+        });
+      });
+    } finally {
+      if (child.connected) child.disconnect();
+      child.unref();
+    }
+  } finally {
+    await log.close();
+  }
+}
+
+export async function runWindowsWorker(
+  file: string,
+  id: string,
+  capture: (job: WindowsJob, signal: AbortSignal) => Promise<void>,
+  report: (result: LaunchResult) => void
+): Promise<void> {
+  const controller = new AbortController();
+  let finish: () => void = () => {};
+  const stopped = new Promise<void>(resolve => (finish = resolve));
+  const server = createServer(socket => {
+    socket.on('error', () => socket.destroy());
+    socket.setTimeout(controlTimeout, () => socket.destroy());
+    socket.once('data', (data: Buffer) => {
+      if (data.equals(requestBytes.status)) socket.end(String(process.pid));
+      else if (data.equals(requestBytes.stop)) {
+        socket.setTimeout(0);
+        controller.abort();
+        void stopped.then(() => socket.end('stopped'));
+      } else socket.destroy();
+    });
+  });
+  try {
+    await bind(server, endpoint(id));
+  } catch (error) {
+    if (!hasCode(error, 'EADDRINUSE')) throw error;
+    report('already-running');
+    return;
+  }
+
+  try {
+    const job = await readWindowsJob(file);
+    if (
+      job?.id !== id ||
+      !(await windowsProcessSystem.shortcutExists(job.startupPath)) ||
+      (await readWindowsJob(file))?.id !== id
+    ) {
+      report('unregistered');
+      return;
+    }
+    report('ready');
+    if (!controller.signal.aborted) await capture(job, controller.signal);
+  } finally {
+    const closed = server[Symbol.asyncDispose]();
+    finish();
+    await closed;
+  }
+}

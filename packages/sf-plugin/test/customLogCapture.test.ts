@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test, { mock } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -156,6 +158,36 @@ test('values the contract does not allow are refused before core is called', asy
   await refused(['--source', 'x', '--follow', '--min-level', 'LOUD'], /Expected --min-level=LOUD to be one of/);
 
   assert.equal(calls.length, 0);
+});
+
+test('service capture refuses alias fallback and prints diagnostics without copying rows', async t => {
+  const root = await mkdtemp(path.join(tmpdir(), 'service-capture-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeFile(path.join(root, 'sfdx-project.json'), '{}');
+  t.mock.method(process, 'cwd', () => root);
+
+  const login = 'original@example.invalid';
+  let current = 'some-other-user@example.invalid';
+  mock.method(core.org, 'resolve', async () => ({ requested: login, username: current, source: 'username' }));
+  const updates = [updateOf({ state: 'standby', holder: HOLDER }, { rows: [rowOf({ title: 'private event title' })] })];
+  const calls = fakeCore(untilAborted(updates));
+  const args = ['--follow', '--service-mode', '-o', login];
+
+  await assert.rejects(command(...args).run(), /pinned username/);
+  assert.equal(calls.length, 0);
+
+  current = login;
+  const { out, err, value } = await withStreams(async ({ err }) => {
+    const running = command(...args)._run();
+    await until(() => err.length > 0);
+    process.emit('SIGTERM');
+    return running;
+  });
+  assert.equal(calls[0]?.params.targetOrg, login);
+  assert.deepEqual(value, resultOf({}, { outcome: 'aborted' }));
+  assert.equal(out, '');
+  assert.match(err, /Standing by\./);
+  assert.doesNotMatch(err, /private event title|rows print here/);
 });
 
 // ---------------------------------------------------------------------------------------------

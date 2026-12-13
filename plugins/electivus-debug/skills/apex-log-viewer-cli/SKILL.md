@@ -1,6 +1,6 @@
 ---
 name: apex-log-viewer-cli
-description: Operate sf electivus to synchronize a local Apex log corpus, inspect cache health, triage logs, read application logs such as Nebula Logger's records or platform events, and manage debug levels or trace flags. Use for Electivus CLI commands and capture setup; use an investigation or performance workflow to explain a failure or bottleneck.
+description: Operate sf electivus to synchronize a local Apex log corpus, inspect cache health, triage logs, read application logs such as Nebula Logger's records or platform events, manage the Custom Logs capture service on macOS and Windows, and manage debug levels or trace flags. Use for Electivus CLI commands and capture setup; use an investigation or performance workflow to explain a failure or bottleneck.
 ---
 
 # Apex Log Viewer CLI
@@ -11,7 +11,9 @@ The CLI and VS Code extension share a local log store and TypeScript core. Run f
 
 For current org activity, resolve the intended org and synchronize its available logs in bulk. For supplied files or explicitly offline work, read local files directly; authentication and Doctor are not prerequisites.
 
-Before org-backed operations:
+For the [Custom Logs service](#keep-collecting-custom-logs-at-login), skip Apex log sync and follow the service procedure below.
+
+Before other org-backed operations:
 
 ```text
 sf electivus doctor --target-org my-org --json
@@ -73,6 +75,10 @@ sf electivus custom-log entry --source nebula-events --entry-id e-0mvu6sr74-0000
 ```
 
 `capture` returns `store.eventsRoot`, the directory to search. The store ignores itself, so `rg` needs `--no-ignore`. Each hit is a JSON line whose `id` is the event id that `entry` and `get --log-id` accept. `list` reads the store with no network call. Read the `outcome`, `newGaps`, and `store.gaps` of `capture` before you conclude that an event is absent. `delivered` counts every event Salesforce sent, and `stored` counts only the events that were new to the store. A gap marks an interval that may be missing. Read [references/custom-logs.md](references/custom-logs.md#capture-and-read-platform-events) for the outcomes, `--follow`, and the error codes.
+
+## Keep collecting Custom Logs at login
+
+For a single reproduction, use a bounded `capture`. On macOS and Windows, enable automatic capture only when the user authorizes ongoing collection at login and its cost to the org. Check `sf electivus custom-log service --help` first. Use the [service procedure](references/custom-logs.md#manage-the-capture-service) to check an existing job, start one, confirm delivery, or stop it.
 
 ## Capture and org writes
 

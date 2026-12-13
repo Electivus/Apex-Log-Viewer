@@ -219,6 +219,9 @@ importers:
       '@salesforce/sf-plugins-core':
         specifier: ^13.0.9
         version: 13.0.9(@types/node@24.19.4)
+      cross-spawn:
+        specifier: ^7.0.6
+        version: 7.1.2
     devDependencies:
       oclif:
         specifier: ^6.0.19

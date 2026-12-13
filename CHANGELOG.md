@@ -4,6 +4,7 @@
 
 ### Features
 
+- On macOS and Windows, `sf electivus custom-log service start` runs live event capture in the background now and at login. Use `service status` to check the job and `service stop` to remove it without deleting stored events. The CLI and investigation skills explain when to use the service.
 - Custom Logs: platform event sources are back, live only, in the panel and in `sf electivus custom-log capture`. Capture subscribes to the events published from the moment it starts and never fetches earlier ones, so it never replays what Salesforce still keeps and spends the org's daily event delivery allocation only on new events. Showing an event source in the panel subscribes nothing: the strip shows the allowance and the run's budget, and **Start live capture** subscribes. The time when nothing captured, between two runs or around a reconnect, shows as a `notCapturing` gap. `capture` has no `--initial` flag, listens until `--max-time` without `--follow`, and no longer ends `quiet`. The `nebula-events` and `nebula-events-managed` sources, the local event store under `apexlogs/orgs/<safe-org>/events/`, its capture lease and the status bar item come back with it, and the bundled Agent Skills search the store first and capture while a scenario is reproduced.
 
 ### Fixes

@@ -65,6 +65,20 @@ Capture is live only: every subscription, including a resubscribe after a droppe
 
 Failures exit 1 and name their code in `name`, with next steps in `actions`: `CUSTOM_LOG_SOURCE_NOT_FOUND`, `CUSTOM_LOG_NOT_EVENT_SOURCE`, `CUSTOM_LOG_SOURCE_UNAVAILABLE`, `CUSTOM_LOG_UNSUPPORTED_FILTER`, `CUSTOM_LOG_STORE_UNAVAILABLE`, `CUSTOM_LOG_DELIVERY_LIMIT`, `CUSTOM_LOG_CLIENT_LIMIT`, `CUSTOM_LOG_SUBSCRIBE_FORBIDDEN` and `CUSTOM_LOG_CAPTURE_FAILED`. The store keeps what was captured, so running the command again captures the events published from then on.
 
+### Run capture at login
+
+On macOS and Windows, run `service start` in your Salesforce project to start `capture --follow` now and at each login. This spends the org's shared daily event delivery allocation. Choose a ready event source from `custom-log sources`. Use the same project, org argument, and source for all three commands.
+
+```bash
+sf electivus custom-log service start --source app-events --target-org my-org --yes
+sf electivus custom-log service status --source app-events --target-org my-org
+sf electivus custom-log service stop --source app-events --target-org my-org
+```
+
+The service runs under your account. It installs a LaunchAgent on macOS or a shortcut in your Startup folder on Windows. If your organization blocks startup apps, use `capture --follow` in a terminal instead.
+
+A running process can still be connecting or waiting for another subscriber. Use `custom-log list` to check stored events. Stopping the service removes its login job and keeps the store.
+
 ## Local investigation metadata
 
 `sf electivus log sync --target-org my-org --json` downloads available logs in bulk. Its result includes absolute `apexlogsRoot` and `orgLogsRoot` paths, plus `failures` with stable `logId`/`code` pairs. Search local bodies under those paths rather than downloading candidates individually. `log status` works offline and includes the last sync's `failedCount`; `orgLogsRoot` is present only when a local org identity can be resolved.

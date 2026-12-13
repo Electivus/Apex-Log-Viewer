@@ -1,3 +1,6 @@
+import { stat } from 'node:fs/promises';
+import path from 'node:path';
+
 import { AlvError } from '@alv/core';
 import type {
   CustomLogCaptureAllowance,
@@ -9,6 +12,17 @@ import type {
   CustomLogStoreGap
 } from '@alv/core/contracts';
 import { SfError } from '@salesforce/core';
+
+import { core } from './core.js';
+
+export async function requirePinnedLogin(projectDir: string, targetOrg: string | undefined, signal: AbortSignal) {
+  const manifest = await stat(path.join(projectDir, 'sfdx-project.json'));
+  if (!manifest.isFile()) throw new Error('The service working directory no longer has sfdx-project.json.');
+  const { username } = await core.org.resolve({ targetOrg }, { signal });
+  if (username !== targetOrg) {
+    throw new Error('The pinned username no longer resolves to its login. Stop the service and start it again.');
+  }
+}
 
 // What `capture --follow` prints: rows are the data and go to stdout, one line each, so a pipe sees
 // nothing else; everything the person needs to know about the run goes to stderr.
@@ -29,13 +43,13 @@ export function rowLine(row: CustomLogRow): string {
 }
 
 /** The state as a sentence. `failed` prints nothing: the run rejects with the same code and message right after. */
-export function stateLine(state: CustomLogCaptureState): string | undefined {
+export function stateLine(state: CustomLogCaptureState, printsRows = true): string | undefined {
   switch (state.state) {
     case 'connecting':
       return 'Connecting.';
     case 'standby': {
       const { surface, pid, host } = state.holder;
-      return `Another ${surface} process (pid ${pid} on ${host}) is capturing this source. Standing by; its rows print here.`;
+      return `Another ${surface} process (pid ${pid} on ${host}) is capturing this source. ${printsRows ? 'Standing by; its rows print here.' : 'Standing by.'}`;
     }
     case 'live':
       return 'Live. Receiving events published from now on; earlier events are never fetched.';
@@ -86,11 +100,11 @@ export function finishLines(result: CustomLogCaptureResult): string[] {
 }
 
 /** Prints what changed since the previous update: a state line when the state differs, the allowance once, then the rows. */
-export function updatePrinter(streams: { out: (line: string) => void; err: (line: string) => void }) {
+export function updatePrinter(streams: { out?: (line: string) => void; err: (line: string) => void }) {
   let lastState: string | undefined;
   let allowanceShown = false;
   return (update: CustomLogCaptureUpdate): void => {
-    const state = stateLine(update.capture);
+    const state = stateLine(update.capture, streams.out !== undefined);
     if (state !== undefined && state !== lastState) {
       lastState = state;
       streams.err(state);
@@ -99,7 +113,7 @@ export function updatePrinter(streams: { out: (line: string) => void; err: (line
       allowanceShown = true;
       streams.err(allowanceLine(update.allowance));
     }
-    for (const row of update.rows) streams.out(rowLine(row));
+    if (streams.out) for (const row of update.rows) streams.out(rowLine(row));
   };
 }
 
@@ -149,10 +163,11 @@ export function withNextSteps(error: unknown): unknown {
  */
 export async function withInterrupt<T>(
   run: (signal: AbortSignal) => Promise<T>,
-  options: { onInterrupt?: () => void } = {}
+  options: { onInterrupt?: () => void; handleTerminate?: boolean } = {}
 ): Promise<T> {
   const controller = new AbortController();
   const inherited = process.listeners('SIGINT');
+  const termination = options.handleTerminate ? process.listeners('SIGTERM') : [];
   process.removeAllListeners('SIGINT');
   const quit = (): void => process.exit(130);
   const interrupted = (): void => {
@@ -163,13 +178,20 @@ export async function withInterrupt<T>(
   const closed = (error: NodeJS.ErrnoException): void => {
     if (error.code === 'EPIPE') controller.abort();
   };
+  const terminate = (): void => controller.abort();
   process.once('SIGINT', interrupted);
+  if (options.handleTerminate) {
+    process.removeAllListeners('SIGTERM');
+    process.once('SIGTERM', terminate);
+  }
   process.stdout.on('error', closed);
   try {
     return await run(controller.signal);
   } finally {
     process.removeListener('SIGINT', interrupted);
     process.removeListener('SIGINT', quit);
+    process.removeListener('SIGTERM', terminate);
+    for (const listener of termination) process.on('SIGTERM', listener);
     process.stdout.removeListener('error', closed);
     for (const listener of inherited) process.on('SIGINT', listener);
   }
