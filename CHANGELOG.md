@@ -2,15 +2,35 @@
 
 ## Unreleased
 
+## [0.60.0](https://github.com/Electivus/Apex-Log-Viewer/compare/v0.58.0...v0.60.0) (2026-12-13)
+
+Stable extension release with all changes since 0.58.0, including those shipped in the 0.59.x pre-releases. Custom Logs remains experimental and off by default. Set `electivus.apexLogViewer.customLogs.enabled` to `true` to show it.
+
 ### Features
 
-- On macOS and Windows, `sf electivus custom-log service start` runs live event capture in the background now and at login. Use `service status` to check the job and `service stop` to remove it without deleting stored events. The CLI and investigation skills explain when to use the service.
-- Custom Logs: platform event sources are back, live only, in the panel and in `sf electivus custom-log capture`. Capture subscribes to the events published from the moment it starts and never fetches earlier ones, so it never replays what Salesforce still keeps and spends the org's daily event delivery allocation only on new events. Showing an event source in the panel subscribes nothing: the strip shows the allowance and the run's budget, and **Start live capture** subscribes. The time when nothing captured, between two runs or around a reconnect, shows as a `notCapturing` gap. `capture` has no `--initial` flag, listens until `--max-time` without `--follow`, and no longer ends `quiet`. The `nebula-events` and `nebula-events-managed` sources, the local event store under `apexlogs/orgs/<safe-org>/events/`, its capture lease and the status bar item come back with it, and the bundled Agent Skills search the store first and capture while a scenario is reproduced.
+- Custom Logs again supports `nebula-events`, `nebula-events-managed` and project event sources. Opening a source shows stored events without subscribing. The panel shows the run's delivery budget and, when available, the org's remaining daily allowance. Choose **Start live capture** to subscribe. Each delivery counts against the org's shared daily allocation. The status bar shows captures started in this window (#1688).
+- Capture is live only, even after a reconnect. It never fetches earlier events. The panel marks gaps between runs or around reconnects where events may be missing. VS Code and the CLI share the local store under `apexlogs/orgs/<safe-org>/events/` and a capture lease per event object.
 
 ### Fixes
 
-- Tail: with **Auto-scroll** off, pressing **End** no longer shows frames without lines while the list scrolls to the end, where VS Code animates that scroll, as on Linux. The list drew the lines for each step of the animation one frame late (#1681).
-- Tail: with **Auto-scroll** off, a fast touch drag up over long lines no longer sometimes jumps the lines in view ahead of the finger or leaves the top of the list empty. The list could draw a long line above the view and remove it again in the same step, before measuring it, while the browser had already moved the scroll position by the line's real height. The list now measures each line the first time it draws it (#1644).
+- Tail: with **Auto-scroll** off, pressing **End** no longer leaves the list blank during an animated scroll, as on Linux (#1681).
+- Tail: with **Auto-scroll** off, a fast touch drag up over long lines no longer makes the lines jump ahead of your finger or leaves the top of the list empty (#1644).
+
+### Maintenance
+
+- The stable and pre-release workflows wait for the Marketplace and Open VSX to serve the new version. Reruns skip VSIX files already on Open VSX (#1656, #1657, #1659).
+- Dependencies: the extension takes `@jsforce/jsforce-node` 3.13.4 and `undici` 8.14.0. The webview uses lucide-react 1.87.0, react-window 2.5.4 and tailwind-merge 3.7.3.
+
+## [SF Plugin 0.7.0](https://github.com/Electivus/Apex-Log-Viewer/compare/sf-plugin-v0.6.1...sf-plugin-v0.7.0) (2026-12-13)
+
+Stable release of `@electivus/plugin-electivus` on the npm `latest` dist-tag, with all changes since 0.6.1. Install or update with `sf plugins install @electivus/plugin-electivus@latest`.
+
+### Features
+
+- `sf electivus custom-log capture` returns with live-only capture. Choose an event source with `--source`. Each delivery counts against the org's shared daily allocation. The budget is about half of what remains, or 5,000 deliveries if Salesforce does not report the allowance. Capture checks the budget between responses, so the last response can take it over budget (#1688).
+- Unlike the command in 0.5.0 and its previews, `capture` has no `--initial` flag and never replays earlier events, even after reconnecting. Without `--follow`, it listens for up to `--max-time` seconds (120 by default) and no longer returns a `quiet` outcome. A `notCapturing` gap means events may be missing.
+- `custom-log list`, `get` and `entry` read stored events offline. The bundled Agent Skills search the store first and capture while you reproduce a problem.
+- On macOS and Windows, `sf electivus custom-log service start` runs capture in the background now and at each login. Specify `--source` and `--target-org` and pass `--yes` to authorize recurring capture. Reaching the budget ends the run without an automatic retry. Use `service status` to check the job and `service stop` to remove it without deleting stored events (#1695).
 
 ## [SF Plugin 0.6.1](https://github.com/Electivus/Apex-Log-Viewer/compare/sf-plugin-v0.6.0...sf-plugin-v0.6.1) (2026-12-08)
 
