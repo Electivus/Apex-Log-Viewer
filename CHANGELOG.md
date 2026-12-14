@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Salesforce CLI plugin
+
+- On Windows, run `sf electivus custom-log service start`, `status` and `stop` from Git Bash or Command Prompt without PowerShell. Existing Startup shortcuts still work.
+
 ## [0.60.0](https://github.com/Electivus/Apex-Log-Viewer/compare/v0.58.0...v0.60.0) (2026-12-13)
 
 Stable extension release with all changes since 0.58.0, including those shipped in the 0.59.x pre-releases. Custom Logs remains experimental and off by default. Set `electivus.apexLogViewer.customLogs.enabled` to `true` to show it.
