@@ -22,7 +22,7 @@ import { askWorker, bind, endpoint, runWindowsWorker } from '../src/windowsLogPr
 import { checkRunPolicy, windowsProcessSystem } from '../src/windowsLogSystem.ts';
 import { windowsServiceSystem } from '../src/windowsLogService.ts';
 import { withStreams } from './support/streams.ts';
-import { waitForFile, withWorkerPreload } from './support/windowsWorker.ts';
+import { legacyShortcut, waitForFile, withWorkerPreload } from './support/windowsWorker.ts';
 
 const config = await Config.load({ root: fileURLToPath(new URL('..', import.meta.url)) });
 const source = 'app & "events"';
@@ -78,7 +78,7 @@ async function legacy(startup: string, withJob = true) {
   };
   await mkdir(path.dirname(file), { recursive: true });
   if (withJob) await writeFile(file, JSON.stringify(job));
-  await writeFile(startupPath, `"${worker}" "login" "${file}" "${id}"`, 'utf16le');
+  await writeFile(startupPath, legacyShortcut(file, id));
   return { file, startupPath, id };
 }
 
@@ -308,6 +308,36 @@ test('Windows does not trust ambiguous Startup paths when looking for orphans', 
   await readFile(startupPath);
 });
 
+test('Windows stop reads legacy shortcut arguments at an odd byte offset', async t => {
+  const w = await world(t);
+  const { file, id, startupPath } = await legacy(w.startup);
+  await writeFile(startupPath, legacyShortcut(file, id, 'odd'));
+  assert.equal((await stop()).state, 'absent');
+  await assert.rejects(readFile(startupPath), { code: 'ENOENT' });
+});
+
+test('Windows stop refuses a description-only match or a truncated Shell Link', async t => {
+  const w = await world(t);
+  const { file, id, startupPath } = await legacy(w.startup);
+  const valid = await readFile(startupPath);
+  const odd = legacyShortcut(file, id, 'odd');
+  const noArguments = Buffer.from(valid);
+  noArguments.writeUInt32LE(valid.readUInt32LE(20) & ~0x20, 20);
+  for (const invalid of [
+    legacyShortcut(file, id, 'description'),
+    noArguments,
+    valid.subarray(0, 75),
+    odd.subarray(0, 83),
+    odd.subarray(0, -6),
+    valid.subarray(0, -1)
+  ]) {
+    await writeFile(startupPath, invalid);
+    await assert.rejects(stop(), /does not belong/);
+    assert.deepEqual(await readFile(startupPath), invalid);
+    assert.equal((await status()).state, 'idle');
+  }
+});
+
 test('Windows cannot claim a known shortcut was removed if access is denied or it was replaced', async t => {
   const w = await world(t);
   const { file, startupPath, id } = await legacy(w.startup);
@@ -324,8 +354,8 @@ test('Windows cannot claim a known shortcut was removed if access is denied or i
   for (const [target, token] of [
     [file, randomBytes(16).toString('hex')],
     [other, id]
-  ]) {
-    const foreign = Buffer.from(`"${worker}" "login" "${target}" "${token}"`, 'utf16le');
+  ] as const) {
+    const foreign = legacyShortcut(target, token);
     await writeFile(startupPath, foreign);
     await assert.rejects(stop(), /does not belong/);
     assert.deepEqual(await readFile(startupPath), foreign);
