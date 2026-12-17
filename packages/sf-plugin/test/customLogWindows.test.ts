@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { writeFileSync } from 'node:fs';
-import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { existsSync, writeFileSync } from 'node:fs';
+import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -310,13 +310,26 @@ test('Windows does not trust ambiguous Startup paths when looking for orphans', 
 
 test('Windows cannot claim a known shortcut was removed if access is denied or it was replaced', async t => {
   const w = await world(t);
-  const { file, startupPath } = await legacy(w.startup);
+  const { file, startupPath, id } = await legacy(w.startup);
   const saved = await readFile(file);
   const denied = t.mock.method(windowsProcessSystem, 'shortcutExists', async () => {
     throw Object.assign(new Error('Access denied.'), { code: 'EACCES' });
   });
   for (const command of [start, status, stop]) await assert.rejects(command(), /Cannot access.+Startup/);
   denied.mock.restore();
+  const alternateCase = file.replace('user data', 'USER DATA');
+  const other = existsSync(alternateCase) ? path.join(w.root, path.basename(file)) : alternateCase;
+  await mkdir(path.dirname(other), { recursive: true });
+  await writeFile(other, saved, { flag: 'wx' });
+  for (const [target, token] of [
+    [file, randomBytes(16).toString('hex')],
+    [other, id]
+  ]) {
+    const foreign = Buffer.from(`"${worker}" "login" "${target}" "${token}"`, 'utf16le');
+    await writeFile(startupPath, foreign);
+    await assert.rejects(stop(), /does not belong/);
+    assert.deepEqual(await readFile(startupPath), foreign);
+  }
   await writeFile(startupPath, 'another app');
   await assert.rejects(stop(), /does not belong/);
   assert.equal(await readFile(startupPath, 'utf8'), 'another app');
@@ -466,7 +479,7 @@ test('Windows registers login in HKCU, scopes the worker environment, and waits 
   assert.equal((await readFile(trace, 'utf8')).trim().split('\n').length, 1);
 });
 
-test('Windows keeps an installed shortcut and its login worker until stop', async t => {
+test('Windows stops a legacy login worker when only the case of LOCALAPPDATA changed', async t => {
   const w = await world(t);
   const { startupPath, file, id } = await legacy(w.startup);
   w.registry.code = 1;
@@ -484,8 +497,20 @@ test('Windows keeps an installed shortcut and its login worker until stop', asyn
   assert.equal(running.state, 'running');
   assert.deepEqual(await start(), running);
   assert.equal(w.registry.values.size, 0);
-  await writeFile(path.join(w.project, 'release-worker'), '');
-  assert.equal((await stop()).state, 'absent');
+  const home = w.loginEnv.LOCALAPPDATA;
+  const alias = home.replace('user data', 'USER DATA');
+  if (!existsSync(alias)) await symlink(home, alias, 'junction');
+  const changedHome = t.mock.method(windowsServiceSystem, 'dataHome', () => alias);
+  try {
+    const sameJob = await status();
+    assert.equal(sameJob.state, 'running');
+    assert.equal(sameJob.pid, running.pid);
+    await writeFile(path.join(w.project, 'release-worker'), '');
+    assert.equal((await stop()).state, 'absent');
+  } finally {
+    changedHome.mock.restore();
+  }
+  await assert.rejects(readFile(file), { code: 'ENOENT' });
   await assert.rejects(readFile(startupPath), { code: 'ENOENT' });
   w.registry.code = 0;
   w.registry.denied = '';

@@ -1,5 +1,5 @@
 import { isAscii } from 'node:buffer';
-import { readFile, rm } from 'node:fs/promises';
+import { readFile, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 import { absolutePath, registry, windowsProcessSystem, winError } from './windowsLogSystem.js';
@@ -54,12 +54,17 @@ export async function findShortcut(file: string, savedPath?: string): Promise<st
   return (await windowsProcessSystem.shortcutExists(savedPath).catch(startupUnavailable)) ? savedPath : undefined;
 }
 
+async function sameJobFile(file: string, target: string) {
+  if (file === target) return true;
+  if (file.toLowerCase() !== target.toLowerCase()) return false;
+  const [current, saved] = await Promise.all([stat(file, { bigint: true }), stat(target, { bigint: true })]);
+  return current.ino !== 0n && current.ino === saved.ino && current.dev === saved.dev;
+}
+
 export async function removeShortcut(startupPath: string, file: string, id?: string) {
-  const link = await readFile(startupPath).catch(startupUnavailable);
-  const args = Buffer.from(`"login" "${file}" "`, 'utf16le');
-  const offset = link.indexOf(args);
-  const token = link.toString('utf16le', offset + args.length, offset + args.length + 66);
-  if (offset < 0 || !/^[a-f0-9]{32}"$/.test(token) || (id && token !== id + '"')) {
+  const link = await readFile(startupPath, 'utf16le').catch(startupUnavailable);
+  const [, target, token] = /"login" "([^"\0\r\n]+)" "([a-f0-9]{32})"/.exec(link) ?? [];
+  if (!target || (id && token !== id) || !(await sameJobFile(file, target).catch(() => false))) {
     throw winError('The Startup shortcut does not belong to this service. It was not removed.');
   }
   await rm(startupPath, { force: true }).catch(startupUnavailable);
