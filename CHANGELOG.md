@@ -2,7 +2,13 @@
 
 ## Unreleased
 
-- On Windows, new Custom Logs services register under the current user's `Run` key even if the Startup folder is missing or inaccessible. Existing shortcuts still work. Stop and start a service to switch it to the registry.
+## [SF Plugin 0.7.2](https://github.com/Electivus/Apex-Log-Viewer/compare/sf-plugin-v0.7.1...sf-plugin-v0.7.2) (2026-12-17)
+
+Install or update with `sf plugins install @electivus/plugin-electivus@latest`.
+
+### Fixes
+
+- On Windows, new Custom Logs services register under the current user's `Run` key even if the Startup folder is missing or inaccessible. Existing shortcuts still work. Stop and start a service to switch it to the registry (#1716).
 
 ## [SF Plugin 0.7.1](https://github.com/Electivus/Apex-Log-Viewer/compare/sf-plugin-v0.7.0...sf-plugin-v0.7.1) (2026-12-14)
 
