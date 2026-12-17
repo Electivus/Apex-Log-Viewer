@@ -5,7 +5,7 @@ import path from 'node:path';
 import { mock } from 'node:test';
 
 import { core } from '../../src/core.ts';
-import { windowsProcessSystem } from '../../src/windowsLogProcess.ts';
+import { windowsProcessSystem } from '../../src/windowsLogSystem.ts';
 
 export function waitForFile(file: string): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -35,6 +35,16 @@ if (process.argv[2] === 'login') {
 }
 
 if (process.argv[2] === 'run') {
+  const spawn = windowsProcessSystem.spawn;
+  mock.method(windowsProcessSystem, 'spawn', (file: string, args: string[], options: SpawnOptions) => {
+    if (path.basename(file) !== 'reg.exe' || args[0] !== 'query') throw new Error('Unexpected worker process');
+    const snapshot = path.join(process.env.LOCALAPPDATA ?? '', '..', 'run-values');
+    return spawn(
+      process.execPath,
+      ['-e', 'process.stdout.write(require("node:fs").readFileSync(process.argv[1]))', snapshot],
+      options
+    );
+  });
   core.org.resolve = async params => ({
     requested: params?.targetOrg ?? '',
     username: 'pinned@example.invalid',

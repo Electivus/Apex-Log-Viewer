@@ -12,7 +12,7 @@ import { envVars, SfProject } from '@salesforce/core';
 import { Flags } from '@salesforce/sf-plugins-core';
 
 import { core } from './core.js';
-import { hasCode } from './windowsLogProcess.js';
+import { hasCode } from './windowsLogSystem.js';
 import { openWindowsCommandLock, runWindowsLogService } from './windowsLogService.js';
 
 const SHAPE_CAPTURES = {

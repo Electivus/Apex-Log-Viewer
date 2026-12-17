@@ -1,47 +1,40 @@
-import type { spawn } from 'node:child_process';
-import { lstat, open, readFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
+import { open, readFile } from 'node:fs/promises';
 import { createConnection, createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-const crossSpawn: typeof spawn = createRequire(import.meta.url)('cross-spawn');
+import {
+  absolutePath,
+  hasCode,
+  readRunValue,
+  windowsProcessSystem,
+  windowsRuntimeEnvironment,
+  winError
+} from './windowsLogSystem.js';
+import { startupShortcutName } from './windowsShortcut.js';
+
 const controlTimeout = 30_000;
 const requestBytes = { status: Buffer.from('?'), stop: Buffer.from('!') };
 
-export const windowsProcessSystem = {
-  spawn: crossSpawn,
-  async shortcutExists(file: string): Promise<boolean> {
-    try {
-      return (await lstat(file)).isFile();
-    } catch (error) {
-      if (hasCode(error, 'ENOENT')) return false;
-      throw error;
-    }
-  }
-};
+type LoginRegistration = { startupPath: string } | { runCommand: string };
 
-export type WindowsJob = {
+export type WindowsJob = LoginRegistration & {
   id: string;
   projectRoot: string;
   username: string;
   source: string;
-  startupPath: string;
   authHome: string;
   network: Record<string, string>;
 };
 
-export function hasCode(error: unknown, code: string): boolean {
-  return error instanceof Error && 'code' in error && error.code === code;
+export function windowsJobFile(home: string | undefined, key: string): string {
+  if (!home || !absolutePath(home)) throw winError('Cannot locate Windows user data (LOCALAPPDATA).');
+  return path.join(home, 'Electivus', 'CustomLogs', 'com.electivus.custom-logs.' + key + '.json');
 }
 
 export function endpoint(id: string): string {
   const name = 'alv-' + id;
   return process.platform === 'win32' ? '\\\\.\\pipe\\' + name : path.join(tmpdir(), name);
-}
-
-export function startupShortcutName(file: string): string {
-  return 'Electivus Custom Logs - ' + path.basename(file, '.json').slice(-32) + '.lnk';
 }
 
 export function workerLog(file: string): string {
@@ -63,16 +56,30 @@ export async function readWindowsJob(file: string): Promise<WindowsJob | undefin
     !('projectRoot' in job && typeof job.projectRoot === 'string' && path.isAbsolute(job.projectRoot)) ||
     !('username' in job && typeof job.username === 'string') ||
     !('source' in job && typeof job.source === 'string') ||
-    !(
-      'startupPath' in job &&
-      typeof job.startupPath === 'string' &&
-      path.isAbsolute(job.startupPath) &&
-      path.basename(job.startupPath) === startupShortcutName(file)
-    ) ||
     !('authHome' in job && typeof job.authHome === 'string' && path.isAbsolute(job.authHome)) ||
     !('network' in job && job.network && typeof job.network === 'object')
   ) {
     throw new Error('The Windows Custom Logs service definition is invalid.');
+  }
+
+  let registration: LoginRegistration;
+  if (
+    'startupPath' in job &&
+    !('runCommand' in job) &&
+    typeof job.startupPath === 'string' &&
+    path.isAbsolute(job.startupPath) &&
+    path.basename(job.startupPath) === startupShortcutName(file)
+  ) {
+    registration = { startupPath: job.startupPath };
+  } else if (
+    'runCommand' in job &&
+    !('startupPath' in job) &&
+    typeof job.runCommand === 'string' &&
+    job.runCommand.endsWith(` login ${path.basename(file, '.json').slice(-32)} ${job.id}`)
+  ) {
+    registration = { runCommand: job.runCommand };
+  } else {
+    throw new Error('The Windows Custom Logs login registration is invalid.');
   }
 
   const network: Record<string, string> = {};
@@ -89,18 +96,10 @@ export async function readWindowsJob(file: string): Promise<WindowsJob | undefin
     projectRoot: job.projectRoot,
     username: job.username,
     source: job.source,
-    startupPath: job.startupPath,
+    ...registration,
     authHome: job.authHome,
     network
   };
-}
-
-export function windowsRuntimeEnvironment(): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = {};
-  for (const name of ['SystemRoot', 'WINDIR', 'TEMP', 'TMP', 'TMPDIR', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA']) {
-    env[name] = process.env[name];
-  }
-  return env;
 }
 
 export function bind(server: Server, address: string): Promise<void> {
@@ -221,7 +220,9 @@ export async function runWindowsWorker(
     const job = await readWindowsJob(file);
     if (
       job?.id !== id ||
-      !(await windowsProcessSystem.shortcutExists(job.startupPath)) ||
+      !('startupPath' in job
+        ? await windowsProcessSystem.shortcutExists(job.startupPath)
+        : (await readRunValue(path.basename(file, '.json'), job.runCommand)) === job.runCommand) ||
       (await readWindowsJob(file))?.id !== id
     ) {
       report('unregistered');

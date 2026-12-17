@@ -1,51 +1,66 @@
+import { isAscii } from 'node:buffer';
+import { readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 
-// MS-SHLLINK §2.1.1: HasName, HasWorkingDir, HasArguments, IsUnicode, HasExpString, PreferEnvironmentPath.
-const linkFlags = 0x020002b4;
-const targetCapacity = 260;
+import { absolutePath, registry, windowsProcessSystem, winError } from './windowsLogSystem.js';
 
-function quoteWindowsArgument(arg: string): string {
-  return '"' + arg.replace(/(\\*)"/g, '$1$1\\"').replace(/\\+$/, '$&$&') + '"';
+export function startupShortcutName(file: string): string {
+  return 'Electivus Custom Logs - ' + path.basename(file, '.json').slice(-32) + '.lnk';
 }
 
-function stringData(value: string): Buffer {
-  const data = Buffer.alloc(2 + 2 * value.length);
-  data.writeUInt16LE(value.length);
-  data.write(value, 2, 'utf16le');
-  return data;
+const shellFolders = 'Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders';
+const utf8Bom = Buffer.from([0xef, 0xbb, 0xbf]);
+
+function startupUnavailable(): never {
+  throw winError('Cannot access the Windows user Startup folder.');
 }
 
-export function windowsShortcut(node: string, args: readonly string[]): Buffer {
-  const command = args.map(quoteWindowsArgument).join(' ');
-  const commandLine = `"${node}" ${command}`;
-  if (
-    !path.isAbsolute(node) ||
-    node.length >= targetCapacity ||
-    commandLine.length >= 32_767 ||
-    /[\0\r\n]|%[^%]+%/.test(commandLine)
-  ) {
-    throw new Error('The Windows shortcut cannot represent the service command.');
+function parseStartupFolder(output: Buffer): string | undefined {
+  const utf16 = output.includes(0);
+  if (!utf16 && !isAscii(output) && !output.subarray(0, utf8Bom.length).equals(utf8Bom)) return undefined;
+  const decoded = new TextDecoder(utf16 ? 'utf-16le' : 'utf-8', { fatal: true }).decode(output);
+  const rows = decoded.split(/\r?\n/).filter(Boolean);
+  if (rows.length !== 2 || rows[0]?.toLowerCase() !== ('HKEY_CURRENT_USER\\' + shellFolders).toLowerCase()) {
+    return undefined;
   }
 
-  const header = Buffer.alloc(0x4c);
-  header.writeUInt32LE(header.length);
-  Buffer.from('0114020000000000c000000000000046', 'hex').copy(header, 4);
-  header.writeUInt32LE(linkFlags, 20);
-  header.writeUInt32LE(7, 60);
+  const match = /^[ \t]*Startup[ \t]+(REG_SZ|REG_EXPAND_SZ)[ \t]+(.+)$/i.exec(rows[1] ?? '');
+  if (!match?.[2]) return undefined;
+  let folder = match[2];
+  if (match[1]?.toUpperCase() === 'REG_EXPAND_SZ') {
+    folder = folder.replace(/%([^%]+)%/g, (token: string, name: string) => process.env[name.toUpperCase()] || token);
+    if (/%[^%]+%/.test(folder)) return undefined;
+  }
+  if (
+    !absolutePath(folder) ||
+    /[<>:"|?*\x00-\x1f]/.test(folder.replace(/^[A-Z]:/i, '')) ||
+    /[. ](?:[\\/]|$)/.test(folder)
+  ) {
+    return undefined;
+  }
+  return folder;
+}
 
-  // MS-SHLLINK §2.5.4: the Unicode target follows the 260-byte ANSI field.
-  const target = Buffer.alloc(0x314);
-  target.writeUInt32LE(target.length);
-  target.writeUInt32LE(0xa0000001, 4);
-  if (/^[ -~]+$/.test(node)) target.write(node, 8, 'ascii');
-  target.write(node, 8 + targetCapacity, 'utf16le');
+async function findOrphan(file: string): Promise<string | undefined> {
+  const output = await registry('query', 'HKCU\\' + shellFolders, '/v', 'Startup');
+  const folder = parseStartupFolder(output);
+  if (!folder) return undefined;
+  const candidate = path.join(folder, startupShortcutName(file));
+  return (await windowsProcessSystem.shortcutExists(candidate)) ? candidate : undefined;
+}
 
-  return Buffer.concat([
-    header,
-    stringData('Electivus Custom Logs capture'),
-    stringData(path.dirname(node)),
-    stringData(command),
-    target,
-    Buffer.alloc(4)
-  ]);
+export async function findShortcut(file: string, savedPath?: string): Promise<string | undefined> {
+  if (!savedPath) return findOrphan(file).catch(() => undefined);
+  return (await windowsProcessSystem.shortcutExists(savedPath).catch(startupUnavailable)) ? savedPath : undefined;
+}
+
+export async function removeShortcut(startupPath: string, file: string, id?: string) {
+  const link = await readFile(startupPath).catch(startupUnavailable);
+  const args = Buffer.from(`"login" "${file}" "`, 'utf16le');
+  const offset = link.indexOf(args);
+  const token = link.toString('utf16le', offset + args.length, offset + args.length + 66);
+  if (offset < 0 || !/^[a-f0-9]{32}"$/.test(token) || (id && token !== id + '"')) {
+    throw winError('The Startup shortcut does not belong to this service. It was not removed.');
+  }
+  await rm(startupPath, { force: true }).catch(startupUnavailable);
 }

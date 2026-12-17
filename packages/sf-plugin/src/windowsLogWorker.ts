@@ -2,7 +2,13 @@ import { fileURLToPath } from 'node:url';
 
 import { core } from './core.js';
 import { finishLines, requirePinnedLogin, updatePrinter } from './customLogCapture.js';
-import { launchWindowsWorker, readWindowsJob, runWindowsWorker, workerLog } from './windowsLogProcess.js';
+import {
+  launchWindowsWorker,
+  readWindowsJob,
+  runWindowsWorker,
+  windowsJobFile,
+  workerLog
+} from './windowsLogProcess.js';
 
 const entry = fileURLToPath(import.meta.url);
 
@@ -34,8 +40,10 @@ async function main(mode: string, file: string, id: string) {
   );
 }
 
-const [, , mode, file, id] = process.argv;
-if (mode && file && id) {
+const [, , mode, target, id] = process.argv;
+if (mode && target && id) {
+  const file =
+    mode === 'login' && /^[a-f0-9]{32}$/.test(target) ? windowsJobFile(process.env.LOCALAPPDATA, target) : target;
   try {
     await main(mode, file, id);
   } catch (error) {
