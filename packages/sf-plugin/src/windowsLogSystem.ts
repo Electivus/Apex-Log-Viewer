@@ -76,11 +76,13 @@ export async function registry(action: 'query' | 'add' | 'delete', key: string, 
 
 function rowsFor(key: string, output: Buffer) {
   const text = output.toString(output.includes(0) ? 'utf16le' : 'utf8').replace(/^\uFEFF/, '');
-  const [header, ...rows] = text.split(/\r?\n/).filter(Boolean);
-  if (header?.toLowerCase() !== key.replace('HKCU', 'HKEY_CURRENT_USER').toLowerCase()) {
-    throw winError('Cannot verify the Windows registry response for ' + key + '.');
-  }
-  return rows;
+  const rows = text.split(/\r?\n/).filter(row => row.trim());
+  const expected = key.replace('HKCU', 'HKEY_CURRENT_USER').toLowerCase();
+  const keyName = (row: string) => row.trim().toLowerCase();
+  if (rows[0] && keyName(rows[0]) === expected) return rows.slice(1);
+  // Without values, reg query can print just the subkeys or nothing at all.
+  if (rows.every(row => keyName(row).startsWith(expected + '\\'))) return rows;
+  throw winError('Cannot verify the Windows registry response for ' + key + '.');
 }
 
 function named(label: string) {

@@ -114,7 +114,7 @@ async function world(t: TestContext) {
     await writeFile(path.join(project, 'release-worker'), '');
     await stop().catch(() => {});
     await Promise.all(children.map(exited));
-    await rm(root, { force: true, recursive: true });
+    await rm(root, { force: true, recursive: true, maxRetries: 5 });
     process.exitCode = undefined;
   });
 
@@ -179,7 +179,9 @@ async function world(t: TestContext) {
         const rows = [...registry.values]
           .filter(([label, value]) => !name || (args[2] === '/v' ? label === name : value === name))
           .map(([label, value]) => `    ${label}    ${registry.type}    ${value}`);
-        output = '\r\n' + runKey.replace('HKCU', 'HKEY_CURRENT_USER') + '\r\n' + rows.join('\r\n') + '\r\n';
+        output = rows.length
+          ? '\r\n' + runKey.replace('HKCU', 'HKEY_CURRENT_USER') + '\r\n' + rows.join('\r\n') + '\r\n'
+          : '\r\n';
         writeFileSync(path.join(root, 'run-values'), output, 'utf16le');
       } else if (args[1] === policyKey) {
         assert.equal(args[0], 'query');
@@ -198,7 +200,7 @@ async function world(t: TestContext) {
       } else if (args[1] === runKey.slice(0, -4)) {
         assert.deepEqual(args, ['query', runKey.slice(0, -4)]);
         const header = runKey.replace('HKCU', 'HKEY_CURRENT_USER');
-        output = header.slice(0, -4) + '\r\n' + (registry.missingKey ? '' : header) + '\r\n';
+        output = header.slice(0, -4) + '\\Explorer\r\n' + (registry.missingKey ? '' : header) + '\r\n';
         code = 0;
       } else {
         assert.deepEqual(args, ['query', 'HKCU\\' + key, '/v', 'Startup']);
