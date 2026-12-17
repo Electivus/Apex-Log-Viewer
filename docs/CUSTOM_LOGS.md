@@ -810,9 +810,9 @@ Every finished outcome exits with code 0, including `budget` and `capturedElsewh
 The Custom Logs service runs `capture --follow` now and each time you sign in. You can close the terminal and VS Code. The service runs under your account, not before login or after logout.
 
 - **macOS:** A LaunchAgent runs the capture. macOS can restart it after a crash, but not after a normal exit or an error such as a delivery limit.
-- **Windows:** Run the commands below in Git Bash or Command Prompt (`cmd.exe`) with the Windows Salesforce CLI. The plugin uses `reg.exe query` to locate your Startup folder and writes a shortcut there. It doesn't use PowerShell or change the registry. Check `service status` after signing in. Windows can disable a startup app without removing its shortcut.
+- **Windows:** Run the commands below in Git Bash or Command Prompt (`cmd.exe`) with the Windows Salesforce CLI. For new services, the plugin uses `reg.exe` to add one value per service under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. A new service needs no access to your Startup folder, PowerShell, or elevation. Existing shortcuts keep working until you stop the service. The plugin must be able to check a saved shortcut before removing it. Without a saved job, the plugin can find orphan shortcuts only if Startup is readable. Check `service status` after signing in. Windows can disable a startup app without removing its registration.
 
-On other systems, or if your organization blocks startup apps or access to the Startup folder, run [`capture --follow` in a terminal](#capture-with-the-cli).
+The plugin refuses to install when the [DisableCurrentUserRun policy](https://learn.microsoft.com/windows/client-management/mdm/policy-csp-admx-logon#disableexplorerrunlegacy_1) is enabled. If Windows denies access to the registry or service definition, do not change policy or run as administrator. Windows limits the [Run command](https://learn.microsoft.com/windows/win32/setupapi/run-and-runonce-registry-keys) to 260 characters, including the paths to Node and the worker. If the command is too long, your organization blocks login capture, or your system is unsupported, run [`capture --follow` in a terminal](#capture-with-the-cli).
 
 1. In your Salesforce project, run `sf electivus custom-log sources --target-org my-org --json`. Pick a source with `shape: "events"` and `state: "ready"`. Use the same project, exact org alias or username, and source ID for all service commands.
 2. Each event delivered counts against the org's shared daily allocation. Pass `--yes` to authorize background capture now and at future logins.
@@ -828,12 +828,12 @@ On other systems, or if your organization blocks startup apps or access to the S
    sf electivus custom-log list --source app-events --target-org my-org --since 10m --json
    ```
 
-   Read `result.state` and `result.installed`. The latter tells you whether the login file exists. Its path is `plistPath` on macOS or `startupPath` on Windows.
+   Read `result.state` and `result.installed`. The latter tells you whether the login registration exists. On macOS, `plistPath` names the LaunchAgent file. On Windows, `startupPath` names the registry value or an existing Startup shortcut.
 
    - `running` includes the process ID in `pid`. The process can still be connecting or [waiting for another subscriber](#standby-and-the-capture-lease). Check `logPath` for the latest capture state and look for a known event published after subscription.
    - `idle` means the job has no running process. Check `lastExitCode` when present and the diagnostics at `logPath`. Reaching the delivery budget ends the run without an automatic retry.
    - `unloaded` means the login file exists but the job is incomplete or macOS has not loaded it.
-   - `absent` means neither a job nor a login file exists.
+   - `absent` means the plugin found no login registration or running worker. If Startup is inaccessible, this does not rule out an orphan shortcut.
 
    Repeating `start` reports an existing job without replacing it. To resume an idle or unloaded job before the next login, stop it first, then start it again. Check the remaining allocation before starting a new run.
 

@@ -75,7 +75,7 @@ sf electivus custom-log service status --source app-events --target-org my-org
 sf electivus custom-log service stop --source app-events --target-org my-org
 ```
 
-The service runs under your account. On macOS, it installs a LaunchAgent. On Windows, you can run the same commands in Git Bash or Command Prompt (`cmd.exe`). The plugin creates a shortcut in your Startup folder without using PowerShell. If your organization blocks startup apps, use `capture --follow` in a terminal instead.
+The service runs under your account. On macOS, it installs a LaunchAgent. On Windows, you can run the same commands in Git Bash or Command Prompt (`cmd.exe`). The plugin registers new services in the current user's `Run` registry key without PowerShell, elevation, or access to the Startup folder. Existing Startup shortcuts still work until you stop the service. If your organization blocks startup apps, use `capture --follow` in a terminal instead.
 
 A running process can still be connecting or waiting for another subscriber. Use `custom-log list` to check stored events. Stopping the service removes its login job and keeps the store.
 

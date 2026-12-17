@@ -125,9 +125,9 @@ A source whose `shape` is `events` reads a platform event, such as `nebula-event
 
 ## Manage the capture service
 
-Use the service only for ongoing collection, not for a one-off investigation. It runs under the signed-in account, even with the terminal and VS Code closed. It uses a LaunchAgent on macOS or a shortcut in the current user's Startup folder on Windows. Each delivery spends the org's shared daily allocation. Events published while no one listens are lost.
+Use the service only for ongoing collection, not for a one-off investigation. It runs under the signed-in account, even with the terminal and VS Code closed. It uses a LaunchAgent on macOS. On Windows, new installations use the current user's `Run` registry key. Existing Startup shortcuts keep working until stopped. Each delivery spends the org's shared daily allocation. Events published while no one listens are lost.
 
-On Windows, use the Windows Salesforce CLI in Git Bash or Command Prompt (`cmd.exe`). The commands below work in either shell. Plugin 0.7.0 still calls PowerShell internally. Newer builds use `reg.exe query` to locate the Startup folder. If policy blocks the lookup, offer foreground `capture --follow` instead.
+On Windows, use the Windows Salesforce CLI in Git Bash or Command Prompt (`cmd.exe`). The commands below work in either shell. Plugin versions 0.7.0 and 0.7.1 install Startup shortcuts. Newer builds use `reg.exe` and can register a new service even when the Startup folder is unavailable. The plugin must still verify any saved shortcut. If Windows denies registry or service access, offer foreground `capture --follow` instead.
 
 1. Run `sf electivus custom-log service --help` in the Salesforce project. If the command is missing, the OS is unsupported, or company policy blocks startup apps, explain the limitation. Offer foreground `capture --follow` if the installed version supports live-only capture. Do not elevate privileges, change policy, or install another supervisor.
 2. Keep the same project, exact `--target-org` spelling, and `--source` throughout. Check the service before changing anything. A status or stop request needs no new capture.
@@ -142,7 +142,7 @@ On Windows, use the Windows Salesforce CLI in Git Bash or Command Prompt (`cmd.e
    sf electivus custom-log service start --source app-events --target-org my-org --yes --json
    ```
 
-4. Check status again. Read `result.installed` for the login file and `result.state` for the job. A `running` job has a `pid` but can be connecting or waiting for another subscriber. After a Windows sign-in, check status again. A shortcut can exist even if Windows has disabled it. Check the latest diagnostics at `logPath`. Confirm delivery with a known event published after subscription. Do not publish test events without permission.
+4. Check status again. Read `result.installed` for the login registration and `result.state` for the job. A `running` job has a `pid` but can be connecting or waiting for another subscriber. After a Windows sign-in, check status again. A registration can exist even if Windows has disabled it. Check the latest diagnostics at `logPath`. Confirm delivery with a known event published after subscription. Do not publish test events without permission.
 
    ```bash
    sf electivus custom-log list --source app-events --target-org my-org --since 10m --json
