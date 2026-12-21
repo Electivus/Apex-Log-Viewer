@@ -4,22 +4,22 @@ Tail streams new Apex logs from the selected org while it runs. The user picks a
 
 ## Sub-features
 
-- `tail-start-stop` toggles streaming with one button labelled `Start` / `Stop`. `Stop` appears once Salesforce acknowledges the subscription, and a log written since Start is listed and shown then. While idle an empty list says `Press Start to tail logs.`, and while running `Waiting for logs…`. Start is disabled only while the view loads.
+- `tail-start-stop` toggles streaming with one button labelled `Start` / `Stop`. `Stop` appears once Salesforce acknowledges the subscription, and a log written since Start is listed and shown then. While idle an empty list says `Press Start to tail logs.`, and while running `Waiting for logs…`. Both texts also show when the search or `Debug Only` hides every line. The toolbar is disabled under the loading overlay while the view loads, while a Start waits for Salesforce and while `Open Log` opens, so a pending Start cannot be stopped. When Start fails, a `role="alert"` line under the toolbar gives the reason and the button returns to `Start`.
 - `tail-trace-flag`: Start moves the authenticated user's newest `DEVELOPER_LOG` trace flag to the chosen level, starting now and expiring in 30 minutes, and creates one when none exists. It never touches `USER_DEBUG` flags. Before that it examines up to 20 recent logs and marks those outside the Start window as already seen. Logs created during startup remain eligible for backfill. It then subscribes to the Streaming API topic `/systemTopic/Logging`. Tail stops itself after 30 minutes with `Tail stopped after 30 minutes.`.
 - `tail-debug-level` sets that level through the `Debug level` select (`tail-debug-level`, uppercase through CSS). It opens on the level of the user's active `DEVELOPER_LOG` flag, otherwise on the first level by name. Webview state remembers one level per org username, set by a pick or by Start. A remembered level that the org no longer has falls back the same way, and a pick on one org does not change the level on another.
 - `tail-org` selects the org with the `Org` picker (`getByRole('combobox').first()`, then the option, as in [logs-panel.md](logs-panel.md)). Switching org stops the tail and clears the buffer.
 - `tail-stream` shows each new log as `=== ApexLog <logId> | <StartTime> | <operation> | <status> | <size in bytes>`, then `Saved to <absolute path>/apexlogs/orgs/<safe org username>/logs/<YYYY-MM-DD>/<logId>.log`, then the log lines. A failed save omits `Saved to` but can still display the log. Event text displays `&#124;` as `|`; `Execute Anonymous:` source echoes keep their literal text.
 - `tail-search` filters the buffer line by line with `Search live logs…`: only lines that contain the text remain, so the header row hides unless the text is in it, such as the log id. Search accepts both the raw `&#124;` and the displayed `|` form.
-- `tail-view-options` provides the `Debug Only`, `Color` and `Auto-scroll` switches. A click on a row or a scroll up pauses `Auto-scroll`, and a scroll back to the end resumes a scroll's pause. While a row is selected, new lines do not move the list. Selecting a row, changing the search or `Debug Only`, and a remount that restores the selected row bring that row into view.
+- `tail-view-options` provides the `Debug Only`, `Color` and `Auto-scroll` switches. A click on a row or a scroll up pauses `Auto-scroll`, and a scroll back to the end resumes a scroll's pause. While a row is selected, new lines do not move the list. Turning `Auto-scroll` on clears the selection. Selecting a row, changing the search or `Debug Only`, and a remount that restores the selected row bring that row into view.
 - `tail-buffer` keeps the last `electivus.apexLogViewer.tail.bufferLines` lines (default 10000, 1000 to 200000) and drops older ones. A change applies to a running tail.
-- `tail-actions` provides `Clear`, `Open Log` (Log Viewer), `Replay Debugger` and `Debug Flags`. `Open Log` and `Replay Debugger` need a selected row.
+- `tail-actions` provides `Clear`, `Open Log` (Log Viewer), `Replay Debugger` and `Debug Flags`. `Open Log` and `Replay Debugger` need a selected row whose `=== ApexLog` header is still in the buffer: both stay disabled on a row of a log longer than `tail.bufferLines`.
 - `tail-editor-area` uses `Open Tail in Editor Area` to open a second, independent Tail in an editor tab. Closing that tab stops its tail (`Tail webview detached; stopped tail (hostDisposed).` in the Output log). Running the command again reveals the tab and resets it to the panel's org.
 
 ## How to get to it (user POV)
 
 - Run `Electivus Apex Logs: Tail Logs` from the command palette. It reveals the view and copies the Logs panel's org; it does not press Start.
 - Click the `Apex Tail` tab in the bottom panel.
-- Run `Electivus Apex Logs: Open Tail in Editor Area`.
+- Run `Electivus Apex Logs: Open Tail in Editor Area`, or use the Tail view's title-bar action.
 
 ## Driving it with verify steps
 
@@ -43,7 +43,7 @@ Preconditions:
 
 - A streamed row can take about 12 s to appear after its Apex returns. On the harness scratch the delay was either about 1 s or about 12 s, so do not read a missing row as a broken stream before that.
 - Tail renders rows in and near the viewport. Some mounted rows are offscreen. Find a log by filling `Search live logs…` with its marker or its `=== ApexLog <id>`; `text=<marker>` on the whole list misses rows below the fold, especially with `Auto-scroll` paused.
-- Org and level reloads cover the toolbar with a loading overlay (`getByRole('status')`). Wait for it to go, and click without `force`: twice in a row, a forced click made right after `Tail Logs` revealed the panel never reached the host.
+- Org and level reloads, a pending Start and `Open Log` cover the toolbar with a loading overlay (`getByRole('status')`). Wait for it to go, and click without `force`: twice in a row, a forced click made right after `Tail Logs` revealed the panel never reached the host.
 - Start moves the seeded `ALV_E2E` flag. After a Start with another level, `h.seedLog()` finds no `ALV_E2E` flag, posts a second overlapping one and fails with `FIELD_INTEGRITY_EXCEPTION`. Steps that press Start must restore the flag, as `tail-live` does, and emit logs with `h.tooling.executeAnonymousApex(auth, apex)` while Tail runs.
 - Manual Start uses the level shown for that org. The `tail-live` step picks `ALV_E2E` when available, even after a different pick. Pass `{"debugLevel":"<name>"}` to test a specific level. The webview also remembers `Debug Only`, which hides the `=== ApexLog` header and `Saved to` rows: a step that asserts them turns the switch off first and back on afterwards, as `tail-live` does.
 - Opening Tail can create a debug level before Start. When the org's level list loads successfully but is empty, the provider creates the first configured preset, `ALV_DEVELOPER_FOCUS` by default. Check for existing levels before using an unseeded org.
