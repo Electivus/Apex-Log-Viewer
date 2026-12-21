@@ -256,6 +256,13 @@ export function LogsApp({
     [messageBus, vscode]
   );
 
+  // VS Code restores the search text into the webview, but a restarted extension host starts without it.
+  useEffect(() => {
+    if (queryRef.current.trim()) {
+      postSearchQuery(queryRef.current);
+    }
+  }, [postSearchQuery]);
+
   const updateQuery = useCallback(
     (value: string) => {
       const next = value ?? '';
