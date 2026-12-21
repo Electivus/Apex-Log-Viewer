@@ -394,9 +394,9 @@ describe('Logs webview App', () => {
   });
 
   describe('search query posting', () => {
-    function renderSearch() {
+    function renderSearch(initialState?: unknown) {
       jest.useFakeTimers();
-      const { vscode, posted } = createVsCodeMock();
+      const { vscode, posted } = createVsCodeMock(initialState);
       const bus = new EventTarget();
       const view = render(<LogsApp vscode={vscode} messageBus={bus} />);
       const searchInput = screen.getByLabelText('Search logs…');
@@ -479,6 +479,21 @@ describe('Logs webview App', () => {
         { type: 'searchQuery', value: 'error' },
         { type: 'searchQuery', value: 'error' }
       ]);
+    });
+
+    it('sends restored search text to the extension once', () => {
+      const { searchInput, searchQueries, advance } = renderSearch({ query: 'body marker' });
+      advance(300);
+
+      expect((searchInput as HTMLInputElement).value).toBe('body marker');
+      expect(searchQueries()).toEqual([{ type: 'searchQuery', value: 'body marker' }]);
+    });
+
+    it.each([{ query: '' }, { query: '   ' }, undefined])('sends no search when the restored state is %j', state => {
+      const { searchQueries, advance } = renderSearch(state);
+      advance(300);
+
+      expect(searchQueries()).toEqual([]);
     });
 
     function renderSearchWithBodyMatch() {
