@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixes
+
+- Logs: after **Developer: Restart Extension Host**, the panel searches log bodies again for the text it restores in the search box. Rows that match only in the body used to stay hidden until you edited the text (#1692).
+
 ## [SF Plugin 0.7.2](https://github.com/Electivus/Apex-Log-Viewer/compare/sf-plugin-v0.7.1...sf-plugin-v0.7.2) (2026-12-17)
 
 Install or update with `sf plugins install @electivus/plugin-electivus@latest`.
