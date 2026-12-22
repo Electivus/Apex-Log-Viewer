@@ -49,7 +49,7 @@ Preconditions:
 ## Gotchas
 
 - The org keeps logs from earlier sessions and CI runs, so always search a fresh marker instead of counting rows.
-- The search text, the filters, `Errors only` and the sort are webview state and survive an extension-host restart. The new host never receives the restored search text ([#1692](https://github.com/Electivus/Apex-Log-Viewer/issues/1692)), so a log that matches only in its body stays hidden behind `No logs found.`, even after `Refresh`, until you edit the text. Clear them before you assert which rows are listed.
+- The search text, the filters, `Errors only` and the sort are webview state and survive an extension-host restart. The panel sends the restored search text to the new host by itself, so rows that match only in the body come back without an edit or a `Refresh`. Clear them before you assert which rows are listed.
 - While a refresh loads, `Refresh`, `Debug Flags`, `Download all logs`, `Clear logs` and the org select are disabled. The search box, `Errors only` and `Filters` stay enabled, so a `fill` right after `Refresh Logs` lands. `Debug Flags` keeps its `logs-open-debug-flags` test id.
 - A click on a row opens the Log Viewer. Do not press Enter afterwards: the log would open twice.
 - Search waits for the background sync to cache the bodies. Assert with `expect(...).toBeVisible({ timeout: 180_000 })`, never a fixed sleep.
