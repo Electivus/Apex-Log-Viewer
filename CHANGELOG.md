@@ -5,6 +5,7 @@
 ### Fixes
 
 - Logs: after **Developer: Restart Extension Host**, the panel searches log bodies again for the text it restores in the search box. Rows that match only in the body used to stay hidden until you edited the text (#1692).
+- CLI: `sf electivus debug-level get` exits 1 with `Debug level ... was not found.` when no level has the given `--id` or `--developer-name`, and `--json` prints the error as JSON. It used to exit 0, with no output under `--json` and an empty line without it.
 
 ## [SF Plugin 0.7.2](https://github.com/Electivus/Apex-Log-Viewer/compare/sf-plugin-v0.7.1...sf-plugin-v0.7.2) (2026-12-17)
 
