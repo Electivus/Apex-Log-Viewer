@@ -161,7 +161,8 @@ async function world(t: TestContext) {
   const savedEnv = process.env;
   t.after(async () => {
     await writeFile(path.join(project, 'release-worker'), '');
-    await stop().catch(() => {});
+    // A failed test can leave a service that stop refuses to touch. Waiting for its worker would hang the suite.
+    await stop().catch(() => children.forEach(child => child.kill()));
     process.env = savedEnv;
     await Promise.all(children.map(exited));
     await rm(root, { force: true, recursive: true, maxRetries: 5 });
