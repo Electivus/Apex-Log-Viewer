@@ -5,6 +5,7 @@
 ### Fixes
 
 - Logs: after **Developer: Restart Extension Host**, the panel searches log bodies again for the text it restores in the search box. Rows that match only in the body used to stay hidden until you edited the text (#1692).
+- Debug Flags: when the picked debug level is deleted, or you switch to an org that does not have it, the **Debug level** picker now selects a level that exists. It used to go blank with **Apply** still on, and applying failed. With no levels left, **Apply** is off.
 
 ## [SF Plugin 0.7.2](https://github.com/Electivus/Apex-Log-Viewer/compare/sf-plugin-v0.7.1...sf-plugin-v0.7.2) (2026-12-17)
 

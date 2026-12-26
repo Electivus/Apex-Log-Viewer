@@ -274,8 +274,9 @@ export function DebugFlagsApp({
           setDebugLevels(values);
           if (typeof msg.active === 'string' && msg.active) {
             setDebugLevel(msg.active);
-          } else if (values.length > 0) {
-            setDebugLevel(prev => prev || values[0]!);
+          } else {
+            // The picked level may have been deleted, or the new org may not have it.
+            setDebugLevel(prev => (values.includes(prev) ? prev : (values[0] ?? '')));
           }
           break;
         }
