@@ -88,8 +88,8 @@ export async function debugLevelOrg(t: test.TestContext, username: string) {
       return { body: describeBody };
     }
     if (request.method === 'GET' && request.path === '/tooling/query') {
-      const id = (request.query.get('q') ?? '').match(/Id = '([^']+)'/)?.[1];
-      const records = id && levels.has(id) ? [levels.get(id)] : [];
+      const [, field, value] = (request.query.get('q') ?? '').match(/WHERE (Id|DeveloperName) = '([^']+)'/) ?? [];
+      const records = field ? [...levels.values()].filter(level => level[field] === value) : [];
       return { body: { totalSize: records.length, done: true, records } };
     }
     if (request.method === 'POST' && request.path === '/tooling/sobjects/DebugLevel') {

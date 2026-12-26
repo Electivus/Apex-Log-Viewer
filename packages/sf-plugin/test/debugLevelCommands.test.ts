@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { Config } from '@oclif/core';
 
 import DebugLevelCreate from '../src/commands/electivus/debug-level/create.ts';
+import DebugLevelGet from '../src/commands/electivus/debug-level/get.ts';
 import DebugLevelUpdate from '../src/commands/electivus/debug-level/update.ts';
 import { core } from '../src/core.ts';
 import {
@@ -14,6 +15,7 @@ import {
   LEVEL_ID
 } from '../../core/test/support/debugLevelDouble.ts';
 import { isolateSalesforceHome, saveSfOrgAuth } from './support/salesforceHome.ts';
+import { withStreams } from './support/streams.ts';
 
 isolateSalesforceHome();
 
@@ -210,4 +212,51 @@ test('create requires --developer-name', async t => {
   await debugLevelOrg(t, 'create-no-name@example.com');
 
   await assert.rejects(create('create-no-name@example.com', '--system', 'FINE'), /developer-name/);
+});
+
+test('get returns the level by id and by developer name', async t => {
+  await debugLevelOrg(t, 'get-level@example.com');
+
+  for (const selector of [
+    ['--id', LEVEL_ID],
+    ['--developer-name', 'ALV_DEBUG']
+  ]) {
+    const { out } = await withStreams(() =>
+      new DebugLevelGet(['--target-org', 'get-level@example.com', '--json', ...selector], config)._run()
+    );
+    const { status, result } = JSON.parse(out);
+    assert.equal(status, 0);
+    assert.equal(result.id, LEVEL_ID);
+    assert.equal(result.developerName, 'ALV_DEBUG');
+  }
+});
+
+test('get fails when no level has the id or developer name', async t => {
+  await debugLevelOrg(t, 'get-missing@example.com');
+  const { exitCode } = process;
+  t.after(() => {
+    process.exitCode = exitCode;
+  });
+  const cases = [
+    { selector: ['--id', '7dl000000000009AAA'], message: 'Debug level 7dl000000000009AAA was not found.' },
+    { selector: ['--developer-name', 'ALV_MISSING'], message: "Debug level 'ALV_MISSING' was not found." }
+  ];
+
+  for (const { selector, message } of cases) {
+    const get = (...argv: string[]) =>
+      new DebugLevelGet(['--target-org', 'get-missing@example.com', ...selector, ...argv], config)._run();
+
+    process.exitCode = undefined;
+    const json = await withStreams(() => assert.rejects(get('--json'), { exitCode: 1, message }));
+    const envelope = JSON.parse(json.out);
+    assert.equal(envelope.status, 1);
+    assert.equal(envelope.message, message);
+    assert.equal(process.exitCode, 1);
+
+    process.exitCode = undefined;
+    const human = await withStreams(() => assert.rejects(get(), { exitCode: 1, message }));
+    assert.equal(human.out, '');
+    assert.ok(human.err.includes(message), human.err);
+    assert.equal(process.exitCode, 1);
+  }
 });
