@@ -45,13 +45,15 @@ const reply = (status: number, stdout = '', stderr = '') => ({
 
 async function world(t: TestContext) {
   const root = await mkdtemp(path.join(tmpdir(), 'alv service '));
+  const savedEnv = process.env;
   t.after(async () => {
+    process.env = savedEnv;
     await rm(root, { recursive: true, force: true });
     process.exitCode = undefined;
   });
   const home = path.join(root, 'account');
   const authHome = path.join(root, 'auth & keychain');
-  t.mock.property(process, 'env', { HOME: authHome, USERPROFILE: authHome });
+  process.env = { HOME: authHome, USERPROFILE: authHome };
   const project = path.join(root, 'project & source');
   const nested = path.join(project, 'src');
   await mkdir(nested, { recursive: true });

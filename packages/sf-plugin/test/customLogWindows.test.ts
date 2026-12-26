@@ -158,9 +158,11 @@ async function world(t: TestContext) {
   const children: ChildProcess[] = [];
   const foreign: string[] = [];
   const registry = new MemoryRegistry();
+  const savedEnv = process.env;
   t.after(async () => {
     await writeFile(path.join(project, 'release-worker'), '');
     await stop().catch(() => {});
+    process.env = savedEnv;
     await Promise.all(children.map(exited));
     await rm(root, { force: true, recursive: true, maxRetries: 5 });
     process.exitCode = undefined;
@@ -171,7 +173,7 @@ async function world(t: TestContext) {
   });
 
   const loginEnv = { TMPDIR: tmpdir(), SystemRoot: process.env.SystemRoot, LOCALAPPDATA: localAppData };
-  t.mock.property(process, 'env', { ...loginEnv, APPDATA: roaming });
+  process.env = { ...loginEnv, APPDATA: roaming };
   t.mock.method(serviceSystem, 'platform', () => 'win32');
   t.mock.method(serviceSystem, 'execPath', () => node);
   t.mock.method(serviceSystem, 'cwd', () => nested);
