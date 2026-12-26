@@ -5,6 +5,7 @@
 ### Fixes
 
 - Logs: after **Developer: Restart Extension Host**, the panel searches log bodies again for the text it restores in the search box. Rows that match only in the body used to stay hidden until you edited the text (#1692).
+- SF plugin: on Windows, `sf electivus custom-log service start`, `status` and `stop`, and the capture at sign-in, work where a policy blocks registry editing tools. The plugin calls the registry API through the `native-reg` module instead of running `reg.exe`. Services installed with 0.7.2 keep working. Errors now tell denied access from a value of the wrong type and from a native module that cannot load (#1746).
 
 ## [SF Plugin 0.7.2](https://github.com/Electivus/Apex-Log-Viewer/compare/sf-plugin-v0.7.1...sf-plugin-v0.7.2) (2026-12-17)
 
