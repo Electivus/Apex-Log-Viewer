@@ -27,7 +27,7 @@
     "watch": "node ../../node_modules/typescript/bin/tsc -p tsconfig.json --watch"
   },
   "devDependencies": {
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.16"
   },
   "engines": {
     "node": ">=22.19.0"
