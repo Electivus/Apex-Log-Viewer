@@ -34,7 +34,7 @@
     "@alv/core"
   ],
   "devDependencies": {
-    "oclif": "^6.0.19",
+    "oclif": "^6.0.20",
     "tsx": "^4.23.15"
   },
   "engines": {
