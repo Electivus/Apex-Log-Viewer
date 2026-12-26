@@ -54,9 +54,9 @@ test(
       );
     assert.ok(packed.files.some(entry => entry.path === 'node_modules/@alv/core/lib/index.js'));
     assert.ok(packed.files.some(entry => entry.path === 'README.md'));
+    const project = path.join(temporary, 'npm-install');
     await t.test('an npm install gives bundled core and @salesforce/core one jsforce request module', async () => {
       // Core routes proxies through the dispatcher on the jsforce request module it loads; a second copy would skip it.
-      const project = path.join(temporary, 'npm-install');
       await fs.mkdir(project);
       await fs.writeFile(path.join(project, 'package.json'), '{"private":true}\n');
       // npm resolves this tree outside pnpm's minimumReleaseAge; apply the same window.
@@ -72,6 +72,36 @@ test(
         await requestModule(path.join(path.dirname(plugin), 'node_modules/@alv/core/package.json')),
         await requestModule(createRequire(plugin).resolve('@salesforce/core'))
       );
+    });
+    await t.test('an npm install has the Windows registry binaries and loads them only on demand', async () => {
+      const plugin = path.join(project, 'node_modules/@electivus/plugin-electivus');
+      const nativeRegistry = path.dirname(
+        createRequire(path.join(plugin, 'package.json')).resolve('native-reg/package.json')
+      );
+      for (const target of ['win32-x64', 'win32-arm64', 'win32-ia32']) {
+        await fs.access(path.join(nativeRegistry, 'prebuilds', target, 'node.napi.node'));
+      }
+      const check = path.join(temporary, 'load-installed-plugin.cjs');
+      await fs.writeFile(
+        check,
+        `
+const { join } = require('node:path');
+const { pathToFileURL } = require('node:url');
+const load = file => import(pathToFileURL(join(process.argv[2], 'lib', file)).href);
+const loaded = () => Object.keys(require.cache).some(file => file.includes('native-reg'));
+(async () => {
+  await load('index.js');
+  for (const command of ['start', 'status', 'stop']) await load('commands/electivus/custom-log/service/' + command + '.js');
+  await load('windowsLogWorker.js');
+  const atStart = loaded();
+  const { windowsRegistrySystem } = await load('windowsRegistry.js');
+  windowsRegistrySystem.load();
+  console.log(JSON.stringify({ atStart, onDemand: loaded() }));
+})();
+`
+      );
+      const output = run(process.execPath, [check, plugin], { cwd: project });
+      assert.deepEqual(JSON.parse(output), { atStart: false, onDemand: true });
     });
     // GNU tar interprets a Windows drive colon as a remote host; pass only paths relative to cwd.
     const holderName = "O'Brien & Sons";
