@@ -1,11 +1,13 @@
 import type { SpawnOptions } from 'node:child_process';
-import { existsSync, watch } from 'node:fs';
+import { existsSync, readFileSync, watch } from 'node:fs';
 import { appendFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { mock } from 'node:test';
 
 import { core } from '../../src/core.ts';
 import { windowsProcessSystem } from '../../src/windowsLogSystem.ts';
+import { windowsRegistrySystem } from '../../src/windowsRegistry.ts';
+import { MemoryRegistry } from './windowsRegistry.ts';
 
 function linkString(value: string) {
   const data = Buffer.alloc(2 + value.length * 2);
@@ -63,24 +65,17 @@ export function withWorkerPreload(args: readonly string[]): string[] {
   return ['--import', import.meta.resolve('tsx'), '--import', import.meta.url, ...args];
 }
 
-if (process.argv[2] === 'login') {
+if (process.argv[2] === 'login' || process.argv[2] === 'run') {
   const spawn = windowsProcessSystem.spawn;
-  mock.method(windowsProcessSystem, 'spawn', (file: string, args: string[], options: SpawnOptions) =>
-    spawn(file, withWorkerPreload(args), options)
-  );
+  mock.method(windowsProcessSystem, 'spawn', (file: string, args: string[], options: SpawnOptions) => {
+    if (process.argv[2] === 'run' || file !== process.execPath) throw new Error('Unexpected worker process');
+    return spawn(file, withWorkerPreload(args), options);
+  });
 }
 
 if (process.argv[2] === 'run') {
-  const spawn = windowsProcessSystem.spawn;
-  mock.method(windowsProcessSystem, 'spawn', (file: string, args: string[], options: SpawnOptions) => {
-    if (path.basename(file) !== 'reg.exe' || args[0] !== 'query') throw new Error('Unexpected worker process');
-    const snapshot = path.join(process.env.LOCALAPPDATA ?? '', '..', 'run-values');
-    return spawn(
-      process.execPath,
-      ['-e', 'process.stdout.write(require("node:fs").readFileSync(process.argv[1]))', snapshot],
-      options
-    );
-  });
+  const snapshot = path.join(process.env.LOCALAPPDATA ?? '', '..', 'registry');
+  mock.method(windowsRegistrySystem, 'load', () => MemoryRegistry.parse(readFileSync(snapshot, 'utf8')).native());
   core.org.resolve = async params => ({
     requested: params?.targetOrg ?? '',
     username: 'pinned@example.invalid',
