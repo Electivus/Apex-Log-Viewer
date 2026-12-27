@@ -15,7 +15,8 @@ import {
   workerLog,
   type WindowsJob
 } from './windowsLogProcess.js';
-import { absolutePath, checkRunPolicy, readRunValue, registry, runKey, winError } from './windowsLogSystem.js';
+import { absolutePath, winError } from './windowsLogSystem.js';
+import { addRunValue, checkRunPolicy, deleteRunValue, readRunValue, runValuePath } from './windowsRegistry.js';
 import { findShortcut, removeShortcut } from './windowsShortcut.js';
 
 export const windowsServiceSystem = {
@@ -30,11 +31,11 @@ async function registration(file: string, label: string, job: WindowsJob | undef
     if (job) return { startupPath: job.startupPath, installed: false };
   }
 
-  const value = await readRunValue(label, job?.runCommand);
+  const value = readRunValue(label);
   if (value !== undefined && value !== job?.runCommand) {
     throw winError('The Windows Run value for this service belongs to another installation. It was not changed.');
   }
-  return { startupPath: runKey + '\\' + label, installed: value !== undefined };
+  return { startupPath: runValuePath(label), installed: value !== undefined };
 }
 
 async function readStatus(
@@ -54,7 +55,7 @@ async function readStatus(
 async function removeService(service: WindowsService, file: string, job: WindowsJob | undefined) {
   const { startupPath, installed } = await registration(file, service.label, job);
   if (installed && job && 'runCommand' in job) {
-    await registry('delete', runKey, '/v', service.label, '/f');
+    deleteRunValue(service.label);
   } else if (installed) {
     await removeShortcut(startupPath, file, job?.id);
   }
@@ -80,7 +81,7 @@ export async function runWindowsLogService(
   const key = scope.label.slice(-32);
   const file = windowsJobFile(windowsServiceSystem.dataHome(), key);
   const previous = await readWindowsJob(file);
-  const service = { ...scope, startupPath: runKey + '\\' + scope.label, logPath: workerLog(file) };
+  const service = { ...scope, startupPath: runValuePath(scope.label), logPath: workerLog(file) };
   if (action === 'stop') return removeService(service, file, previous);
   const { startupPath, installed } = await registration(file, scope.label, previous);
   const current = await readStatus({ ...service, startupPath }, previous, installed);
@@ -93,7 +94,7 @@ export async function runWindowsLogService(
     throw winError('Cannot represent the Windows login command safely.');
   }
   if (runCommand.length > 260) throw winError('The Windows Run command exceeds 260 characters.');
-  await checkRunPolicy();
+  checkRunPolicy();
   const { username, network } = await prepare();
   const job = {
     id,
@@ -115,10 +116,7 @@ export async function runWindowsLogService(
   }
 
   try {
-    if ((await readRunValue(scope.label)) !== undefined) {
-      throw winError('The Windows Run value already exists. It was not changed.');
-    }
-    await registry('add', runKey, '/v', scope.label, '/t', 'REG_SZ', '/d', runCommand);
+    addRunValue(scope.label, runCommand);
   } catch (error) {
     await rm(file, { force: true });
     throw error;
