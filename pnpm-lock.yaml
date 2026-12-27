@@ -222,6 +222,9 @@ importers:
       cross-spawn:
         specifier: ^7.0.6
         version: 7.1.2
+      native-reg:
+        specifier: 1.1.1
+        version: 1.1.1
     devDependencies:
       oclif:
         specifier: ^6.0.19
@@ -4696,6 +4699,9 @@ packages:
     engines: {node: ^12.20.0 || ^14.18.0 || >=16.0.0}
     hasBin: true
 
+  native-reg@1.1.1:
+    resolution: {integrity: sha512-DmqwT6XC8MLwo8HaZey3bASf0aa/gHC7FAuKMjuf7fXa7FLXwz/khXGouKcmD1rXAfJME1XveKSM4+86wLkb1w==}
+
   natural-compare@1.4.0:
     resolution: {integrity: sha512-OWND8ei3VtNC9h7V60qff3SVobHr996CTwgxubgyQYEpg290h9J0buyECNNJexkFm5sOajh5G116RYA1c8ZMSw==}
 
@@ -4714,6 +4720,10 @@ packages:
 
   node-addon-api@7.1.1:
     resolution: {integrity: sha512-5m3bsyrjFWE1xf7nz7YXdN4udnVtXK6/Yfgn5qnahL6bCkf2yKt4k3nuTKAtT4r3IG8JNR2ncsIMdZuAzJjHQQ==}
+
+  node-gyp-build@4.8.4:
+    resolution: {integrity: sha512-LA4ZjwlnUblHVgq0oBF3Jl/6h/Nvs5fzBLwdEF4nuxnFdsfajde4WfxtJr3CaiH+F6ewcIB/q4jQ4UzPyid+CQ==}
+    hasBin: true
 
   node-int64@0.4.0:
     resolution: {integrity: sha512-O5lz91xSOeoXP6DulyHfllpq+Eg00MWitZIbtPfoSEvqIHdl5gfcY6hYzDWnj0qD5tz52PI08u9qUvSVeUBeHw==}
@@ -10882,6 +10892,10 @@ snapshots:
 
   napi-postinstall@0.3.4: {}
 
+  native-reg@1.1.1:
+    dependencies:
+      node-gyp-build: 4.8.4
+
   natural-compare@1.4.0: {}
 
   natural-orderby@3.0.2: {}
@@ -10896,6 +10910,8 @@ snapshots:
       tslib: 2.9.1
 
   node-addon-api@7.1.1: {}
+
+  node-gyp-build@4.8.4: {}
 
   node-int64@0.4.0: {}
 
