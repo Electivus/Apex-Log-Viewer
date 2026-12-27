@@ -6,11 +6,11 @@ import path from 'node:path';
 import {
   absolutePath,
   hasCode,
-  readRunValue,
   windowsProcessSystem,
   windowsRuntimeEnvironment,
   winError
 } from './windowsLogSystem.js';
+import { readRunValue } from './windowsRegistry.js';
 import { startupShortcutName } from './windowsShortcut.js';
 
 const controlTimeout = 30_000;
@@ -222,7 +222,7 @@ export async function runWindowsWorker(
       job?.id !== id ||
       !('startupPath' in job
         ? await windowsProcessSystem.shortcutExists(job.startupPath)
-        : (await readRunValue(path.basename(file, '.json'), job.runCommand)) === job.runCommand) ||
+        : readRunValue(path.basename(file, '.json')) === job.runCommand) ||
       (await readWindowsJob(file))?.id !== id
     ) {
       report('unregistered');
