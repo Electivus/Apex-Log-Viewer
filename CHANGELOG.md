@@ -2,12 +2,23 @@
 
 ## Unreleased
 
+## [0.60.1](https://github.com/Electivus/Apex-Log-Viewer/compare/v0.60.0...v0.60.1) (2026-12-28)
+
+Stable patch release with two fixes, one in Logs and one in Debug Flags.
+
 ### Fixes
 
 - Logs: after **Developer: Restart Extension Host**, the panel searches log bodies again for the text it restores in the search box. Rows that match only in the body used to stay hidden until you edited the text (#1692).
-- Debug Flags: when the picked debug level is deleted, or you switch to an org that does not have it, the **Debug level** picker now selects a level that exists. It used to go blank with **Apply** still on, and applying failed. With no levels left, **Apply** is off.
-- SF plugin: on Windows, `sf electivus custom-log service start`, `status` and `stop`, and the capture at sign-in, work where a policy blocks registry editing tools. The plugin calls the registry API through the `native-reg` module instead of running `reg.exe`. Services installed with 0.7.2 keep working. Errors now tell denied access from a value of the wrong type and from a native module that cannot load (#1746).
-- CLI: `sf electivus debug-level get` exits 1 with `Debug level ... was not found.` when no level has the given `--id` or `--developer-name`, and `--json` prints the error as JSON. It used to exit 0, with no output under `--json` and an empty line without it.
+- Debug Flags: when the picked debug level is deleted, or you switch to an org that does not have it, the **Debug level** picker now selects a level that exists. It used to go blank with **Apply** still on, and applying failed. With no levels left, **Apply** is off (#1750).
+
+## [SF Plugin 0.7.3](https://github.com/Electivus/Apex-Log-Viewer/compare/sf-plugin-v0.7.2...sf-plugin-v0.7.3) (2026-12-28)
+
+Install or update with `sf plugins install @electivus/plugin-electivus@latest`.
+
+### Fixes
+
+- On Windows, `sf electivus custom-log service start`, `status` and `stop`, and the capture at sign-in, work where a policy blocks registry editing tools. The plugin calls the registry API through the `native-reg` module instead of running `reg.exe`. Services installed with 0.7.2 keep working. Errors now tell denied access from a value of the wrong type and from a native module that cannot load (#1746).
+- `sf electivus debug-level get` exits 1 with `Debug level ... was not found.` when no level has the given `--id` or `--developer-name`, and `--json` prints the error as JSON. It used to exit 0, with no output under `--json` and an empty line without it (#1749).
 
 ## [SF Plugin 0.7.2](https://github.com/Electivus/Apex-Log-Viewer/compare/sf-plugin-v0.7.1...sf-plugin-v0.7.2) (2026-12-17)
 
