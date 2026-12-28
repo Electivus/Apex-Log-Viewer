@@ -2,6 +2,8 @@
 
 ## Scope
 
+Apex Log Viewer is a pnpm monorepo: a VS Code extension and the `sf electivus` Salesforce CLI plugin over one private TypeScript core, `@alv/core`. `docs/ARCHITECTURE.md` describes the boundaries between them.
+
 - This file defines guidance for the whole repository.
 
 ## Rules and what enforces them
@@ -46,12 +48,15 @@ Each rule here comes from a mistake agents made more than once. When a reviewer 
 - `packages/webview/` contains the webview React UI.
 - `packages/sf-plugin/` contains class-per-command Salesforce CLI adapters.
 - `test/e2e/` contains Playwright scratch-org E2E specs, fixtures, and utilities.
+- `test/conformance/` contains the versioned JSON scenarios that check the public API of `@alv/core`.
 - `config/` holds scratch-org configuration.
+- `force-app/` holds the Dev Hub Apex and objects of the scratch-org pool.
+- `infra/` holds the Azure definitions of the telemetry monitor and the Windows lab.
 - `docs/` holds architecture/testing/publishing notes and plan docs.
 - `scripts/` contains build/test helper scripts.
 - `skills/` contains the neutral, portable Agent Skills catalog: `apex-log-viewer-cli`, `apex-debug-investigate`, and `apex-debug-performance`. Install through the standard `skills` CLI, the offline Salesforce plugin installer, or the complete `electivus-debug` agent plugin.
 - `plugins/electivus-debug/` and the root marketplace catalogs are generated from `skills/` and `config/agent-plugin.json`. Run `pnpm run build:agent-plugin` after source edits and commit the outputs; do not hand-edit the bundle. `pnpm run check:agent-plugin` verifies freshness.
-- `.agents/skills/` contains the repo-only agent skills for working on this repository: `verify-apex-log-viewer` (drive the product against a real org) and `verify-capture-lease` (TLA+ model check of the Custom Logs capture lease, replayed on the real code). Hermes, Codex and other agents read `.agents/skills/`. Claude Code reads only `.claude/skills/`, so each skill has a relative symlink there (`ln -s ../../.agents/skills/<name> .claude/skills/<link>`); the link name may differ from the skill name, as `.claude/skills/verify` points at `verify-apex-log-viewer`. Hermes loads them once the checkout is trusted with `hermes skills trust`. Each skill sets `metadata.internal: true`, which keeps it out of the public `skills/` catalog. `scripts/repo-agent-skills.test.js` enforces the link targets and the `metadata.internal` flag.
+- `.agents/skills/` contains the repo-only agent skills for working on this repository: `verify-apex-log-viewer` (drive the product against a real org), `verify-capture-lease` (TLA+ model check of the Custom Logs capture lease, replayed on the real code) and `verify-sync-checkpoint` (check of the incremental sync checkpoint after overlapping downloads). Hermes, Codex and other agents read `.agents/skills/`. Claude Code reads only `.claude/skills/`, so each skill has a relative symlink there (`ln -s ../../.agents/skills/<name> .claude/skills/<link>`); the link name may differ from the skill name, as `.claude/skills/verify` points at `verify-apex-log-viewer`. Hermes loads them once the checkout is trusted with `hermes skills trust`. Each skill sets `metadata.internal: true`, which keeps it out of the public `skills/` catalog. `scripts/repo-agent-skills.test.js` enforces the link targets and the `metadata.internal` flag.
 
 ## Shared Runtime Strategy
 
@@ -73,6 +78,8 @@ Each rule here comes from a mistake agents made more than once. When a reviewer 
 - Use Node `24` via `.nvmrc` for CI and default development.
 - For explicitly configured native Arch Linux / WSL2 E2E, use the Node 24 runtime selected in the shell (fnm, another manager or system installation), at or above the `.nvmrc` release; follow `docs/E2E_ARCH_WSL.md` when preparing or running that environment. Keep the CI runtime pinned to the exact `.nvmrc` release.
 - Install deps with `pnpm install --frozen-lockfile`.
+- Use the pnpm version that `packageManager` in `package.json` pins. pnpm 10 downloads that version by itself, but another pnpm 11 or 12 release stops with "This project is configured to use". To make those releases download the pinned version, set `pnpm_config_pm_on_fail=download` in the environment; the `--pm-on-fail` flag does not reach nested `pnpm run` calls.
+- `pnpm run` fails with `ERR_PNPM_VERIFY_DEPS_BEFORE_RUN` until the install has run in that checkout, so install first in a new clone or worktree.
 - Clean generated outputs with `pnpm run clean`.
 - Type-check only with `pnpm run check-types`. `scripts/check-types.mjs` holds the one list of projects it checks, and it fails when a tracked `.ts` or `.tsx` file is in none of them.
 - Lint with `pnpm run lint`. `scripts/lint.mjs` lints every tracked JavaScript and TypeScript file except those `eslint.config.mjs` ignores (the generated `plugins/` and a lint fixture), with the types of the projects `scripts/check-types.mjs` lists. Every typescript-eslint rule applies to every TypeScript file. It first runs `scripts/check-test-timing.mjs`, which fails when a test file gains a fixed sleep or an elapsed-time assertion over `scripts/test-timing-baseline.json`, and `scripts/check-test-suites.mjs`, which fails when a test file is in no suite that CI runs or when `scripts/test-suites-baseline.json` gains an entry that the base commit lacks. The base commit is `ALV_BASELINE_BASE`, else the merge base with `origin/main`; CI passes the base branch under a pull request's merge commit.
@@ -109,6 +116,9 @@ Each rule here comes from a mistake agents made more than once. When a reviewer 
 - VSIX smoke test: `pnpm run test:smoke:vsix`.
 - Test cache cleanup: `pnpm run test:clean` or `pnpm run test:clean:all`.
 - Webview Jest watch mode: `pnpm run test:webview:watch`.
+- Tail scrolling in a real browser: `pnpm run test:webview:browser`, with installed Chrome or the Chromium that `CHROME_PATH` names. No other test command includes it; CI runs it in its own job.
+- One test file: `pnpm run test:webview packages/webview/src/__tests__/logsColumns.test.ts`, `node --test scripts/doc-references.test.js`, or `pnpm --filter @alv/core exec node --import tsx --test test/soql.test.ts`. The last form also works for `@alv/protocol` and `@electivus/plugin-electivus`; the plugin needs `pnpm run build:core` first. For the Node-only extension suite, set `NODE_TEST_GREP` to a test name pattern.
+- After you change a `localize` call or `ptBrByLegacyKey` in `scripts/gen-l10n.cjs`, run `pnpm run l10n:write` and commit `apps/vscode-extension/l10n/`. Do not hand-edit those bundles.
 - Regenerate extension icon and banner assets with `pnpm run build:icon` and `pnpm run build:assets`.
 
 ## Real Org E2E and Operations
@@ -121,7 +131,8 @@ Each rule here comes from a mistake agents made more than once. When a reviewer 
 - Direct macOS real-org E2E installs Salesforce CLI under the Node runtime pinned by `.nvmrc` and exports the wrapper through `ALV_SF_BIN_PATH`; preserve that isolation when changing Salesforce CLI/runtime setup.
 - Faster proxy-lab reruns can reuse Docker dependency volumes with `ALV_E2E_PROXY_LAB_SKIP_PNPM_INSTALL=1 pnpm run test:e2e:proxy-lab -- <child-command>` after dependencies are already installed.
 - Salesforce CLI nightly proxy-lab validation uses `pnpm run test:e2e:proxy-lab:sf-nightly -- <child-command>`, for example `pnpm run test:e2e:proxy-lab:sf-nightly -- pnpm run test:e2e -- test/e2e/specs/openLogViewer.e2e.spec.ts`.
-- Reset proxy-lab Docker volumes only intentionally with `docker compose -f docker-compose.e2e-proxy.yml down --volumes`; the volumes may contain Salesforce CLI auth state from real-org runs.
+- The Custom Logs event specs publish to the dedicated scratch org `alv-events`, and each delivery counts against its daily allocation. A local `test:e2e` or `test:e2e:cli` run without a spec path includes them when that org is authenticated. Pass a spec path, and check it with `--list` first. Publish test events only through `scripts/events-org.mjs`. See `docs/TESTING.md#platform-events-org-custom-logs-capture`.
+- Reset proxy-lab Docker volumes only intentionally with `docker compose -f docker-compose.e2e-proxy.yml down --volumes`; they hold the installed dependencies, the VS Code download and the lab CA.
 - Scratch-org pool admin commands: `pnpm run scratch-pool:bootstrap`, `pnpm run scratch-pool:list`, `pnpm run scratch-pool:reconcile`, `pnpm run scratch-pool:prewarm`, `pnpm run scratch-pool:disable-slot`, and `pnpm run scratch-pool:reset-slot`. Pass script flags after `--` so pnpm forwards them to the script.
 - Telemetry usage reports: `pnpm run telemetry:report -- --subscription=<sub-id> --resource-group=<rg> --app=<app-name>`.
 - Azure Monitor infrastructure helpers: preview with `pnpm run azure:monitor:what-if`; deploy with `pnpm run azure:monitor:deploy`.
@@ -133,7 +144,7 @@ Each rule here comes from a mistake agents made more than once. When a reviewer 
 - Use VS Code `Insiders` for day-to-day extension development/debugging when you need a separate running instance from the CLI test target.
 - Keep unit, integration, and Playwright/E2E test defaults aligned with `stable` unless you are intentionally validating another build via `VSCODE_TEST_VERSION` or `--vscode=...`.
 - Do not switch the repo-wide default test runtime to `insiders` just to work around an already-open VS Code instance.
-- On this Windows machine, do not launch extension-host suites via `bash scripts/run-tests.sh` from PowerShell. `bash.exe` resolves to WSL here, which makes the runner detect Linux and download `vscode-linux-x64`. Use `pnpm run test:*`, `node scripts/run-tests-cli.js ...`, or `node scripts/run-tests.js ...` directly instead.
+- On Windows, do not launch extension-host suites via `bash scripts/run-tests.sh` from PowerShell. `bash.exe` can resolve to WSL, which makes the runner detect Linux and download `vscode-linux-x64`. Use `pnpm run test:*`, `node scripts/run-tests-cli.js ...`, or `node scripts/run-tests.js ...` directly instead.
 - Test generic Webview Session mechanics through its public interface in `apps/vscode-extension/src/node-test/webviewSession.test.ts`; keep provider tests focused on surface-owned snapshots, presentation/workflow policy, validated interactions, errors, and recovery outcomes rather than duplicating session timer, retry, generation, or disposal cases.
 
 ## Commit and Pull Request Guidelines
@@ -142,6 +153,7 @@ Each rule here comes from a mistake agents made more than once. When a reviewer 
 - PRs should include build/test results.
 - Update `CHANGELOG.md` for user-facing changes.
 - Add screenshots/GIFs for UI changes.
+- `Codex review` is an advisory commit status that can stay pending. When you watch a PR, wait only for the required checks. See `docs/CI.md#advisory-codex-review-status`.
 
 ## Releases (stable vs pre-release)
 
@@ -173,7 +185,7 @@ This repo follows the VS Code Marketplace pre-release convention:
    - Publish stable/pre-release locally with `pnpm run vsce:publish` / `pnpm run vsce:publish:pre`.
    - Publish to Open VSX locally with `pnpm dlx ovsx publish --pat <token>` or add `--pre-release` for the odd-minor channel.
 
-Salesforce CLI plugin releases are independent: update `packages/sf-plugin/package.json`, merge the release PR, then tag `sf-plugin-vX.Y.Z`. `.github/workflows/sf-plugin-release.yml` validates the tag against the manifest, runs `pnpm run test:sf-plugin`, `pnpm run build:sf-plugin`, and `pnpm run stage:sf-plugin-npm`, publishes the staged package to npm through Trusted Publishing/OIDC, and creates the GitHub release.
+Salesforce CLI plugin releases are independent: update `packages/sf-plugin/package.json`, merge the release PR, then tag `sf-plugin-vX.Y.Z`. `.github/workflows/sf-plugin-release.yml` validates the tag against the manifest, runs `pnpm run test:sf-plugin`, `pnpm run test:sf-plugin:package`, `pnpm run build:sf-plugin`, and `pnpm run stage:sf-plugin-npm`, publishes the staged package to npm through Trusted Publishing/OIDC, and creates the GitHub release.
 
 Pre-releases are managed by `.github/workflows/prerelease.yml`, which runs only on manual dispatch and packages and publishes the odd-minor pre-release channel. Marketplace uses a dedicated federated managed identity; see `docs/MARKETPLACE_OIDC.md`. The manual `verify_marketplace_only` mode checks authentication and publisher access without publishing.
 
