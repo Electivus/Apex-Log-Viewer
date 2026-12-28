@@ -853,7 +853,7 @@ describe('DebugFlags webview App', () => {
     const me = { id: '005000000000009AAA', name: 'Zed Me', username: 'user@example.com', active: true };
 
     function renderWithUsers(users: Array<typeof ada>, levels: string[] = ['ALV_E2E']) {
-      const { vscode } = createVsCodeMock();
+      const { vscode, posted } = createVsCodeMock();
       const bus = new EventTarget();
       render(<DebugFlagsApp vscode={vscode} messageBus={bus} />);
       sendMessage(bus, { type: 'debugFlagsInit', locale: 'en', defaultTtlMinutes: 30 });
@@ -864,7 +864,7 @@ describe('DebugFlags webview App', () => {
       });
       sendMessage(bus, { type: 'debugFlagsDebugLevels', data: levels, active: levels[0] });
       sendMessage(bus, { type: 'debugFlagsUsers', query: '', data: users });
-      return bus;
+      return { bus, posted };
     }
 
     it('lists the org user first with a You badge, and keeps the others in host order', () => {
@@ -929,6 +929,76 @@ describe('DebugFlags webview App', () => {
       fireEvent.click(row);
 
       expect(row).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    describe('when a new list of debug levels arrives', () => {
+      const globalDoc = globalThis as unknown as { DocumentFragment: typeof DocumentFragment | undefined };
+      const originalDocumentFragment = globalDoc.DocumentFragment;
+
+      beforeEach(() => {
+        // Native selects keep the debug level select operable in jsdom.
+        globalDoc.DocumentFragment = undefined;
+      });
+
+      afterEach(() => {
+        globalDoc.DocumentFragment = originalDocumentFragment;
+      });
+
+      function pickLevel() {
+        const { bus, posted } = renderWithUsers([ada], ['ALV_E2E', 'ALV_PICKED']);
+        fireEvent.change(screen.getByTestId('debug-flags-debug-level'), { target: { value: 'ALV_PICKED' } });
+        expect(screen.getByTestId('debug-flags-debug-level')).toHaveValue('ALV_PICKED');
+        return { bus, posted };
+      }
+
+      function appliedLevel(posted: DebugFlagsFromWebviewMessage[]) {
+        fireEvent.click(screen.getByTestId(`debug-flags-user-row-${ada.id}`));
+        fireEvent.click(screen.getByTestId('debug-flags-apply'));
+        return posted.flatMap(msg => (msg.type === 'debugFlagsApply' ? [msg.debugLevelName] : []));
+      }
+
+      it('falls back to a level that exists when the picked one was deleted', () => {
+        const { bus, posted } = pickLevel();
+
+        sendMessage(bus, { type: 'debugFlagsDebugLevels', data: ['ALV_FIRST', 'ALV_SECOND'] });
+
+        expect(screen.getByTestId('debug-flags-debug-level')).toHaveValue('ALV_FIRST');
+        expect(appliedLevel(posted)).toEqual(['ALV_FIRST']);
+      });
+
+      it('falls back to a level of the new org when it lacks the picked one', () => {
+        const { bus, posted } = pickLevel();
+
+        sendMessage(bus, {
+          type: 'debugFlagsOrgs',
+          data: [{ username: 'user@example.com' }, { username: 'other@example.com' }],
+          selected: 'other@example.com'
+        });
+        sendMessage(bus, { type: 'debugFlagsDebugLevels', data: ['ALV_OTHER_ORG'] });
+        sendMessage(bus, { type: 'debugFlagsUsers', query: '', data: [ada] });
+
+        expect(screen.getByTestId('debug-flags-debug-level')).toHaveValue('ALV_OTHER_ORG');
+        expect(appliedLevel(posted)).toEqual(['ALV_OTHER_ORG']);
+      });
+
+      it('empties the picker and turns Apply off when no level is left', () => {
+        const { bus, posted } = pickLevel();
+
+        sendMessage(bus, { type: 'debugFlagsDebugLevels', data: [] });
+
+        expect(screen.getByTestId('debug-flags-debug-level')).toHaveValue('');
+        expect(appliedLevel(posted)).toEqual([]);
+        expect(screen.getByTestId('debug-flags-apply')).toBeDisabled();
+      });
+
+      it('keeps the picked level when the new list still has it', () => {
+        const { bus, posted } = pickLevel();
+
+        sendMessage(bus, { type: 'debugFlagsDebugLevels', data: ['ALV_FIRST', 'ALV_PICKED'] });
+
+        expect(screen.getByTestId('debug-flags-debug-level')).toHaveValue('ALV_PICKED');
+        expect(appliedLevel(posted)).toEqual(['ALV_PICKED']);
+      });
     });
   });
 });
