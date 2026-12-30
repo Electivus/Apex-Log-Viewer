@@ -97,7 +97,7 @@ test(
       ['claude-code', path.join('.claude', 'skills')],
       ['codex', path.join('.agents', 'skills')],
       ['github-copilot', path.join('.agents', 'skills')],
-      ['devin', path.join('.devin', 'skills')]
+      ['devin', path.join('.agents', 'skills')]
     ];
     let expectedHash;
 
