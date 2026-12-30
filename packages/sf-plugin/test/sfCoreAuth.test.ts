@@ -205,7 +205,12 @@ test('a rejected session is renewed with the refresh token, as sf itself would',
     orgId: ORG_ID
   });
   assert.equal(seen.filter(line => line === 'POST /services/oauth2/token').length, 1);
-  assert.ok(!seen.includes('GET /services/data'), 'renewing looks up no API version');
+  // @salesforce/core 9.8 reads the version list once for each token it refreshes. `Connection.create` without an explicit
+  // version would read it again, and save it.
+  assert.ok(
+    seen.filter(line => line === 'GET /services/data').length <= 1,
+    'renewing looks up the API version at most once'
+  );
   assert.equal(
     (await createSfCoreAuthSource().session(org, 'first-use')).accessToken,
     'token-renewed-1',
