@@ -715,8 +715,8 @@ test('real-org Playwright workflow logs into Azure immediately before final tele
 
   assert.equal(
     azureLoginStep.step.uses,
-    'azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906',
-    'expected azure/login to stay pinned to the SHA currently allowed by the Electivus org action policy'
+    'azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e',
+    'expected azure/login to stay pinned to a SHA that the repository action policy allows'
   );
   assert.ok(!stepNames.includes('Resolve VS Code cache metadata'));
   assert.ok(!stepNames.includes('Restore VS Code test cache'));
