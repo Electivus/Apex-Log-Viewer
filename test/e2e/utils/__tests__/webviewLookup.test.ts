@@ -280,10 +280,16 @@ describe('clickInWebview, when a click lands in the workbench document instead',
     const editorHost = host(page, 'editor');
     // Until Chromium draws the webview, a click lands in the workbench page before loseNextClick can lose it.
     await playwrightExpect
-      .poll(async () => {
-        await logs.hover();
-        return await logs.evaluate(body => Number(body.dataset.pointermoveCount));
-      })
+      .poll(
+        async () => {
+          await logs.hover();
+          return await logs.evaluate(body => Number(body.dataset.pointermoveCount));
+        },
+        {
+          message:
+            'No pointermove reached the webview content: Chromium has not drawn the webview, or something covers it'
+        }
+      )
       .toBeGreaterThan(0);
     await editorHost.evaluate(
       lose => (window as unknown as { loseNextClick: (scriptClick: boolean) => void }).loseNextClick(lose),
