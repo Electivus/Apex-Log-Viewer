@@ -1,7 +1,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import * as vscode from 'vscode';
-import { TelemetryReporter } from '@vscode/extension-telemetry';
+import { TelemetryReporter, type CustomFetcher } from '@vscode/extension-telemetry';
 import { logWarn } from '../host/utils/logger';
 
 interface TelemetryFieldSchema {
@@ -30,6 +31,21 @@ let reporter: TelemetryReporter | undefined;
 let catalog: TelemetryCatalog | undefined;
 let explicitTestTelemetryActive = false;
 const warningKeys = new Set<string>();
+const unanswered = new Set<Promise<Response>>();
+
+/** VS Code gives `deactivate` five seconds, and an endpoint that does not answer should not hold it that long. */
+const LAST_ANSWER_LIMIT_MS = 2_000;
+
+/** Like the reporter's own `https` request, the global `fetch` follows VS Code's proxy settings. */
+const post: CustomFetcher = async (url, init) => {
+  const request = fetch(url, init);
+  unanswered.add(request);
+  try {
+    return await request;
+  } finally {
+    unanswered.delete(request);
+  }
+};
 
 function isExplicitTestTelemetryEnabled(): boolean {
   return process.env.ALV_ENABLE_TEST_TELEMETRY === '1';
@@ -273,7 +289,7 @@ export function activateTelemetry(context: vscode.ExtensionContext) {
       }
       return;
     }
-    reporter = new TelemetryReporter(keyOrConn);
+    reporter = new TelemetryReporter(keyOrConn, undefined, undefined, post);
     explicitTestTelemetryActive = explicitTestTelemetry;
     context.subscriptions.push({
       dispose: () => reporter?.dispose()
@@ -283,16 +299,21 @@ export function activateTelemetry(context: vscode.ExtensionContext) {
   }
 }
 
-export function disposeTelemetry(): void {
+/**
+ * Sends the events of the last seconds, which the reporter still holds. Its `dispose` starts that request and returns
+ * before the answer, and the extension host exits once `deactivate` settles, so this waits for the answer too.
+ */
+export async function disposeTelemetry(): Promise<void> {
+  const closing = reporter;
+  reporter = undefined;
+  catalog = undefined;
+  explicitTestTelemetryActive = false;
+  warningKeys.clear();
   try {
-    void reporter?.dispose();
+    await closing?.dispose();
+    await Promise.race([Promise.allSettled(unanswered), delay(LAST_ANSWER_LIMIT_MS, undefined, { ref: false })]);
   } catch {
     // ignore
-  } finally {
-    reporter = undefined;
-    catalog = undefined;
-    explicitTestTelemetryActive = false;
-    warningKeys.clear();
   }
 }
 
