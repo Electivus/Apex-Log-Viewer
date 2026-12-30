@@ -1,8 +1,9 @@
 import type { SpawnOptions } from 'node:child_process';
-import { existsSync, readFileSync, watch } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { appendFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { mock } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { core } from '../../src/core.ts';
 import { windowsProcessSystem } from '../../src/windowsLogSystem.ts';
@@ -45,20 +46,13 @@ export function legacyShortcut(file: string, id: string, variant: 'original' | '
   return Buffer.concat([...parts, Buffer.alloc(4)]);
 }
 
-export function waitForFile(file: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const signal = AbortSignal.timeout(8_000);
-    const watcher = watch(path.dirname(file), { signal }, check);
-    watcher.once('error', reject);
-    signal.addEventListener('abort', () => reject(new Error('Expected file was not written: ' + file)), { once: true });
-    check();
-
-    function check() {
-      if (!existsSync(file)) return;
-      watcher.close();
-      resolve();
-    }
-  });
+/** Polls, because `fs.watch` on macOS misses a file written just after the watch starts. */
+export async function waitForFile(file: string): Promise<void> {
+  const limit = AbortSignal.timeout(8_000);
+  while (!existsSync(file)) {
+    if (limit.aborted) throw new Error('Expected file was not written: ' + file);
+    await delay(20);
+  }
 }
 
 export function withWorkerPreload(args: readonly string[]): string[] {
