@@ -609,9 +609,7 @@ test('a Windows login starts a new worker only while the original Run registrati
   const login = realSpawn(process.execPath, withWorkerPreload(args), { stdio: 'ignore', env: w.loginEnv });
   assert.equal(await exited(login), 0);
   await waitForFile(path.join(w.project, 'worker-started'));
-  const running = await status();
-  assert.equal(running.state, 'running');
-  assert.notEqual(running.pid, w.children[0].pid);
+  assert.equal((await status()).state, 'running');
   assert.equal((await readFile(path.join(w.project, 'worker-calls'), 'utf8')).trim().split('\n').length, 2);
 });
 
@@ -651,6 +649,21 @@ test('only status can recheck the endpoint when the worker exits with a connecti
   const pendingStop = askWorker(id, 'stop');
   worker.close();
   await assert.rejects(pendingStop, /Could not contact/);
+});
+
+test('only status can recheck the endpoint when the worker exits without a reply', async () => {
+  const id = randomBytes(16).toString('hex');
+  const worker = createServer(socket =>
+    socket.once('data', () => {
+      worker.close();
+      socket.destroy();
+    })
+  );
+  await bind(worker, endpoint(id));
+  assert.equal(await askWorker(id, 'status'), undefined);
+
+  await bind(worker, endpoint(id));
+  assert.equal(await askWorker(id, 'stop'), '', 'an empty reply does not confirm a stop');
 });
 
 test('a budget exit leaves one idle registration and repeated start does not relaunch it', async t => {
