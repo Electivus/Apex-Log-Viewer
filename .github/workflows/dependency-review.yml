@@ -2,14 +2,42 @@ name: Dependency Review
 
 on:
   pull_request:
+    # `edited`: Dependabot rewrites the title and body without a push.
+    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
 
 jobs:
+  strip-skip-markers:
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      # No `uses`: this file comes from the PR's merge commit, so an action bump would run unreviewed with this token.
+      - name: Strip skip markers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+        run: |
+          script="$RUNNER_TEMP/strip-dependabot-skip-markers.mjs"
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/scripts/strip-dependabot-skip-markers.mjs" > "$script"
+          node "$script"
+
   dependency-review:
+    needs: strip-skip-markers
+    # Without `always()`, a failed strip skips this required job, and GitHub counts a skipped job as a success.
+    if: always()
     runs-on: ubuntu-latest
     steps:
+      - name: Require the stripped Dependabot text
+        if: github.event.pull_request.user.login == 'dependabot[bot]' && needs.strip-skip-markers.result != 'success'
+        run: |
+          echo "::error::strip-skip-markers did not succeed, so merging this PR could skip the workflows on main. Fix its error, then re-run the failed jobs."
+          exit 1
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
