@@ -653,6 +653,21 @@ test('only status can recheck the endpoint when the worker exits with a connecti
   await assert.rejects(pendingStop, /Could not contact/);
 });
 
+test('only status can recheck the endpoint when the worker exits without a reply', async () => {
+  const id = randomBytes(16).toString('hex');
+  const worker = createServer(socket =>
+    socket.once('data', () => {
+      worker.close();
+      socket.destroy();
+    })
+  );
+  await bind(worker, endpoint(id));
+  assert.equal(await askWorker(id, 'status'), undefined);
+
+  await bind(worker, endpoint(id));
+  assert.equal(await askWorker(id, 'stop'), '', 'an empty reply does not confirm a stop');
+});
+
 test('a budget exit leaves one idle registration and repeated start does not relaunch it', async t => {
   const w = await world(t);
   await writeFile(path.join(w.project, 'budget'), '');
