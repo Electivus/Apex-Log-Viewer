@@ -28,7 +28,7 @@
     "@oclif/core": "^5.1.20",
     "@salesforce/core": "^9.8.3",
     "@salesforce/sf-plugins-core": "^13.0.15",
-    "cross-spawn": "^7.0.6",
+    "cross-spawn": "^8.0.0",
     "native-reg": "1.1.1"
   },
   "bundleDependencies": [
