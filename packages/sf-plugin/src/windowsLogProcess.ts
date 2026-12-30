@@ -135,7 +135,10 @@ function sendRequest(
       response += data;
       if (response.length > 32) socket.destroy(new Error('Invalid response from the Custom Logs worker.'));
     });
-    socket.once('end', () => resolve(response));
+    // A worker that exits with a request pending resets the connection or just ends it.
+    socket.once('end', () => {
+      resolve(canRecheck && response === '' ? sendRequest(id, request, signal, false) : response);
+    });
     socket.once('error', (error: NodeJS.ErrnoException) => {
       if (!connected && (error.code === 'ENOENT' || (process.platform !== 'win32' && error.code === 'ECONNREFUSED'))) {
         resolve(undefined);
