@@ -43,6 +43,7 @@ For maintainers
 - In the monorepo, keep telemetry partitioned by user-facing environment (`prod` vs `e2e`), not by internal implementation detail.
 - Every new event, property, or measurement must be added to `telemetry.json` before code is merged.
 - Keep telemetry privacy-first: prefer booleans, enums, buckets, and finite counts. Never send raw strings that can drift into PII.
+- The reporter holds events for some seconds before it sends them. When the extension deactivates, `disposeTelemetry()` sends what is left and waits up to two seconds for the answer. Without that wait, VS Code ends the extension host first and those events are lost.
 - `testRunId` is the only test-only custom property in the catalog. It is injected only during explicit E2E telemetry validation runs and only targets the dedicated E2E App Insights component.
 
 Key runtime event families:

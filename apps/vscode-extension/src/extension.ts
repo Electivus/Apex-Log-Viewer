@@ -460,11 +460,7 @@ export async function deactivate() {
   // Flush the last window while the telemetry reporter is still open.
   stopResponsivenessMonitor();
   disposeLogger();
-  try {
-    disposeTelemetry();
-  } catch {
-    // ignore
-  }
+  await disposeTelemetry();
 }
 
 export const __test__ = {

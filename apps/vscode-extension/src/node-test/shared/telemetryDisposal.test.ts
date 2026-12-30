@@ -10,6 +10,12 @@ const load = proxyquire.noCallThru().noPreserveCache();
 const REPO_ROOT = path.resolve(__dirname, '../../../../..');
 const listen = () => ({ dispose: () => undefined });
 
+function deferred<T>() {
+  let resolve: (value: T) => void = () => undefined;
+  const promise = new Promise<T>(settle => (resolve = settle));
+  return { promise, resolve };
+}
+
 /** The real reporter, on a VS Code API that lets every event through. */
 function loadTelemetry() {
   const logger = {
@@ -27,7 +33,7 @@ function loadTelemetry() {
       }
     }
   }) as Library;
-  const closed = Promise.withResolvers<void>();
+  const closed = deferred<void>();
   class ObservedReporter extends TelemetryReporter {
     override async dispose() {
       const result: unknown = await super.dispose();
@@ -52,10 +58,11 @@ suite('telemetry disposal', () => {
   });
 
   test('sends the queued events and waits for the answer', async () => {
-    const sent = Promise.withResolvers<string>();
-    const answer = Promise.withResolvers<Response>();
+    const sent = deferred<string>();
+    const answer = deferred<Response>();
     globalThis.fetch = (_url, init) => {
-      sent.resolve(String(init?.body));
+      assert.ok(typeof init?.body === 'string');
+      sent.resolve(init.body);
       return answer.promise;
     };
     process.env = {
@@ -71,9 +78,11 @@ suite('telemetry disposal', () => {
       extension: { extensionPath: REPO_ROOT, packageJSON: {} }
     } as never);
     telemetry.sendEvent('extension.activate', { outcome: 'ok', hasWorkspace: 'true', hasSalesforceProject: 'true' });
+    // The reporter loads its client after it is built.
+    await nextTurn();
 
     let disposed = false;
-    const disposal = Promise.resolve(telemetry.disposeTelemetry()).then(() => (disposed = true));
+    const disposal = telemetry.disposeTelemetry().then(() => (disposed = true));
     await reporterClosed;
     await nextTurn();
     assert.equal(disposed, false, 'the last request has no answer yet');

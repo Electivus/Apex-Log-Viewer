@@ -140,7 +140,7 @@ suite('telemetry', () => {
     }
   });
 
-  test('does not activate reporter outside production mode', () => {
+  test('does not activate reporter outside production mode', async () => {
     delete process.env.APPLICATIONINSIGHTS_CONNECTION_STRING;
     delete process.env.VSCODE_TELEMETRY_CONNECTION_STRING;
 
@@ -152,10 +152,10 @@ suite('telemetry', () => {
 
     assert.deepEqual(created, []);
     assert.equal(subscriptions.length, 0);
-    telemetry.disposeTelemetry();
+    await telemetry.disposeTelemetry();
   });
 
-  test('uses package telemetryConnectionString when env vars are absent', () => {
+  test('uses package telemetryConnectionString when env vars are absent', async () => {
     delete process.env.APPLICATIONINSIGHTS_CONNECTION_STRING;
     delete process.env.VSCODE_TELEMETRY_CONNECTION_STRING;
 
@@ -168,10 +168,10 @@ suite('telemetry', () => {
     assert.equal(subscriptions.length, 1);
     subscriptions[0]?.dispose();
     assert.equal(getDisposeCount(), 1);
-    telemetry.disposeTelemetry();
+    await telemetry.disposeTelemetry();
   });
 
-  test('falls back to a module-relative telemetry schema path when context extensionPath is stale', () => {
+  test('falls back to a module-relative telemetry schema path when context extensionPath is stale', async () => {
     delete process.env.APPLICATIONINSIGHTS_CONNECTION_STRING;
     delete process.env.VSCODE_TELEMETRY_CONNECTION_STRING;
 
@@ -189,10 +189,10 @@ suite('telemetry', () => {
 
     assert.deepEqual(created, ['pkg-conn']);
     assert.equal(usageEvents.length, 1);
-    telemetry.disposeTelemetry();
+    await telemetry.disposeTelemetry();
   });
 
-  test('prefers environment connection string over package metadata', () => {
+  test('prefers environment connection string over package metadata', async () => {
     process.env.APPLICATIONINSIGHTS_CONNECTION_STRING = 'env-conn';
     process.env.VSCODE_TELEMETRY_CONNECTION_STRING = 'vscode-conn';
 
@@ -201,10 +201,10 @@ suite('telemetry', () => {
     telemetry.activateTelemetry(createContext(extensionMode.Production));
 
     assert.deepEqual(created, ['env-conn']);
-    telemetry.disposeTelemetry();
+    await telemetry.disposeTelemetry();
   });
 
-  test('allows explicit telemetry in test mode only with the dedicated test connection string', () => {
+  test('allows explicit telemetry in test mode only with the dedicated test connection string', async () => {
     delete process.env.APPLICATIONINSIGHTS_CONNECTION_STRING;
     delete process.env.VSCODE_TELEMETRY_CONNECTION_STRING;
     process.env.ALV_ENABLE_TEST_TELEMETRY = '1';
@@ -215,10 +215,10 @@ suite('telemetry', () => {
     telemetry.activateTelemetry(createContext(extensionMode.Test));
 
     assert.deepEqual(created, ['test-conn']);
-    telemetry.disposeTelemetry();
+    await telemetry.disposeTelemetry();
   });
 
-  test('logs and swallows telemetry send failures', () => {
+  test('logs and swallows telemetry send failures', async () => {
     delete process.env.APPLICATIONINSIGHTS_CONNECTION_STRING;
     delete process.env.VSCODE_TELEMETRY_CONNECTION_STRING;
 
@@ -232,10 +232,10 @@ suite('telemetry', () => {
     assert.equal(warnings.length, 1);
     assert.equal(warnings[0]?.[0], 'Failed sending telemetry ->');
     assert.equal(warnings[0]?.[1], 'send failed');
-    telemetry.disposeTelemetry();
+    await telemetry.disposeTelemetry();
   });
 
-  test('drops undeclared events before sending telemetry', () => {
+  test('drops undeclared events before sending telemetry', async () => {
     const { telemetry, usageEvents, warnings } = loadTelemetryModule();
 
     telemetry.activateTelemetry(createContext(extensionMode.Production));
@@ -246,10 +246,10 @@ suite('telemetry', () => {
       warnings.some(entry => String(entry[0]).includes('Telemetry event "unknown.event" is not declared')),
       'should warn about undeclared events'
     );
-    telemetry.disposeTelemetry();
+    await telemetry.disposeTelemetry();
   });
 
-  test('drops undeclared properties but keeps declared telemetry fields', () => {
+  test('drops undeclared properties but keeps declared telemetry fields', async () => {
     const { telemetry, usageEvents, warnings } = loadTelemetryModule();
 
     telemetry.activateTelemetry(createContext(extensionMode.Production));
@@ -270,10 +270,10 @@ suite('telemetry', () => {
       warnings.some(entry => String(entry[0]).includes('Telemetry measurement "bogus"')),
       'should warn about undeclared measurements'
     );
-    telemetry.disposeTelemetry();
+    await telemetry.disposeTelemetry();
   });
 
-  test('keeps coarse error code on schema-declared usage error events', () => {
+  test('keeps coarse error code on schema-declared usage error events', async () => {
     const { telemetry, usageEvents } = loadTelemetryModule();
 
     telemetry.activateTelemetry(createContext(extensionMode.Production));
@@ -282,10 +282,10 @@ suite('telemetry', () => {
     assert.equal(usageEvents.length, 1);
     assert.equal(usageEvents[0]?.properties?.outcome, 'error');
     assert.equal(usageEvents[0]?.properties?.code, 'RUNTIME_EXIT');
-    telemetry.disposeTelemetry();
+    await telemetry.disposeTelemetry();
   });
 
-  test('drops usage events that miss required outcome', () => {
+  test('drops usage events that miss required outcome', async () => {
     const { telemetry, usageEvents, warnings } = loadTelemetryModule();
 
     telemetry.activateTelemetry(createContext(extensionMode.Production));
@@ -296,10 +296,10 @@ suite('telemetry', () => {
       warnings.some(entry => String(entry[0]).includes('missing required property "outcome"')),
       'should warn about missing required outcome'
     );
-    telemetry.disposeTelemetry();
+    await telemetry.disposeTelemetry();
   });
 
-  test('injects outcome=error and filters invalid error-event values', () => {
+  test('injects outcome=error and filters invalid error-event values', async () => {
     const { telemetry, errorEvents } = loadTelemetryModule();
 
     telemetry.activateTelemetry(createContext(extensionMode.Production));
@@ -316,10 +316,10 @@ suite('telemetry', () => {
         outcome: 'error'
       }
     });
-    telemetry.disposeTelemetry();
+    await telemetry.disposeTelemetry();
   });
 
-  test('adds testRunId to telemetry only during explicit test telemetry runs', () => {
+  test('adds testRunId to telemetry only during explicit test telemetry runs', async () => {
     delete process.env.APPLICATIONINSIGHTS_CONNECTION_STRING;
     delete process.env.VSCODE_TELEMETRY_CONNECTION_STRING;
     process.env.ALV_ENABLE_TEST_TELEMETRY = '1';
@@ -345,10 +345,10 @@ suite('telemetry', () => {
       outcome: 'error',
       testRunId: '123e4567-e89b-12d3-a456-426614174000'
     });
-    telemetry.disposeTelemetry();
+    await telemetry.disposeTelemetry();
   });
 
-  test('never bypasses production telemetry consent when test environment variables leak', () => {
+  test('never bypasses production telemetry consent when test environment variables leak', async () => {
     delete process.env.APPLICATIONINSIGHTS_CONNECTION_STRING;
     delete process.env.VSCODE_TELEMETRY_CONNECTION_STRING;
     process.env.ALV_ENABLE_TEST_TELEMETRY = '1';
@@ -363,6 +363,6 @@ suite('telemetry', () => {
     assert.equal(dangerousUsageEvents.length, 0);
     assert.equal(usageEvents.length, 1);
     assert.deepEqual(usageEvents[0]?.properties, { outcome: 'ok' });
-    telemetry.disposeTelemetry();
+    await telemetry.disposeTelemetry();
   });
 });

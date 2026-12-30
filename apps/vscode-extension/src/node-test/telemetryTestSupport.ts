@@ -48,6 +48,6 @@ export function activateRealTelemetry(): RealTelemetry {
     sent,
     catalogWarnings,
     eventsNamed: name => sent.filter(event => event.name === name),
-    dispose: () => module.disposeTelemetry()
+    dispose: () => void module.disposeTelemetry()
   };
 }
