@@ -101,7 +101,7 @@
   },
   "devDependencies": {
     "@jsforce/jsforce-node": "3.13.4",
-    "@playwright/test": "^1.65.2",
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/cli": "^4.3.5",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
