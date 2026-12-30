@@ -49,7 +49,7 @@ function contentHtml(copy: string, version: string, content: Content): string {
       ? `<button data-testid="start" onclick="this.replaceWith(Object.assign(document.createElement('span'), { textContent: 'Stop' }))">Start</button>`
       : ''
   ];
-  return `<body data-pointerdown-count="0" data-click-count="0">${parts.join('')}
+  return `<body data-pointermove-count="0" data-pointerdown-count="0" data-click-count="0">${parts.join('')}
 <script>
 ${
   content.rerenderOnPointer
@@ -58,7 +58,7 @@ ${
 }, { once: true });`
     : ''
 }
-for (const type of ['pointerdown', 'click']) {
+for (const type of ['pointermove', 'pointerdown', 'click']) {
   const key = type + 'Count';
   addEventListener(type, () => {
     document.body.dataset[key] = String(Number(document.body.dataset[key]) + 1);
@@ -278,6 +278,19 @@ describe('clickInWebview, when a click lands in the workbench document instead',
     await openWorkbench(page, id, { webviews: [{ name: 'editor-webview', copy: 'editor', active: logsContent }] });
     const logs = await waitForLogsDebugFlagsButton(page, 5_000);
     const editorHost = host(page, 'editor');
+    // Until Chromium draws the webview, a click lands in the workbench page before loseNextClick can lose it.
+    await playwrightExpect
+      .poll(
+        async () => {
+          await logs.hover();
+          return await logs.evaluate(body => Number(body.dataset.pointermoveCount));
+        },
+        {
+          message:
+            'No pointermove reached the webview content: Chromium has not drawn the webview, or something covers it'
+        }
+      )
+      .toBeGreaterThan(0);
     await editorHost.evaluate(
       lose => (window as unknown as { loseNextClick: (scriptClick: boolean) => void }).loseNextClick(lose),
       scriptClick
