@@ -1,8 +1,11 @@
-const { GH_TOKEN, GITHUB_API_URL, GITHUB_REPOSITORY, PULL_REQUEST } = process.env;
+import { appendFileSync } from 'node:fs';
+
+const { GH_TOKEN, GITHUB_API_URL, GITHUB_OUTPUT, GITHUB_REPOSITORY, PULL_REQUEST } = process.env;
 const PULL_URL = `${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/pulls/${PULL_REQUEST}`;
 
 // https://docs.github.com/en/actions/how-tos/manage-workflow-runs/skip-workflow-runs
-const MARKERS = /\[(?:skip ci|ci skip|no ci|skip actions|actions skip)\]|skip-checks[ \t]*:[ \t]*true/gi;
+// GitHub does not say how it finds the trailer, so this matches it anywhere, folded over two lines too.
+const MARKERS = /\[(?:skip ci|ci skip|no ci|skip actions|actions skip)\]|skip-checks\s*:\s*true/gi;
 
 function stripUntilNoneLeft(text) {
   let previous;
@@ -16,7 +19,7 @@ function stripUntilNoneLeft(text) {
 async function request(method, payload) {
   const response = await fetch(PULL_URL, {
     method,
-    headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${GH_TOKEN}` },
+    headers: { Authorization: `Bearer ${GH_TOKEN}`, 'Content-Type': 'application/json' },
     body: payload && JSON.stringify(payload)
   });
   if (!response.ok) throw new Error(`${method} ${PULL_URL} returned ${response.status}`);
@@ -36,3 +39,5 @@ if (pull.user.login === 'dependabot[bot]') {
 const changed = Object.keys(changes);
 if (changed.length > 0) await request('PATCH', changes);
 console.log(`Skip markers removed from: ${changed.join(', ') || 'nothing'}`);
+// Keep this last: the required job trusts only this output, so an empty or cut download cannot pass.
+appendFileSync(GITHUB_OUTPUT, 'clean=true\n');
