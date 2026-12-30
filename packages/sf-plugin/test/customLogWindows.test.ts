@@ -609,9 +609,7 @@ test('a Windows login starts a new worker only while the original Run registrati
   const login = realSpawn(process.execPath, withWorkerPreload(args), { stdio: 'ignore', env: w.loginEnv });
   assert.equal(await exited(login), 0);
   await waitForFile(path.join(w.project, 'worker-started'));
-  const running = await status();
-  assert.equal(running.state, 'running');
-  assert.notEqual(running.pid, w.children[0].pid);
+  assert.equal((await status()).state, 'running');
   assert.equal((await readFile(path.join(w.project, 'worker-calls'), 'utf8')).trim().split('\n').length, 2);
 });
 

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { promises as fs } from 'node:fs';
+import { existsSync, promises as fs } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -20,8 +20,9 @@ await import(`${pathToFileURL(path.join(scripts, 'slow-disk.mjs')).href}?capture
 
 test.after(() => core.dispose());
 
+// On a stalled runner the limit can pass before the open creates the directory.
 const namesUnder = async (directory: string): Promise<string[]> =>
-  (await fs.readdir(directory, { recursive: true })).map(entry => path.basename(entry));
+  existsSync(directory) ? (await fs.readdir(directory, { recursive: true })).map(entry => path.basename(entry)) : [];
 
 const drain = async (org: string[]) => {
   const started = performance.now();
