@@ -53,6 +53,10 @@ test(
         file
       );
     assert.ok(packed.files.some(entry => entry.path === 'node_modules/@alv/core/lib/index.js'));
+    assert.deepEqual(
+      packed.files.filter(entry => entry.path.includes('executionMap')),
+      []
+    );
     assert.ok(packed.files.some(entry => entry.path === 'README.md'));
     const project = path.join(temporary, 'npm-install');
     await t.test('an npm install gives bundled core and @salesforce/core one jsforce request module', async () => {

@@ -102,9 +102,16 @@ test('stageSfPluginPackage materializes the private workspace core for npm bundl
   await writeFile(path.join(packageDir, 'lib', 'index.js'), 'plugin');
   await writeFile(
     path.join(repoRoot, 'packages', 'core', 'package.json'),
-    JSON.stringify({ name: '@alv/core', version: '0.0.0', private: true, main: 'lib/index.js' })
+    JSON.stringify({
+      name: '@alv/core',
+      version: '0.0.0',
+      private: true,
+      main: 'lib/index.js',
+      exports: { '.': './lib/index.js', './executionMap': './lib/executionMap/index.js' }
+    })
   );
   await writeFile(path.join(repoRoot, 'packages', 'core', 'lib', 'index.js'), 'core');
+  await writeFile(path.join(repoRoot, 'packages', 'core', 'lib', 'executionMap', 'index.js'), 'map');
 
   await mod.stageSfPluginPackage({ repoRoot, outDir });
 
@@ -114,6 +121,10 @@ test('stageSfPluginPackage materializes the private workspace core for npm bundl
   );
   assert.equal(manifest.dependencies['@alv/core'], '0.0.0');
   assert.equal(coreManifest.private, undefined);
+  assert.deepEqual(coreManifest.exports, { '.': './lib/index.js' }, 'the plugin never loads the execution map');
+  await assert.rejects(fs.access(path.join(outDir, 'node_modules', '@alv', 'core', 'lib', 'executionMap')), {
+    code: 'ENOENT'
+  });
   assert.equal(await fs.readFile(path.join(outDir, 'node_modules', '@alv', 'core', 'lib', 'index.js'), 'utf8'), 'core');
 });
 
