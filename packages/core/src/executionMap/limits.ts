@@ -50,15 +50,21 @@ function usageIn(text: string): Usage | null {
   return used === null ? null : { used, limit: integer(match![2]!) };
 }
 
-export type Block = Readonly<{ limits: Limits; isDefault: boolean }>;
+export type Block = Readonly<{
+  limits: Limits;
+  isDefault: boolean;
+  /** The metrics that the block may name in the part that a cut took. */
+  lost: ReadonlySet<Metric>;
+}>;
 
 /**
- * Limit block `id`: one `Label: used out of limit` line per metric. A metric it does not name is at 0. In a block that was
- * cut, more digits can follow the last ones, so a limit that ends there is not known.
+ * Limit block `id`: one `Label: used out of limit` line per metric. A metric it does not name is at 0, or is lost
+ * when the block was cut. More digits can follow the last ones of a cut block, so a limit that ends there is not known.
  */
 export function readBlock(log: Log, id: number): Block {
   const text = log.text(id).replaceAll('******* CLOSE TO LIMIT', ''); // the platform puts it next to a figure
   const limits = { ...NO_LIMITS };
+  const lost = new Set(log.row(id).cut ? METRICS : []);
   const lines = text.split('\n');
   lines.forEach((line, i) => {
     const colon = line.indexOf(':');
@@ -67,10 +73,11 @@ export function readBlock(log: Log, id: number): Block {
     if (usage) {
       const whole = !log.endsCut(id) || i < lines.length - 1 || !/\d$/.test(line);
       limits[metric] = whole ? usage : { used: usage.used, limit: null };
+      lost.delete(metric);
     }
   });
   // The block of code in no package. A certified package has limits of its own.
-  return { limits, isDefault: text.includes('(default)') };
+  return { limits, isDefault: text.includes('(default)'), lost };
 }
 
 /** The counter a line of a flow states, as `SOQL queries: 3 out of 100` or `1 SOQL queries, total 3 out of 100`. */

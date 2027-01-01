@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import { readTransaction, type Transaction } from '../src/executionMap/index.ts';
 import {
+  block,
   CALLER,
   CALLER_END,
   CALLOUT,
@@ -15,6 +16,8 @@ import {
   logOf,
   MAX_SIZE,
   names,
+  NEXT,
+  NEXT_END,
   onWindows,
   read,
   SELECT,
@@ -103,6 +106,22 @@ test('a limit that may not be whole is not shown', () => {
   const whole = readTransaction(logOf(['EXECUTION_STARTED', 'EXECUTION_FINISHED', `${head}12 out of 100`]).trimEnd());
   assert.equal(whole.truncated, false, 'nothing is open, so the log can end there');
   assert.equal(whole.accounts[0].limits.soql.limit, 100);
+});
+
+test('a limit block that was cut says nothing of the limits after the cut', () => {
+  const figures = { 'Number of SOQL queries': 3, 'Number of DML statements': 2, 'Number of DML rows': 6 };
+  const begin = block('(default)', { 'Number of SOQL queries': 4 }).trimEnd();
+  const isRight = (tx: Transaction, log: string) => {
+    const { soql, dml, dmlRows } = tx.accounts[0].limits;
+    assert.deepEqual([soql.used, dml, dmlRows], [4, { used: 3, limit: 50_000 }, { used: 9, limit: 50_000 }], log);
+    assert.equal(tx.accounts[0].reconciliation.dmlRows.over, 0, log);
+  };
+  const before = [CALLER, block('(default)', figures), INSERT, begin];
+  for (const [log, tx] of cutLogs(logOf([before, '  Number of DML sta']).slice(0, -1))) {
+    isRight(tx, log);
+  }
+  const skipped = logOf([before, SKIPPED, '  Number of DML rows: 1 out of 50000', NEXT, NEXT_END, CALLER_END]);
+  isRight(readTransaction(skipped), skipped);
 });
 
 test('a name that may not be whole is not shown', () => {

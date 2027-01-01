@@ -1,7 +1,7 @@
 import { Accounts, enteredPackage, ORG } from './accounts.js';
 import type { EventName } from './catalog.js';
 import { Components, type DraftDetail, type SpanOptions } from './components.js';
-import { METRICS, type DetailKind, type EntryKind, type Failure } from './contracts.js';
+import { type DetailKind, type EntryKind, type Failure } from './contracts.js';
 import { Ledger, type AccountUse } from './ledger.js';
 import { flowCounter, lineUsage, onlyCounts } from './limits.js';
 import { field, fieldText, integer } from './line.js';
@@ -225,8 +225,8 @@ class Analyzer {
       case 'LIMIT_USAGE_FOR_NS': {
         const block = this.#accounts.block(id);
         if (block) {
-          for (const metric of METRICS) {
-            this.#ledger.checkpoint(block.account, metric, block.limits[metric], id, span, this.#clock);
+          for (const [metric, stated] of block.stated) {
+            this.#ledger.checkpoint(block.account, metric, stated, id, span, this.#clock);
           }
         }
         return stay;

@@ -375,6 +375,9 @@ class LogReader {
       return;
     }
     this.#leaveQueryOpen();
+    if (this.#last.type.name === 'LIMIT_USAGE_FOR_NS') {
+      this.#rows[this.#last.id]!.cut = true;
+    }
     if (marker === 'maxSize') {
       this.#reachMaxSize();
     } else {

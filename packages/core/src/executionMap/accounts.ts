@@ -5,7 +5,7 @@
  * No line says whose it is. The frames around it tell most of the time, and the totals that come after it tell the rest, so
  * every line gets its account before the analysis starts.
  */
-import { METRICS, type Metric } from './contracts.js';
+import { METRICS, type Metric, type Usage } from './contracts.js';
 import { field, fieldText } from './line.js';
 import {
   flowCounter,
@@ -66,10 +66,11 @@ export class Accounts {
     return this.#ofNamespace.get(namespace) ?? ORG;
   }
 
-  block(id: number): { account: number; limits: Limits } | null {
-    const { limits, isDefault } = this.#blocks.get(id)!;
+  block(id: number): { account: number; stated: [Metric, Usage][] } | null {
+    const { limits, isDefault, lost } = this.#blocks.get(id)!;
     const account = isDefault ? ORG : this.ofNamespace(this.#log.row(id).namespace);
-    return isDefault || account !== ORG ? { account, limits } : null;
+    const stated = METRICS.flatMap((metric): [Metric, Usage][] => (lost.has(metric) ? [] : [[metric, limits[metric]]]));
+    return isDefault || account !== ORG ? { account, stated } : null;
   }
 
   blockTotals(): Totals[] {
@@ -149,7 +150,7 @@ export class Accounts {
         case 'LIMIT_USAGE_FOR_NS': {
           const block = this.block(id);
           if (block) {
-            METRICS.forEach(metric => state(block.account, metric, id, block.limits[metric].used));
+            block.stated.forEach(([metric, { used }]) => state(block.account, metric, id, used));
           }
           break;
         }
