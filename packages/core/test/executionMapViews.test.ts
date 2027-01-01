@@ -419,6 +419,38 @@ test('only what a query reads outside quotes says whether it counts', () => {
   }
 });
 
+test('a | is part of a text that the log does not limit', () => {
+  const soql = (name: string) => `SELECT Id FROM Account WHERE Name = '${name}' LIMIT 5`;
+  const search = "FIND 'a|b' IN ALL FIELDS RETURNING Account(Id)";
+  const tx = caller(
+    query(1, soql('a|b')),
+    query(1, soql('a|c')),
+    [`SOSL_EXECUTE_BEGIN|[5]|${search}`, 'SOSL_EXECUTE_END|[5]|Rows:1'],
+    'EXCEPTION_THROWN|[6]|System.DmlException: pick A|B',
+    'FATAL_ERROR|System.DmlException: pick C|D'
+  );
+  assert.deepEqual(
+    labels(tx).filter(label => /SELECT|FIND/.test(label ?? '')),
+    [soql('a|b'), soql('a|c'), `SOSL: ${search}`]
+  );
+  assert.deepEqual(
+    tx.errors.map(({ text }) => text),
+    ['System.DmlException: pick A|B', 'System.DmlException: pick C|D']
+  );
+});
+
+test('a | is part of the label of a flow', () => {
+  const tx = caller(
+    'FLOW_START_INTERVIEWS_BEGIN|1',
+    'FLOW_START_INTERVIEW_BEGIN|id|Order | After Save',
+    'FLOW_SUBFLOW_DETAIL|id|Order | Notify : all|300000000000001|301000000000001',
+    'FLOW_START_INTERVIEW_END|id|Order | After Save',
+    'FLOW_START_INTERVIEWS_END|1'
+  );
+  assert.deepEqual(kinds(tx, 'flow'), ['Order | After Save']);
+  assert.ok(labels(tx).includes('Order | Notify : all'));
+});
+
 test('a query is read past its first line', () => {
   const tx = caller(
     query(61, 'SELECT\n  COUNT()\nFROM Account'),

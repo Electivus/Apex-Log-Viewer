@@ -79,8 +79,9 @@ export class Log {
         return name.slice(name.lastIndexOf('.') + 1);
       }
       case 'EXCEPTION_THROWN':
-        return this.#withContinuation(id, fieldText(line, 3));
+        return this.#withContinuation(id, textFrom(line, 3));
       case 'FATAL_ERROR':
+        return this.#withContinuation(id, textFrom(line, 2));
       case 'LIMIT_USAGE_FOR_NS':
         return this.#withContinuation(id, fieldText(line, 2));
       case 'FLOW_BULK_ELEMENT_BEGIN':
@@ -92,15 +93,17 @@ export class Log {
         return interview === null ? '' : this.text(interview);
       }
       case 'FLOW_SUBFLOW_DETAIL':
-        return [2, 3, 4, 5].map(i => fieldText(line, i)).join(' : ');
+        // The ids of the flow and of its version come after the label.
+        return textFrom(line, 3).replace(/(?:\|\w*){0,2}$/, '');
       case 'METHOD_ENTRY':
         return fieldText(line, 4);
       case 'SOQL_EXECUTE_BEGIN':
-        return this.#withContinuation(id, fieldText(line, 4));
+        return this.#withContinuation(id, textFrom(line, 4));
       case 'SOSL_EXECUTE_BEGIN':
-        return `SOSL: ${fieldText(line, 3)}`;
-      case 'SYSTEM_METHOD_ENTRY':
+        return `SOSL: ${textFrom(line, 3)}`;
       case 'FLOW_START_INTERVIEW_BEGIN':
+        return textFrom(line, 3);
+      case 'SYSTEM_METHOD_ENTRY':
       case 'VALIDATION_RULE':
         return fieldText(line, 3);
       case 'USER_DEBUG':

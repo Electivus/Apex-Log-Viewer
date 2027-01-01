@@ -211,7 +211,7 @@ class Analyzer {
         return stay;
       }
       case 'FLOW_SUBFLOW_DETAIL':
-        this.#detail(id, span, 'subflow', log.text(id).split(' : ', 2)[1]!, 0);
+        this.#detail(id, span, 'subflow', log.text(id), 0);
         return stay;
       case 'VALIDATION_RULE':
         this.#detail(id, span, 'validationRule', log.text(id), 0);

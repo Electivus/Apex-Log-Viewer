@@ -12,6 +12,7 @@ import {
   startsNextTime,
   startsTimestamp,
   strictTimestamp,
+  textFrom,
   timestamp,
   wallClock,
   type Marker
@@ -564,10 +565,11 @@ function readable(name: EventName, written: string): string {
     case 'ENTERING_MANAGED_PKG':
     case 'LIMIT_USAGE_FOR_NS':
     case 'VALIDATION_RULE':
-    case 'FLOW_START_INTERVIEW_BEGIN':
     case 'FLOW_BULK_ELEMENT_BEGIN':
     case 'FLOW_SUBFLOW_DETAIL':
       return upToTheLast('|');
+    case 'FLOW_START_INTERVIEW_BEGIN':
+      return written.slice(0, written.length - textFrom(written, 3).length);
     default:
       return wholeCharacters(written);
   }

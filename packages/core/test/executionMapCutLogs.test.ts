@@ -128,6 +128,7 @@ test('a name that may not be whole is not shown', () => {
     ['ENTERING_MANAGED_PKG|vlocity_c', [], []],
     ['LIMIT_USAGE_FOR_NS|vlocity_c', [], []],
     [`${flow}|Update_Or`, [null], []],
+    [`${flow}|Order | After S`, [null], []],
     [`${flow}|Update_Order\nFLOW_BULK_ELEMENT_BEGIN|FlowRecordLookup|Get_Or`, ['Update_Order'], []],
     [`${flow}|Update_Order\nFLOW_SUBFLOW_DETAIL|id|Sub`, ['Update_Order'], []],
     [`${flow}|Update_Order\nFLOW_SUBFLOW_DETAIL|id|Subflow|`, ['Update_Order'], ['Subflow']],
