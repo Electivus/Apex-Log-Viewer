@@ -260,7 +260,9 @@ test('a fatal error takes back the jobs of the work that it undoes', () => {
   const caught = [enqueue('Before'), inTrigger(enqueue('Inside'), fatal()), enqueue('After')];
   assert.deepEqual(started(caught), ['Before', 'After'], 'the caller of a trigger can catch its error');
   const limit = fatal('System.LimitException: Too many SOQL queries: 101');
-  assert.deepEqual(started(enqueue('Before'), inTrigger(enqueue('Inside'), limit)), [], 'nobody can catch this one');
+  const stopped = [enqueue('Before'), inTrigger(enqueue('Inside'), limit)];
+  assert.deepEqual(started(stopped), [], 'nothing ran after the limit');
+  assert.deepEqual(started(stopped, enqueue('After')), ['Before', 'After'], 'the platform caught it, and code ran');
 
   const failed = at('16:00:00.1', unit('Caller.run()'), enqueue('Job'), fatal());
   assert.deepEqual(launchers(failed, job('Job')), [null, null]);

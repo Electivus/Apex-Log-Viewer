@@ -58,6 +58,17 @@ type Visit = Readonly<{ span: number; owns: boolean; burnsCpu: boolean }>;
 const ERROR_REPEATS_WITHIN_EVENTS = 30;
 const PROCEDURE_NAMED_WITHIN_EVENTS = 60;
 
+const RUNNING_CODE: ReadonlySet<EventName | undefined> = new Set<EventName>([
+  'CODE_UNIT_STARTED',
+  'CONSTRUCTOR_ENTRY',
+  'METHOD_ENTRY',
+  'SYSTEM_METHOD_ENTRY',
+  'SOQL_EXECUTE_BEGIN',
+  'DML_BEGIN',
+  'CALLOUT_REQUEST',
+  'FLOW_ELEMENT_BEGIN'
+]);
+
 class Analyzer {
   readonly #log: Log;
   readonly #accounts: Accounts;
@@ -70,6 +81,7 @@ class Analyzer {
   /** The first unit that the engine does not know. It names the transaction when no other unit does. */
   #wrapper: string | null = null;
   readonly #undone: { from: number; to: number }[] = [];
+  readonly #lastCode = new Map<number, number>();
   #entry: EntryKind = 'apex';
   #receivedEvent: string | null = null;
   #userId: string | null = null;
@@ -577,7 +589,8 @@ class Analyzer {
 
   /**
    * The events whose work fatal error `id` undoes. At the top, that is the whole execution. A unit inside another one, as a
-   * trigger, can fail alone: its caller can catch the error and go on, but never the one of a limit.
+   * trigger, can fail alone: its caller can catch the error and go on. Apex cannot catch the one of a limit, but the platform
+   * can, as OmniStudio does, and then more code runs.
    */
   #undoneBy(id: number): { from: number; to: number } {
     const log = this.#log;
@@ -589,12 +602,27 @@ class Analyzer {
     };
     const unit = around(id, 'CODE_UNIT_STARTED');
     const caller = unit && around(unit, 'CODE_UNIT_STARTED');
-    if (caller === 0 || log.text(id).startsWith('System.LimitException')) {
-      const execution = around(id, 'EXECUTION_STARTED');
+    const execution = around(id, 'EXECUTION_STARTED');
+    const isLimit = log.text(id).startsWith('System.LimitException');
+    if (caller === 0 || (isLimit && this.#lastCodeOf(execution) < id)) {
       return { from: execution, to: log.row(execution).subtreeEnd };
     }
     const write = around(unit, 'DML_BEGIN');
     return { from: write > caller ? write : unit, to: id };
+  }
+
+  /** The last event of an execution that only running code writes. */
+  #lastCodeOf(execution: number): number {
+    const known = this.#lastCode.get(execution);
+    if (known !== undefined) {
+      return known;
+    }
+    let id = this.#log.row(execution).subtreeEnd - 1;
+    while (id > execution && !RUNNING_CODE.has(this.#log.name(id))) {
+      id--;
+    }
+    this.#lastCode.set(execution, id);
+    return id;
   }
 
   #finish(): Analysis {
