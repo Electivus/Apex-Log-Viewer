@@ -540,6 +540,21 @@ describe('Execution Map App', () => {
     expect(screen.getByTitle(/^OtherJob, no log linked/)).toBeInTheDocument();
   });
 
+  it('shows every transaction that one event launched, and still misses the job', async () => {
+    const listener = (name: string) => {
+      const unit = `${name} on Order_Done trigger event AfterInsert|__sfdc_trigger/${name}`;
+      return logOf(['EXECUTION_STARTED', `CODE_UNIT_STARTED|[EXTERNAL]|01q1|${unit}`, 'EXECUTION_FINISHED']);
+    };
+    const launcher = logOf(run('Caller.run()', write('Insert', 'Order_Done__e'), enqueue('OtherJob')));
+    const app = openApp({ main: launcher, billing: listener('Billing'), shipping: listener('Shipping') });
+    await app.init();
+    await app.nearby([logFile('billing', 1000), logFile('shipping', 1000)]);
+    await within(cycle()).findByRole('button', { name: /Shipping/ });
+    expect(card(/Billing/)).toBeInTheDocument();
+    expect(card(/Shipping/)).toBeInTheDocument();
+    expect(cycle()).toHaveTextContent('No log here could be linked to 1 launched transaction.');
+  });
+
   it('does not miss the log of a job that a fatal error undid', async () => {
     const thrown = 'System.DmlException: no';
     const main = logOf(run('Caller.run()', enqueue('LostJob'), failure(thrown), `FATAL_ERROR|${thrown}`));

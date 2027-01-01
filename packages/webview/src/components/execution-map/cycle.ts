@@ -74,7 +74,9 @@ const canHaveStarted = ({ kind, takenBack }: Dispatch) => isLinkable(kind) && !t
 export const missingLaunches = ({ transaction, children }: CycleEntry): number =>
   children.reduce(
     (count, child) => count + missingLaunches(child),
-    transaction.dispatches.filter(canHaveStarted).length - children.length
+    transaction.dispatches.filter(
+      (dispatch, index) => canHaveStarted(dispatch) && !children.some(({ launched }) => launched?.dispatch === index)
+    ).length
   );
 
 export function findInCycle(entry: CycleEntry, logId: string): CycleEntry | undefined {
