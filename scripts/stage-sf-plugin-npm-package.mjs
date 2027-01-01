@@ -48,6 +48,11 @@ export async function stageSfPluginPackage({
     const coreManifest = await readJson(path.join(coreSourceDir, 'package.json'));
     const stagedCoreManifest = { ...coreManifest };
     delete stagedCoreManifest.private;
+    // Only the extension loads the execution map. Its files name a licence notice that the plugin does not ship.
+    if (coreManifest.exports) {
+      const { './executionMap': _executionMap, ...exports } = coreManifest.exports;
+      stagedCoreManifest.exports = exports;
+    }
     // npm installs no dependency of a bundled package, so the plugin has to declare the ones core needs at run time.
     const coreDependencies = coreManifest.dependencies ?? {};
     for (const [name, range] of Object.entries(coreDependencies)) {
@@ -75,7 +80,11 @@ export async function stageSfPluginPackage({
       `${JSON.stringify(stagedCoreManifest, null, 2)}\n`,
       'utf8'
     );
-    await fs.cp(path.join(coreSourceDir, 'lib'), path.join(stagedCoreDir, 'lib'), { recursive: true });
+    const executionMapDir = path.join(coreSourceDir, 'lib', 'executionMap');
+    await fs.cp(path.join(coreSourceDir, 'lib'), path.join(stagedCoreDir, 'lib'), {
+      recursive: true,
+      filter: source => source !== executionMapDir
+    });
   }
   await fs.writeFile(path.join(targetDir, 'package.json'), `${JSON.stringify(stagedManifest, null, 2)}\n`, 'utf8');
 
