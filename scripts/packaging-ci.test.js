@@ -49,10 +49,10 @@ test('extension type-check scripts bootstrap generated shared package declaratio
   assert.match(String(scripts.compile || ''), /^pnpm run build:shared && /);
 });
 
-test('standalone webview tests bootstrap generated protocol artifacts', () => {
+test('standalone webview tests build the shared packages that the webview imports', () => {
   const scripts = JSON.parse(readFile('package.json')).scripts || {};
 
-  assert.match(String(scripts['test:webview'] || ''), /^pnpm run build:protocol && /);
+  assert.match(String(scripts['test:webview'] || ''), /^pnpm run build:shared && /);
 });
 
 for (const workflowPath of ['.github/workflows/release.yml', '.github/workflows/prerelease.yml']) {

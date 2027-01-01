@@ -1,8 +1,10 @@
 import { customLogsEn, customLogsPtBR, type CustomLogsMessages } from './i18n/customLogs';
+import { executionMapEn, type ExecutionMapMessages } from './i18n/executionMap';
+import { executionMapPtBR } from './i18n/executionMapPtBR';
 import { logViewerEn, logViewerPtBR, type LogViewerMessages } from './i18n/logViewer';
 import { orgPickerEn, orgPickerPtBR, type OrgPickerMessages } from './i18n/orgPicker';
 
-export type { CustomLogsMessages, LogViewerMessages };
+export type { CustomLogsMessages, ExecutionMapMessages, LogViewerMessages };
 
 export type Messages = {
   refresh: string;
@@ -151,6 +153,7 @@ export type Messages = {
   customLogs: CustomLogsMessages;
   orgPicker: OrgPickerMessages;
   logViewer: LogViewerMessages;
+  executionMap: ExecutionMapMessages;
 };
 
 const en: Messages = {
@@ -301,7 +304,8 @@ const en: Messages = {
   },
   customLogs: customLogsEn,
   orgPicker: orgPickerEn,
-  logViewer: logViewerEn
+  logViewer: logViewerEn,
+  executionMap: executionMapEn
 };
 
 const ptBR: Messages = {
@@ -452,7 +456,8 @@ const ptBR: Messages = {
   },
   customLogs: customLogsPtBR,
   orgPicker: orgPickerPtBR,
-  logViewer: logViewerPtBR
+  logViewer: logViewerPtBR,
+  executionMap: executionMapPtBR
 };
 
 export function getMessages(locale?: string): Messages {
