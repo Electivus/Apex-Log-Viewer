@@ -281,6 +281,8 @@ export type Finding = Readonly<
     | {
         kind: 'error';
         node: number;
+        /** The visit that failed first. */
+        span: number;
         text: string | null;
         rule: string | null;
         count: number;
@@ -293,6 +295,8 @@ export type Finding = Readonly<
     | {
         kind: 'repeatedQuery';
         node: number;
+        /** The visit that ran it first. */
+        span: number;
         query: string | null;
         count: number;
         /** The texts differ only in the values written in them. */

@@ -394,6 +394,31 @@ test('a write with no line counts again only when the same automation runs again
   assert.deepEqual(writes(oneSave, save('Order'), save('Order')), [3, [3]], 'a DML line is a write');
 });
 
+test('a finding points to the visit where it first happened', () => {
+  const check = (inside: Lines = []) => [NEXT, inside, NEXT_END];
+  const tx = caller(
+    check(),
+    save('Case', trigger('Case', check('EXCEPTION_THROWN|[1]|System.X: x'))),
+    save(
+      'Order',
+      trigger(
+        'Order',
+        Array.from({ length: 5 }, () => check(SELECT))
+      )
+    )
+  );
+  const { cardOf } = buildMap(tx, 'entities', 0);
+  const cardAt = (span: number) => tx.nodes[cardOf[span]!]!.name;
+  assert.deepEqual(
+    findingsOf(tx, 'error').map(({ span }) => cardAt(span)),
+    ['Case']
+  );
+  assert.deepEqual(
+    findingsOf(tx, 'repeatedQuery').map(({ span }) => cardAt(span)),
+    ['Order']
+  );
+});
+
 test('a limit block that states less does not lower what was used', () => {
   assert.equal(caller(soqlTotal(50), soqlTotal(10)).accounts[0].limits.soql.used, 50);
 });
@@ -692,6 +717,7 @@ test('queries that differ only in their values are one repeated query', () => {
     kind: 'repeatedQuery',
     severity: 'mid',
     node,
+    span: tx.spans.findIndex(span => span.node === node),
     query: text + where[0],
     count: 5,
     valuesVary: true,

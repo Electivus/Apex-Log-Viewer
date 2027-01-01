@@ -42,7 +42,7 @@ function errors({ errors: all, spans }: Transaction): Of<'error'>[] {
     const { node } = spans[span]!;
     // Two objects can have rules of the same name.
     const key = JSON.stringify([text, rule, text === null ? node : null]);
-    const group = groups.get(key) ?? { node, text, rule, count: 0, lastAt, fatal: false };
+    const group = groups.get(key) ?? { node, span, text, rule, count: 0, lastAt, fatal: false };
     groups.set(key, { ...group, count: group.count + 1, lastAt, fatal: group.fatal || fatal });
   }
   return Array.from(groups.values(), ({ lastAt, fatal, ...group }) => ({
@@ -62,14 +62,17 @@ function aftermathOf(fatal: boolean, ranAfter: boolean): Of<'error'>['aftermath'
 }
 
 function repeatedQueries({ accounts }: Transaction, node: number, details: readonly Detail[]): Of<'repeatedQuery'>[] {
-  const queries = new Map<string, { query: string | null; valuesVary: boolean; counts: Map<number, number> }>();
-  for (const { kind, label, note, count, packaged } of details) {
+  const queries = new Map<
+    string,
+    { query: string | null; span: number; valuesVary: boolean; counts: Map<number, number> }
+  >();
+  for (const { kind, label, note, count, packaged, uses } of details) {
     if (kind !== 'soql' || note?.kind === 'uncounted') {
       continue;
     }
     const key = withoutValues(label ?? '');
     const known = queries.get(key);
-    const query = known ?? { query: label, valuesVary: false, counts: new Map([[ORG, 0]]) };
+    const query = known ?? { query: label, span: uses[0]!.span, valuesVary: false, counts: new Map([[ORG, 0]]) };
     query.valuesVary = known !== undefined;
     queries.set(key, query);
     const ofPackages = packaged.reduce((sum, share) => sum + share.count, 0);
@@ -77,7 +80,7 @@ function repeatedQueries({ accounts }: Transaction, node: number, details: reado
       query.counts.set(share.account, (query.counts.get(share.account) ?? 0) + share.count);
     }
   }
-  return [...queries.values()].flatMap(({ query, valuesVary, counts }) => {
+  return [...queries.values()].flatMap(({ query, span, valuesVary, counts }) => {
     const shares = Array.from(counts, ([account, count]) => ({
       account,
       count,
@@ -89,7 +92,7 @@ function repeatedQueries({ accounts }: Transaction, node: number, details: reado
     }
     const { account } = shares.reduce((largest, share) => (share.count >= largest.count ? share : largest));
     const severity = count >= VERY_REPEATED_QUERY ? 'high' : 'mid';
-    return [{ kind: 'repeatedQuery', severity, node, query, count, valuesVary, shares, account }];
+    return [{ kind: 'repeatedQuery', severity, node, span, query, count, valuesVary, shares, account }];
   });
 }
 
