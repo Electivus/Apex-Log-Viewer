@@ -1,13 +1,13 @@
 import React, { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
-import { buildMap, findFindings, type Lens, type MapLevel } from '@alv/core/executionMap';
+import { buildMap, buildSteps, findFindings, type Lens, type MapLevel } from '@alv/core/executionMap';
 import { cn } from '../../lib/utils';
 import { fillTemplate } from '../../utils/customLogs/format';
 import { SearchInput } from '../custom-logs/SearchInput';
 import { Button } from '../ui/button';
 import { Label } from '../ui/label';
 import { Switch } from '../ui/switch';
-import { countMatchingSteps, matchingName } from './cardText';
+import { matchingName, stepMatches } from './cardText';
 import { CascadeView } from './CascadeView';
 import type { CycleEntry } from './cycle';
 import type { FindingTarget } from './findingText';
@@ -130,17 +130,21 @@ export function TransactionView(props: TransactionViewProps) {
     }
   };
 
+  const steps = useMemo(
+    () => (view === 'cascade' ? buildSteps(transaction, lens, account) : []),
+    [view, transaction, lens, account]
+  );
   const matches = useMemo(() => {
     if (!query) {
       return 0;
     }
     if (view === 'cascade') {
-      return countMatchingSteps(transaction, words, query);
+      return steps.filter(step => stepMatches(step, transaction, words, query)).length;
     }
     const cards = map.cards.filter(candidate => matchingName(candidate, transaction, words, query) !== null);
     const marked = view === 'map' ? launches.filter(launch => matchesQuery(launchName(launch, words), query)) : [];
     return cards.length + marked.length;
-  }, [query, view, transaction, map, launches, words]);
+  }, [query, view, transaction, map, launches, steps, words]);
 
   const details = detailsOpen ? (
     <aside
@@ -296,7 +300,7 @@ export function TransactionView(props: TransactionViewProps) {
                 onShowTransaction={onShowTransaction}
               />
             ) : view === 'cascade' ? (
-              <CascadeView {...shared} onlySpending={onlySpending} onSelect={chooseInView} />
+              <CascadeView {...shared} steps={steps} onlySpending={onlySpending} onSelect={chooseInView} />
             ) : (
               <LanesView {...shared} onSelect={chooseInView} />
             )}

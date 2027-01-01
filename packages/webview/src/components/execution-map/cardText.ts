@@ -47,11 +47,6 @@ export function stepMatches(
   return matchesQuery(words.nameOf(transaction, node), query) || matchesQuery(label ?? '', query);
 }
 
-export function countMatchingSteps(transaction: Transaction, words: Words, query: string): number {
-  const matching = transaction.spans.filter(span => stepMatches(span, transaction, words, query));
-  return new Set(matching.map(({ node, label }) => JSON.stringify([node, label]))).size;
-}
-
 export function describeCard(
   card: MapCard,
   transaction: Transaction,

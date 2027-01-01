@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { AlertOctagon, ChevronDown, ChevronRight } from 'lucide-react';
-import { buildSteps, type ExecutionMap, type Lens, type Step, type Transaction } from '@alv/core/executionMap';
+import type { ExecutionMap, Lens, Step, Transaction } from '@alv/core/executionMap';
 import { cn } from '../../lib/utils';
 import { fillTemplate } from '../../utils/customLogs/format';
 import { useGridList } from '../custom-logs/useGridList';
@@ -21,6 +21,7 @@ type CascadeViewProps = {
   words: Words;
   transaction: Transaction;
   map: ExecutionMap;
+  steps: readonly Step[];
   account: number;
   lens: Lens;
   query: string;
@@ -43,13 +44,12 @@ function Track({ step, used }: { step: Step; used: number }) {
 }
 
 export function CascadeView(props: CascadeViewProps) {
-  const { words, transaction, map, account, lens, query, onlySpending, selected, onSelect } = props;
+  const { words, transaction, map, steps, account, lens, query, onlySpending, selected, onSelect } = props;
   const t = words.t.cascade;
   const [opened, setOpened] = useState<ReadonlyMap<number, boolean>>(new Map());
   const [active, setActive] = useState<string | undefined>(undefined);
   const usage = usageOf(transaction, account, lens);
   const metric = words.metric(lens, transaction.accounts[account]!);
-  const steps = useMemo(() => buildSteps(transaction, lens, account), [transaction, lens, account]);
   const { rows, hidden } = useMemo(
     () =>
       visibleRows(steps, {

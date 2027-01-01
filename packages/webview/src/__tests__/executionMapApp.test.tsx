@@ -12,6 +12,7 @@ import {
   failure,
   logOf,
   MAX_SIZE_REACHED,
+  method,
   orderActivation as main,
   provisioningJob as job,
   run,
@@ -141,6 +142,15 @@ describe('Execution Map App', () => {
     expect(card(/^OrderItem,/)).toHaveTextContent('has OrderItemHandler');
     click('Cascade');
     expect(screen.getByText('Handler', { selector: 'mark' })).toBeInTheDocument();
+  });
+
+  it('counts each step of the cascade that a search marks', async () => {
+    const calls = [method('Worker.first()'), method('Worker.first()'), method('Other.go()'), method('Worker.first()')];
+    await openApp({ main: logOf(run('Caller.run()', calls)) }).init();
+    click('Cascade');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'worker' } });
+    expect(screen.getAllByText('Worker', { selector: 'mark' })).toHaveLength(2);
+    expect(screen.getByText('2 matches')).toBeInTheDocument();
   });
 
   it('counts a launch among the matches where it is drawn', async () => {
