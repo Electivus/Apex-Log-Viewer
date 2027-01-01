@@ -1,18 +1,11 @@
-import type {
-  Dispatch,
-  DispatchKind,
-  EntryKind,
-  PlacedTransaction,
-  Transaction,
-  TransactionLink
-} from '@alv/core/executionMap';
+import type { Dispatch, DispatchKind, PlacedTransaction, Transaction, TransactionLink } from '@alv/core/executionMap';
 import type { ExecutionMapLog } from '@alv/protocol/executionMapMessages';
 
 export type ReadLog = Readonly<{ log: ExecutionMapLog; transaction: Transaction }>;
 
+/** What launched the transaction can say what its own log does not, so `transaction.entry` is the one of the link. */
 export type CycleEntry = ReadLog &
   Readonly<{
-    entry: EntryKind;
     offset: number;
     launched: Omit<NonNullable<TransactionLink['launcher']>, 'transaction'> | null;
     children: readonly CycleEntry[];
@@ -30,7 +23,7 @@ export function buildCycle(
   );
   const openedAt = placed.findIndex(({ log }) => log === opened.log);
   if (openedAt < 0) {
-    return { ...opened, entry: opened.transaction.entry, offset: 0, launched: null, children: [] };
+    return { ...opened, offset: 0, launched: null, children: [] };
   }
   const links = new Map(
     linkTransactions(placed.map(({ transaction, startedAt }) => ({ transaction, startedAt }))).map(link => [
@@ -48,8 +41,7 @@ export function buildCycle(
     const launcher = link?.launcher;
     return {
       log,
-      transaction,
-      entry: link?.entry ?? transaction.entry,
+      transaction: link && link.entry !== transaction.entry ? { ...transaction, entry: link.entry } : transaction,
       offset: startedAt - placed[root]!.startedAt,
       launched: launcher
         ? { dispatch: launcher.dispatch, matchedBy: launcher.matchedBy, othersFit: launcher.othersFit }

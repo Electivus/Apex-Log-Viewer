@@ -396,6 +396,7 @@ describe('Execution Map App', () => {
     fireEvent.click(card(/ProvisioningJob/));
     expect(within(cycle()).getByRole('button', { name: /ProvisioningJob/ })).toHaveAttribute('aria-current', 'true');
     expect(map()).toHaveAccessibleName('Map with 1 component');
+    expect(card(/^ProvisioningJob, Entry,.*Queueable/)).toBeInTheDocument();
   });
 
   it('warns about what the log leaves out', async () => {

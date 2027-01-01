@@ -357,7 +357,7 @@ describe('execution map cycle', () => {
       ['job', 1000, 'name'],
       ['future', 2500, 'time']
     ]);
-    expect(findInCycle(cycle, 'future')?.entry).toBe('future');
+    expect(findInCycle(cycle, 'future')?.transaction.entry).toBe('future');
     expect(findInCycle(cycle, 'stranger')).toBeUndefined();
   });
 

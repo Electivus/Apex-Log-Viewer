@@ -49,7 +49,7 @@ function CycleItem({
       >
         <span className="flex justify-between gap-2 text-xs text-muted-foreground">
           <span className="truncate">
-            {words.t.entries[entry.entry]}
+            {words.t.entries[transaction.entry]}
             {log.logId === openedLogId ? ` · ${t.opened}` : ''}
           </span>
           <span className="inline-flex shrink-0 items-center gap-1 tabular-nums">
