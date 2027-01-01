@@ -412,6 +412,10 @@ export function LogViewerApp({
     vscode.postMessage({ type: 'logViewerViewRaw' });
   };
 
+  const onOpenMap = () => {
+    vscode.postMessage({ type: 'logViewerOpenMap' });
+  };
+
   return (
     <div data-testid="log-viewer" className="flex h-screen flex-col bg-background text-foreground">
       <LogViewerHeader
@@ -419,6 +423,7 @@ export function LogViewerApp({
         search={search}
         onSearchChange={setSearch}
         onViewRaw={onViewRaw}
+        onOpenMap={onOpenMap}
         disabled={loading}
         matchCount={matchIndices.length}
         activeMatchIndex={activeMatchIndex}

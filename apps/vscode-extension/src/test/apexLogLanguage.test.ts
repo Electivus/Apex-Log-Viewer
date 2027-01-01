@@ -48,7 +48,7 @@ suite('Apex log language', () => {
     assert.equal(document.languageId, 'apexlog');
   });
 
-  test('offers Open in Apex Log Viewer for a .log Apex log that opens in the Log language mode', async () => {
+  test('offers the Apex Log Viewer and the Execution Map for a .log Apex log that opens in the Log language mode', async () => {
     const file = path.join(dir, '07L000000000001AAA.log');
     await writeFile(file, APEX_LOG, 'utf8');
     const uri = vscode.Uri.file(file);
@@ -60,6 +60,9 @@ suite('Apex log language', () => {
       document.languageId === 'log' || document.languageId === 'apexlog',
       `unexpected language ${document.languageId}`
     );
-    assert.deepEqual(await codeLensCommands(uri), ['electivus.apexLogViewer.log.openViewer']);
+    assert.deepEqual(await codeLensCommands(uri), [
+      'electivus.apexLogViewer.log.openViewer',
+      'electivus.apexLogViewer.log.openMap'
+    ]);
   });
 });

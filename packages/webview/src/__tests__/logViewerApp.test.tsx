@@ -222,6 +222,26 @@ describe('Log Viewer App', () => {
     });
   });
 
+  it('asks for the Execution Map in the language of the user, once the log is loaded', async () => {
+    const { vscode, posted } = createVsCodeMock();
+    const bus = new EventTarget();
+    render(<LogViewerApp vscode={vscode} messageBus={bus} />);
+    expect(screen.getByRole('button', { name: 'Execution Map' })).toBeDisabled();
+
+    send(bus, {
+      type: 'logViewerInit',
+      logId: 'map',
+      locale: 'pt-BR',
+      fileName: 'Map.log',
+      lines: ['12:00:00.000 (0)|USER_DEBUG|[1]|DEBUG|x']
+    });
+    const button = await screen.findByRole('button', { name: 'Mapa de execução' });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+
+    expect(posted.filter(message => message.type !== 'logViewerReady')).toEqual([{ type: 'logViewerOpenMap' }]);
+  });
+
   it('starts a new query at its first match, and keeps the place of the same query when the filter changes', async () => {
     const { vscode } = createVsCodeMock();
     const bus = new EventTarget();

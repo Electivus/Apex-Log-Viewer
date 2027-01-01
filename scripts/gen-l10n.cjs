@@ -144,7 +144,18 @@ const ptBrByLegacyKey = {
     'Download em massa concluído. {0} logs estão disponíveis localmente ({1} baixados, {2} já em cache).',
   downloadAllLogsFailed: 'Falha ao baixar todos os logs da org: {0}',
   'logViewer.readFailed': 'Falha ao ler o log Apex: {0}',
-  'logViewer.rawFailed': 'Falha ao abrir o log bruto: {0}'
+  'logViewer.rawFailed': 'Falha ao abrir o log bruto: {0}',
+  'executionMap.title': 'Mapa de execução',
+  'executionMap.panelTitle': 'Mapa de execução: {0}',
+  'executionMap.nearbyFailed': 'Falha ao procurar os logs próximos deste: {0}',
+  'executionMap.downloadTitle': 'Baixando os logs da org próximos deste…',
+  'executionMap.downloadProgress': '{0} de {1} logs',
+  'executionMap.downloadNone': 'Não há mais logs próximos deste para baixar, dentro dos limites do mapa.',
+  'executionMap.downloadDone': 'Logs próximos deste baixados: {0}.',
+  'executionMap.downloadPartial':
+    'Não foi possível baixar {0} dos logs próximos deste: {1} Tente baixar de novo para obter os que faltam.',
+  'executionMap.downloadFailed':
+    'Falha ao baixar os logs próximos deste: {0} Verifique se a org está conectada no Salesforce CLI e tente de novo.'
 };
 
 /** Runtime messages that read the same in pt-BR (product names), so the pt-BR bundle leaves them out. */

@@ -119,11 +119,13 @@ suite('Apex log language contribution', () => {
     }
   });
 
-  test('shows the editor-title button for Apex logs that open in the Log language mode', () => {
-    const button = manifest.contributes.menus['editor/title'].find(
-      (entry: { command: string }) => entry.command === 'electivus.apexLogViewer.log.openViewer'
-    );
-    assert.match(button.when, /resourceLangId == apexlog/);
-    assert.match(button.when, /electivus\.apexLogViewer\.activeEditorIsApexLog/);
-  });
+  for (const command of ['openViewer', 'openMap']) {
+    test(`shows the ${command} editor-title button for Apex logs that open in the Log language mode`, () => {
+      const button = manifest.contributes.menus['editor/title'].find(
+        (entry: { command: string }) => entry.command === `electivus.apexLogViewer.log.${command}`
+      );
+      assert.match(button.when, /resourceLangId == apexlog/);
+      assert.match(button.when, /electivus\.apexLogViewer\.activeEditorIsApexLog/);
+    });
+  }
 });

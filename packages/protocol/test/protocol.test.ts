@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import { parseDebugFlagsFromWebviewMessage } from '../src/debugFlagsMessages.ts';
 import { parseExecutionMapFromWebviewMessage } from '../src/executionMapMessages.ts';
+import { parseLogViewerFromWebviewMessage } from '../src/logViewerMessages.ts';
 import { normalizeLogsColumnsConfig } from '../src/logsColumns.ts';
 import { parseMessageSentAt, parseWebviewToExtensionMessage } from '../src/messages.ts';
 
@@ -111,4 +112,10 @@ test('protocol rejects malformed Execution Map messages', () => {
   ].map(parseExecutionMapFromWebviewMessage);
 
   assert.deepEqual(rejected, Array(9).fill(undefined));
+});
+
+test('protocol accepts the Log Viewer request for the Execution Map', () => {
+  assert.deepEqual(parseLogViewerFromWebviewMessage({ type: 'logViewerOpenMap', filePath: '/x' }), {
+    type: 'logViewerOpenMap'
+  });
 });

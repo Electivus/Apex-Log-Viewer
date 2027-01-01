@@ -15,6 +15,7 @@ const requiredBuildArtifacts = [
   'apps/vscode-extension/media/main.js',
   'apps/vscode-extension/media/tail.js',
   'apps/vscode-extension/media/logViewer.js',
+  'apps/vscode-extension/media/executionMap.js',
   'apps/vscode-extension/media/debugFlags.js'
 ];
 const DEFAULT_PLAYWRIGHT_RETRIES = '2';

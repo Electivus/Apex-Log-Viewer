@@ -1,6 +1,10 @@
 import { getNumberConfig, affectsConfiguration } from './config';
 import type * as vscode from 'vscode';
 
+export function getDownloadConcurrency(): number {
+  return getNumberConfig('electivus.apexLogViewer.logs.processingConcurrency', 5, 1, 3);
+}
+
 export class ConfigManager {
   constructor(
     private headConcurrency: number,

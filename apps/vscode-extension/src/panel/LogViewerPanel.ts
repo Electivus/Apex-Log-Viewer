@@ -7,6 +7,7 @@ import { logInfo, logWarn } from '../host/utils/logger';
 import { recordInboundMessage } from '../host/utils/responsiveness';
 import { getErrorMessage } from '../host/utils/error';
 import { localize } from '../host/utils/localize';
+import { ExecutionMapPanel } from './ExecutionMapPanel';
 import { summarizeLogFile } from '../host/services/logTriage';
 import { normalizeLogTriageSummary, type LogDiagnostic } from '../shared/logTriage';
 import {
@@ -27,6 +28,11 @@ export class LogViewerPanel {
 
   static initialize(context: vscode.ExtensionContext): void {
     this.context = context;
+  }
+
+  static get activeLog(): { logId: string; filePath: string } | undefined {
+    const active = [...this.panels.values()].find(({ panel }) => panel.active);
+    return active && { logId: active.logId, filePath: active.filePath };
   }
 
   static async show(options: ShowOptions): Promise<void> {
@@ -148,6 +154,9 @@ export class LogViewerPanel {
         break;
       case 'logViewerViewRaw':
         await this.viewRaw();
+        break;
+      case 'logViewerOpenMap':
+        await ExecutionMapPanel.show({ logId: this.logId, filePath: this.filePath });
         break;
       case 'logViewerCopyText':
         if (typeof message.text === 'string' && message.text.length > 0) {

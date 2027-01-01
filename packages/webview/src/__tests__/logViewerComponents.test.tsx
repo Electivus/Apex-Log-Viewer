@@ -27,6 +27,7 @@ describe('Log viewer components', () => {
           search=""
           onSearchChange={value => changes.push(value)}
           onViewRaw={() => viewCalls.push(1)}
+          onOpenMap={() => {}}
           disabled
         />
       );
@@ -47,6 +48,7 @@ describe('Log viewer components', () => {
           search="debug"
           onSearchChange={value => enabledChanges.push(value)}
           onViewRaw={() => enabledView.push(1)}
+          onOpenMap={() => {}}
           matchCount={2}
           activeMatchIndex={1}
           onNextMatch={() => nextCalls.push(1)}
@@ -88,6 +90,7 @@ describe('Log viewer components', () => {
           search=""
           onSearchChange={() => {}}
           onViewRaw={() => {}}
+          onOpenMap={() => {}}
         />
       );
       const title = screen.getByRole('heading', { name: 'execute_anonymous_apex' });
@@ -102,6 +105,7 @@ describe('Log viewer components', () => {
           search="x"
           onSearchChange={() => {}}
           onViewRaw={() => {}}
+          onOpenMap={() => {}}
           matchCount={1}
           t={logViewerPtBR}
         />

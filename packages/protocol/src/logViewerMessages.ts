@@ -24,7 +24,10 @@ export type LogViewerToWebviewMessage =
   | { type: 'logViewerError'; message: string };
 
 export type LogViewerFromWebviewMessage =
-  { type: 'logViewerReady' } | { type: 'logViewerViewRaw' } | { type: 'logViewerCopyText'; text: string };
+  | { type: 'logViewerReady' }
+  | { type: 'logViewerViewRaw' }
+  | { type: 'logViewerOpenMap' }
+  | { type: 'logViewerCopyText'; text: string };
 
 const MAX_CLIPBOARD_COPY_TEXT_LENGTH = 1_000_000;
 
@@ -47,6 +50,8 @@ export function parseLogViewerFromWebviewMessage(raw: unknown): LogViewerFromWeb
       return { type: 'logViewerReady' };
     case 'logViewerViewRaw':
       return { type: 'logViewerViewRaw' };
+    case 'logViewerOpenMap':
+      return { type: 'logViewerOpenMap' };
     case 'logViewerCopyText': {
       const text = parseString(message.text, MAX_CLIPBOARD_COPY_TEXT_LENGTH);
       return text && text.length > 0 ? { type: 'logViewerCopyText', text } : undefined;

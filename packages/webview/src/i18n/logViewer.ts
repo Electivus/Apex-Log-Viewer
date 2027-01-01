@@ -4,6 +4,7 @@ export type LogViewerMessages = {
   previousMatch: string;
   nextMatch: string;
   viewRaw: string;
+  openMap: string;
   filters: string;
   debugOnly: string;
   errors: string;
@@ -45,6 +46,7 @@ export const logViewerEn: LogViewerMessages = {
   previousMatch: 'Previous match',
   nextMatch: 'Next match',
   viewRaw: 'View Raw',
+  openMap: 'Execution Map',
   filters: 'Filters:',
   debugOnly: 'Debug Only',
   errors: 'Errors',
@@ -86,6 +88,7 @@ export const logViewerPtBR: LogViewerMessages = {
   previousMatch: 'Ocorrência anterior',
   nextMatch: 'Próxima ocorrência',
   viewRaw: 'Ver bruto',
+  openMap: 'Mapa de execução',
   filters: 'Filtros:',
   debugOnly: 'Somente debug',
   errors: 'Erros',

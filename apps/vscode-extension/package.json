@@ -63,6 +63,7 @@
     "media/webview.css",
     "media/tail.js",
     "media/logViewer.js",
+    "media/executionMap.js",
     "media/debugFlags.js",
     "media/customLogs.js",
     "media/customLogViewer.js",
@@ -377,6 +378,11 @@
         "category": "Electivus Apex Logs"
       },
       {
+        "command": "electivus.apexLogViewer.log.openMap",
+        "title": "%command.openExecutionMap.title%",
+        "category": "Electivus Apex Logs"
+      },
+      {
         "command": "electivus.apexLogViewer.output.show",
         "title": "%command.showOutput.title%",
         "category": "Electivus Apex Logs"
@@ -461,6 +467,11 @@
           "when": "resourceLangId == apexlog || resourceExtname == .log && electivus.apexLogViewer.activeEditorIsApexLog",
           "group": "navigation@50",
           "icon": "$(open-preview)"
+        },
+        {
+          "command": "electivus.apexLogViewer.log.openMap",
+          "when": "resourceLangId == apexlog || resourceExtname == .log && electivus.apexLogViewer.activeEditorIsApexLog",
+          "group": "navigation@51"
         }
       ]
     }
