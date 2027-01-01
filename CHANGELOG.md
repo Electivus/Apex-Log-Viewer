@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixes
+
+- Logs, Tail, Custom Logs and Replay: a log you open is now stored under the day it started. When it was not on disk yet, it used to go to `apexlogs/orgs/<org>/logs/unknown-date/`. Open such a log again to get it in its day folder.
+
 ## [0.60.1](https://github.com/Electivus/Apex-Log-Viewer/compare/v0.60.0...v0.60.1) (2026-12-28)
 
 Stable patch release with two fixes, one in Logs and one in Debug Flags.

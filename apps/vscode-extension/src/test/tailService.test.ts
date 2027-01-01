@@ -480,6 +480,7 @@ suite('TailService', () => {
     }) {
       const posted: any[] = [];
       const read: string[] = [];
+      const startTimes: unknown[] = [];
       let listCalls = 0;
       let acknowledge!: () => void;
       let refuse!: (error: Error) => void;
@@ -525,8 +526,13 @@ suite('TailService', () => {
               }
               return [...next];
             },
-            readApexLog: async ({ logId }: { logId: string }) => {
+            requireLocalLogPath: async ({ startTime }: { startTime?: string }) => {
+              startTimes.push(startTime);
+              return { localPath: '/tmp/stored.log' };
+            },
+            readApexLog: async ({ logId, startTime }: { logId: string; startTime?: string }) => {
               read.push(logId);
+              startTimes.push(startTime);
               return {
                 logId,
                 resolvedUsername: auth.username,
@@ -547,6 +553,7 @@ suite('TailService', () => {
         service,
         posted,
         read,
+        startTimes,
         disconnects: () => disconnects,
         listCalls: () => listCalls,
         awaitingAck: () => acknowledge !== undefined,
@@ -740,6 +747,20 @@ suite('TailService', () => {
 
       assert.deepEqual(h.read, [SAME_SECOND_ROW.Id, AFTER_PRIME_ROW.Id]);
       h.service.stop();
+    });
+
+    test('stores a log of the list with its start time, also when it is opened after Stop', async () => {
+      const h = harness({ lists: [[OLD_ROW], [AFTER_PRIME_ROW, OLD_ROW]] });
+      const started = h.service.start('DEBUG');
+      await until(() => h.listCalls() === 1, 'priming ran');
+      h.acknowledge();
+      await started;
+      await until(() => h.read.length === 1, 'the backfill read the log');
+      h.service.stop();
+
+      await h.service.ensureLogSaved(AFTER_PRIME_ROW.Id);
+
+      assert.deepEqual(h.startTimes, [AFTER_PRIME_ROW.StartTime, AFTER_PRIME_ROW.StartTime]);
     });
 
     test('a log the stream and the backfill both report is read once', async () => {

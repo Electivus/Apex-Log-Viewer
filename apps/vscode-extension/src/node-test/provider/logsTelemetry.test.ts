@@ -80,8 +80,8 @@ async function drive(
     noop,
     () => undefined,
     noop,
-    id => service.openLog(id),
-    id => service.debugLog(id),
+    id => service.openLog({ logId: id, startTime: undefined }),
+    id => service.debugLog({ logId: id, startTime: undefined }),
     noop,
     noop,
     noop

@@ -64,7 +64,7 @@ function load() {
   const memento = createMemento();
   const events: RecordedEvent[] = [];
   const documents: Array<{ name: string; text: string; format: string }> = [];
-  const apexLogOpens: Array<[string, string | undefined]> = [];
+  const apexLogOpens: Array<[{ logId: string; startTime: string | undefined }, string | undefined]> = [];
   const clipboard: string[] = [];
   const panels: Array<{ host: FakeHost & { title: string; revealed: number; viewType: string } }> = [];
 
@@ -110,8 +110,8 @@ function load() {
     },
     '../host/services/logService': {
       LogService: class {
-        async openLog(logId: string, org?: string) {
-          apexLogOpens.push([logId, org]);
+        async openLog(log: { logId: string; startTime: string | undefined }, org?: string) {
+          apexLogOpens.push([log, org]);
         }
       }
     },
@@ -627,7 +627,7 @@ suite('Custom Logs viewer panel', () => {
 
       await host.emit({ type: 'customLogViewerOpenApexLog', logId: '07L000000000999AAA' });
 
-      assert.deepEqual(apexLogOpens, [[LINKED.logId, 'dev@example.com']]);
+      assert.deepEqual(apexLogOpens, [[{ logId: LINKED.logId, startTime: LINKED.startTime }, 'dev@example.com']]);
       assert.equal(events.find(event => event.name === 'customLogs.openApexLog')?.properties?.outcome, 'linked');
     });
 

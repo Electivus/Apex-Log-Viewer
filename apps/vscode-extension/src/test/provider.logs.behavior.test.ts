@@ -26,9 +26,9 @@ async function connectProvider(
     refresh(): Promise<void>;
   },
   posted: any[] = []
-): Promise<void> {
+): Promise<(message: unknown) => unknown> {
   const clock = new TestClock();
-  let messageListener: ((message: unknown) => void) | undefined;
+  let messageListener: ((message: unknown) => unknown) | undefined;
   const webview = {
     html: '',
     options: {},
@@ -66,6 +66,7 @@ async function connectProvider(
     posted.length = 0;
     clock.dispose();
   }
+  return message => messageListener?.(message);
 }
 
 async function waitForCondition(
@@ -176,6 +177,7 @@ function createProviderHarness() {
     }
   };
 
+  const logServiceCalls: Array<[string, unknown]> = [];
   class LogServiceStub {
     setHeadConcurrency(): void {}
     async ensureLogsSaved(): Promise<any> {
@@ -193,8 +195,12 @@ function createProviderHarness() {
     async classifyLogsForErrors(): Promise<Map<string, any>> {
       return new Map<string, any>();
     }
-    async openLog(): Promise<void> {}
-    async debugLog(): Promise<void> {}
+    async openLog(log: unknown): Promise<void> {
+      logServiceCalls.push(['openLog', log]);
+    }
+    async debugLog(log: unknown): Promise<void> {
+      logServiceCalls.push(['debugLog', log]);
+    }
   }
 
   class OrgManagerStub {
@@ -257,7 +263,7 @@ function createProviderHarness() {
     },
     '../runtime/runtimeClient': { runtimeClient: runtimeClientStub },
     '../utils/orgManager': { OrgManager: OrgManagerStub },
-    '../host/utils/configManager': { ConfigManager: ConfigManagerStub },
+    '../host/utils/configManager': { ConfigManager: ConfigManagerStub, getDownloadConcurrency: () => 3 },
     '../host/services/logService': { LogService: LogServiceStub },
     '../panel/DebugFlagsPanel': { DebugFlagsPanel: debugFlagsPanelStub },
     '../shared/telemetry': {
@@ -275,6 +281,7 @@ function createProviderHarness() {
     workspace: workspaceStub,
     ripgrep: ripgrepStub,
     DebugFlagsPanel: debugFlagsPanelStub,
+    logServiceCalls,
     telemetryEvents,
     vscode: vscodeMock,
     advancePurgeClockBy: (ms: number) => {
@@ -1322,105 +1329,24 @@ suite('SfLogsViewProvider behavior', () => {
     assert.equal(append.data[0]?.Id, '2');
   });
 
-  test('openLog forwards to logService', async () => {
-    const { SfLogsViewProvider } = createProviderHarness();
-    const opened: string[] = [];
-    const context = makeContext();
-    const provider = new SfLogsViewProvider(context);
-    (provider as any).logService.openLog = async (logId: string) => {
-      opened.push(logId);
-    };
-    class MockWebview implements vscode.Webview {
-      html = '';
-      options: vscode.WebviewOptions = {};
-      cspSource = 'vscode-resource://test';
-      private handler: ((e: any) => any) | undefined;
-      asWebviewUri(uri: vscode.Uri): vscode.Uri {
-        return uri;
-      }
-      postMessage(_message: any): Thenable<boolean> {
-        return Promise.resolve(true);
-      }
-      onDidReceiveMessage(listener: (e: any) => any): vscode.Disposable {
-        this.handler = listener;
-        return { dispose() {} } as any;
-      }
-      emit(message: any) {
-        return this.handler?.(message);
-      }
-    }
-    class MockWebviewView implements vscode.WebviewView {
-      visible = true;
-      title = 'Test';
-      viewType = 'electivus.apexLogViewer.logsView';
-      description?: string | undefined;
-      badge?: { value: number; tooltip: string } | undefined;
-      webview: vscode.Webview;
-      constructor(webview: vscode.Webview) {
-        this.webview = webview;
-      }
-      show(): void {
-        /* noop */
-      }
-      onDidChangeVisibility: vscode.Event<void> = () => ({ dispose() {} }) as any;
-      onDidDispose: vscode.Event<void> = () => ({ dispose() {} }) as any;
-    }
-    const webview = new MockWebview();
-    const view = new MockWebviewView(webview);
-    await provider.resolveWebviewView(view);
-    await (webview as any).emit({ type: 'openLog', logId: 'abc' });
-    assert.equal(opened[0], 'abc');
-  });
+  for (const [type, method] of [
+    ['openLog', 'openLog'],
+    ['replay', 'debugLog']
+  ] as const) {
+    test(`${method} passes the start time of the listed log`, async () => {
+      const { SfLogsViewProvider, cli, logServiceCalls } = createProviderHarness();
+      const Id = '07L000000000001AAA';
+      const StartTime = '2026-07-20T08:00:00.000Z';
+      cli.logsList = async () => [{ Id, StartTime, LogLength: 10 }];
+      const provider = new SfLogsViewProvider(makeContext());
+      const send = await connectProvider(provider);
+      await provider.refresh();
 
-  test('debugLog forwards to logService', async () => {
-    const { SfLogsViewProvider } = createProviderHarness();
-    const executed: string[] = [];
-    const context = makeContext();
-    const provider = new SfLogsViewProvider(context);
-    (provider as any).logService.debugLog = async (logId: string) => {
-      executed.push(logId);
-    };
-    class MockWebview implements vscode.Webview {
-      html = '';
-      options: vscode.WebviewOptions = {};
-      cspSource = 'vscode-resource://test';
-      private handler: ((e: any) => any) | undefined;
-      asWebviewUri(uri: vscode.Uri): vscode.Uri {
-        return uri;
-      }
-      postMessage(_message: any): Thenable<boolean> {
-        return Promise.resolve(true);
-      }
-      onDidReceiveMessage(listener: (e: any) => any): vscode.Disposable {
-        this.handler = listener;
-        return { dispose() {} } as any;
-      }
-      emit(message: any) {
-        return this.handler?.(message);
-      }
-    }
-    class MockWebviewView implements vscode.WebviewView {
-      visible = true;
-      title = 'Test';
-      viewType = 'electivus.apexLogViewer.logsView';
-      description?: string | undefined;
-      badge?: { value: number; tooltip: string } | undefined;
-      webview: vscode.Webview;
-      constructor(webview: vscode.Webview) {
-        this.webview = webview;
-      }
-      show(): void {
-        /* noop */
-      }
-      onDidChangeVisibility: vscode.Event<void> = () => ({ dispose() {} }) as any;
-      onDidDispose: vscode.Event<void> = () => ({ dispose() {} }) as any;
-    }
-    const webview = new MockWebview();
-    const view = new MockWebviewView(webview);
-    await provider.resolveWebviewView(view);
-    await (webview as any).emit({ type: 'replay', logId: 'abc' });
-    assert.equal(executed[0], 'abc');
-  });
+      await send({ type, logId: Id });
+
+      assert.deepEqual(logServiceCalls, [[method, { logId: Id, startTime: StartTime }]]);
+    });
+  }
 
   test('downloadAllLogs message performs explicit bulk download flow', async () => {
     const { SfLogsViewProvider, cli, vscode: vscodeMock } = createProviderHarness();

@@ -349,7 +349,7 @@ export class CoreClient {
   public requireLocalLogPath(
     params: {
       logId: string;
-      startTime?: string;
+      startTime: string | undefined;
       targetOrg?: string;
       workspaceRoot?: string;
     },
