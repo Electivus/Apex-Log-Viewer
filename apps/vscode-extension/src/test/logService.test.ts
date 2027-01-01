@@ -57,35 +57,51 @@ suite('LogService', () => {
       }
     });
 
-    await new LogService().openLog('07L000000000002AAA', 'open@example.com');
+    await new LogService().openLog(
+      { logId: '07L000000000002AAA', startTime: '2026-07-20T08:00:00.000Z' },
+      'open@example.com'
+    );
 
     assert.deepEqual(lifecycleCalls, [
-      { logId: '07L000000000002AAA', targetOrg: 'open@example.com', startTime: undefined, workspaceRoot: '/workspace' }
+      {
+        logId: '07L000000000002AAA',
+        targetOrg: 'open@example.com',
+        startTime: '2026-07-20T08:00:00.000Z',
+        workspaceRoot: '/workspace'
+      }
     ]);
     assert.equal(panelCalls[0]?.filePath, '/tmp/open.log');
   });
 
   test('debugLog launches Replay with the dependable lifecycle path', async () => {
     const commandCalls: Array<{ command: string; path: string }> = [];
+    const startTimes: unknown[] = [];
     const { LogService } = proxyquireStrict('../host/services/logService', {
       vscode: vscodeStub(commandCalls),
       '../../runtime/runtimeClient': {
         runtimeClient: {
-          requireLocalLogPath: async () => ({
-            logId: '07L000000000003AAA',
-            resolvedUsername: 'replay@example.com',
-            source: 'remote',
-            persistence: 'written',
-            localPath: '/tmp/replay.log'
-          })
+          requireLocalLogPath: async ({ startTime }: { startTime?: string }) => {
+            startTimes.push(startTime);
+            return {
+              logId: '07L000000000003AAA',
+              resolvedUsername: 'replay@example.com',
+              source: 'remote',
+              persistence: 'written',
+              localPath: '/tmp/replay.log'
+            };
+          }
         }
       },
       '../utils/replayDebugger': { ensureReplayDebuggerAvailable: async () => true }
     });
 
-    await new LogService().debugLog('07L000000000003AAA', 'replay@example.com');
+    await new LogService().debugLog(
+      { logId: '07L000000000003AAA', startTime: '2026-07-20T08:00:00.000Z' },
+      'replay@example.com'
+    );
 
     assert.deepEqual(commandCalls, [{ command: 'sf.launch.replay.debugger.logfile', path: '/tmp/replay.log' }]);
+    assert.deepEqual(startTimes, ['2026-07-20T08:00:00.000Z']);
   });
 
   test('debugLog titles its progress notification in the display language', async () => {
@@ -115,7 +131,10 @@ suite('LogService', () => {
       '../utils/replayDebugger': { ensureReplayDebuggerAvailable: async () => true }
     });
 
-    await new LogService().debugLog('07L000000000003AAA', 'replay@example.com');
+    await new LogService().debugLog(
+      { logId: '07L000000000003AAA', startTime: '2026-07-20T08:00:00.000Z' },
+      'replay@example.com'
+    );
 
     assert.deepEqual(titles, ['Iniciando o Apex Replay Debugger...']);
   });

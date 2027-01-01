@@ -45,11 +45,11 @@ type EnsureLogFileResult = {
   source: 'existing' | 'downloaded';
 };
 
-type EnsureLogFileRequest = {
-  logId: string;
+export type ApexLogToOpen = { logId: string; startTime: string | undefined };
+
+type EnsureLogFileRequest = ApexLogToOpen & {
   selectedOrg?: string;
   signal?: AbortSignal;
-  startTime?: string;
 };
 
 export class LogService {
@@ -87,7 +87,7 @@ export class LogService {
     return { filePath: file.localPath, source: file.source === 'remote' ? 'downloaded' : 'existing' };
   }
 
-  async openLog(logId: string, selectedOrg?: string): Promise<OpenLogOutcome> {
+  async openLog({ logId, startTime }: ApexLogToOpen, selectedOrg?: string): Promise<OpenLogOutcome> {
     return vscode.window.withProgress<OpenLogOutcome>(
       {
         location: vscode.ProgressLocation.Notification,
@@ -98,8 +98,9 @@ export class LogService {
         const controller = new AbortController();
         ct.onCancellationRequested(() => controller.abort());
         try {
-          const targetPath = (await this.ensureLogFileResult({ logId, selectedOrg, signal: controller.signal }))
-            .filePath;
+          const targetPath = (
+            await this.ensureLogFileResult({ logId, startTime, selectedOrg, signal: controller.signal })
+          ).filePath;
           if (ct.isCancellationRequested) {
             return 'cancel';
           }
@@ -222,7 +223,7 @@ export class LogService {
     return normalized.includes('abort') || normalized.includes('canceled') || normalized.includes('cancelled');
   }
 
-  async debugLog(logId: string, selectedOrg?: string): Promise<ReplayLogOutcome> {
+  async debugLog({ logId, startTime }: ApexLogToOpen, selectedOrg?: string): Promise<ReplayLogOutcome> {
     return vscode.window.withProgress<ReplayLogOutcome>(
       {
         location: vscode.ProgressLocation.Notification,
@@ -240,8 +241,9 @@ export class LogService {
           if (!ok) {
             return 'unavailable';
           }
-          const targetPath = (await this.ensureLogFileResult({ logId, selectedOrg, signal: controller.signal }))
-            .filePath;
+          const targetPath = (
+            await this.ensureLogFileResult({ logId, startTime, selectedOrg, signal: controller.signal })
+          ).filePath;
           if (ct.isCancellationRequested) {
             return 'cancel';
           }

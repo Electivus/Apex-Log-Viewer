@@ -231,7 +231,11 @@ export function entry(id: string, sequence: number, message = `entry ${sequence}
 }
 
 export const NO_COLUMNS: CustomLogColumn[] = [];
-export const LINKED = { state: 'linked', logId: '07L000000000001AAA' } as const satisfies CustomLogApexLogLink;
+export const LINKED = {
+  state: 'linked',
+  logId: '07L000000000001AAA',
+  startTime: '2026-07-20T08:00:00.000Z'
+} as const satisfies CustomLogApexLogLink;
 
 type CallLog<T> = T[];
 

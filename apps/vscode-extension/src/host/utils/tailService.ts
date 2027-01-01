@@ -41,6 +41,7 @@ export class TailService {
   private lastPollErrorAt = 0;
   private logIdToPath = new Map<string, string>();
   private readonly logIdToPathLimit = 100;
+  private readonly logStartTimes = new Map<string, string>();
   private disposed = false;
   private selectedOrg: string | undefined;
   private windowActive = true;
@@ -111,6 +112,7 @@ export class TailService {
     const startedAtMs = Date.now();
     this.seenLogIds.clear();
     this.logIdToPath.clear();
+    this.logStartTimes.clear();
     this.currentDebugLevel = debugLevel;
     try {
       const auth = await this.getOrgAuth();
@@ -246,13 +248,13 @@ export class TailService {
   private async backfillStartWindow(run: TailRun, auth: OrgAuth): Promise<void> {
     try {
       const recent = await this.listRecentLogs(auth);
-      for (const { Id } of recent.reverse()) {
+      for (const { Id, StartTime } of recent.reverse()) {
         if (this.run !== run) {
           return;
         }
         if (!this.seenLogIds.has(Id)) {
           logInfo('Tail: backfilling log', Id);
-          await this.handleIncomingLogId(Id);
+          await this.handleIncomingLogId(Id, StartTime);
         }
       }
     } catch (e) {
@@ -296,7 +298,7 @@ export class TailService {
   }
 
   // Streaming supplies the notification and optional metadata; the shared lifecycle owns body acquisition.
-  private async handleIncomingLogId(id: string): Promise<void> {
+  private async handleIncomingLogId(id: string, listedStartTime?: string): Promise<void> {
     if (!this.run || this.disposed) {
       return;
     }
@@ -311,7 +313,10 @@ export class TailService {
           })
         : undefined;
       const meta = conn ? await this.fetchLogMetadataFromConnection(conn, id).catch(() => undefined) : undefined;
-      const startTime = typeof meta?.StartTime === 'string' ? meta.StartTime : undefined;
+      const startTime = typeof meta?.StartTime === 'string' ? meta.StartTime : listedStartTime;
+      if (startTime) {
+        this.logStartTimes.set(id, startTime);
+      }
       const result = await runtimeClient.readApexLog({
         logId: id,
         startTime,
@@ -402,7 +407,12 @@ export class TailService {
       return existing;
     }
     const local = await runtimeClient.requireLocalLogPath(
-      { logId, targetOrg: this.selectedOrg, workspaceRoot: getWorkspaceRoot() },
+      {
+        logId,
+        startTime: this.logStartTimes.get(logId),
+        targetOrg: this.selectedOrg,
+        workspaceRoot: getWorkspaceRoot()
+      },
       signal
     );
     const filePath = local.localPath;

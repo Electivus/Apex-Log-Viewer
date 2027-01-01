@@ -463,7 +463,7 @@ export class CustomLogViewerPanel {
       return;
     }
     try {
-      await this.logService.openLog(link.logId, this.options.targetOrg);
+      await this.logService.openLog({ logId: link.logId, startTime: link.startTime }, this.options.targetOrg);
       safeSendEvent('customLogs.openApexLog', { outcome: 'linked' });
     } catch (error) {
       this.showFailure('apexLog', error);

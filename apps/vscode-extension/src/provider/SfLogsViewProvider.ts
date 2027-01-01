@@ -17,7 +17,7 @@ import { safeSendEvent } from '../shared/telemetry';
 import { getTelemetryErrorCode } from '../shared/telemetryErrorCodes';
 import { buildWebviewHtml } from '../host/utils/webviewHtml';
 import { getErrorMessage } from '../host/utils/error';
-import { LogService, type EnsureLogsSavedSummary } from '../host/services/logService';
+import { type ApexLogToOpen, LogService, type EnsureLogsSavedSummary } from '../host/services/logService';
 import { clearApexLogs } from '../host/services/apexLogCleanup';
 import { LogsMessageHandler } from './logsMessageHandler';
 import { logCachePurgeThrottle } from './logCachePurgeThrottle';
@@ -139,8 +139,8 @@ export class SfLogsViewProvider implements vscode.WebviewViewProvider, vscode.Di
       scope => this.clearLogs(scope),
       o => this.setSelectedOrg(o),
       () => this.openDebugFlags(),
-      id => this.logService.openLog(id, this.orgManager.getSelectedOrg()),
-      id => this.logService.debugLog(id, this.orgManager.getSelectedOrg()),
+      id => this.logService.openLog(this.listedLog(id), this.orgManager.getSelectedOrg()),
+      id => this.logService.debugLog(this.listedLog(id), this.orgManager.getSelectedOrg()),
       () => this.loadMore(),
       value => this.setSearchQuery(value),
       value => this.saveLogsColumns(value)
@@ -669,6 +669,10 @@ export class SfLogsViewProvider implements vscode.WebviewViewProvider, vscode.Di
     } catch (e) {
       logWarn('Logs: failed to persist logsColumns ->', getErrorMessage(e));
     }
+  }
+
+  private listedLog(logId: string): ApexLogToOpen {
+    return { logId, startTime: this.currentLogs.find(log => log.Id === logId)?.StartTime };
   }
 
   private setCurrentLogs(logs: ApexLogRow[]): void {
