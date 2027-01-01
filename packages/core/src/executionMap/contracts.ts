@@ -207,6 +207,8 @@ export type MapCard = Readonly<{
   own: Amounts;
   inferred: Amounts;
   rowsIn: number;
+  /** How many times the object was written. 0 on the card of anything else. */
+  writes: number;
   parts: readonly CardPart[];
   errors: readonly number[];
   runs: readonly CardRun[];

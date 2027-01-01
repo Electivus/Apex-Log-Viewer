@@ -1,6 +1,7 @@
 import { addTo, noAmounts, type Sum } from './amounts.js';
 import type { ExecutionMap, MapLevel, NodeKind, Transaction } from './contracts.js';
 import { runsInsideItself } from './tree.js';
+import { countWrites } from './writes.js';
 
 type DraftPart = { node: number; own: Sum; inferred: Sum; calls: number; errors: number };
 type DraftRun = { span: number; own: Sum };
@@ -87,8 +88,13 @@ export function buildMap(transaction: Transaction, level: MapLevel, account: num
     card.errors.push(i);
     partOf(card, spans[error.span]!.node).errors++;
   });
+  const writes = countWrites(transaction);
   return {
-    cards: Array.from(cards.values(), card => ({ ...card, parts: [...card.parts.values()] })),
+    cards: Array.from(cards.values(), card => ({
+      ...card,
+      writes: writes[card.node]!,
+      parts: [...card.parts.values()]
+    })),
     edges: Array.from(edges.values(), edge => ({ ...edge, operations: [...edge.operations] })),
     cardOf
   };

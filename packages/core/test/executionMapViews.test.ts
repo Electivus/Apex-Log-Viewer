@@ -334,6 +334,28 @@ test('each record that a validation rule rejects is an error of that rule', () =
   );
 });
 
+test('a write with no line counts again only when the same automation runs again', () => {
+  const unit = (text: string) => [`CODE_UNIT_STARTED|[EXTERNAL]|${text}`, `CODE_UNIT_FINISHED|${text}`];
+  const ran = (object: string, event: string) => unit(`01q1|On${object} on ${object} trigger event ${event}`);
+  const writes = (...steps: Lines[]) => {
+    const tx = read('EXECUTION_STARTED', steps, 'EXECUTION_FINISHED');
+    const { cards } = buildMap(tx, 'entities', 0);
+    const ofOrder = cards.find(({ node }) => tx.nodes[node]!.name === 'Order')!.writes;
+    const found = findingsOf(tx, 'repeatedWrite').filter(({ node }) => tx.nodes[node]!.name === 'Order');
+    return [ofOrder, found.map(finding => finding.writes)];
+  };
+  const oneSave = [
+    ran('Order', 'BeforeInsert'),
+    ran('Account', 'AfterUpdate'),
+    ran('Order', 'AfterInsert'),
+    ran('Task', 'AfterInsert'),
+    unit('Workflow:Order')
+  ];
+  assert.deepEqual(writes(oneSave), [1, []]);
+  assert.deepEqual(writes(oneSave, oneSave, oneSave), [3, [3]]);
+  assert.deepEqual(writes(oneSave, save('Order'), save('Order')), [3, [3]], 'a DML line is a write');
+});
+
 test('a limit block that states less does not lower what was used', () => {
   assert.equal(caller(soqlTotal(50), soqlTotal(10)).accounts[0].limits.soql.used, 50);
 });

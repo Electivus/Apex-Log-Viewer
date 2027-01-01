@@ -10,6 +10,7 @@ import {
 } from './contracts.js';
 import { withoutValues } from './queryValues.js';
 import { runsInsideItself } from './tree.js';
+import { countWrites } from './writes.js';
 
 type Of<Kind extends Finding['kind']> = Extract<Finding, { kind: Kind }>;
 
@@ -92,7 +93,9 @@ function repeatedQueries({ accounts }: Transaction, node: number, details: reado
   });
 }
 
-function components({ nodes, spans, accounts }: Transaction): Finding[] {
+function components(transaction: Transaction): Finding[] {
+  const { nodes, spans, accounts } = transaction;
+  const writes = countWrites(transaction);
   const visits = nodes.map((): number[] => []);
   spans.forEach(({ node }, i) => visits[node]!.push(i));
   const isInside = runsInsideItself(
@@ -102,8 +105,8 @@ function components({ nodes, spans, accounts }: Transaction): Finding[] {
   return nodes.flatMap(({ kind }, node): Finding[] => {
     const runs = visits[node]!;
     if (kind === 'object') {
-      return runs.length >= REPEATED_WRITE
-        ? [{ kind: 'repeatedWrite', severity: 'mid', node, writes: runs.length }]
+      return writes[node]! >= REPEATED_WRITE
+        ? [{ kind: 'repeatedWrite', severity: 'mid', node, writes: writes[node]! }]
         : [];
     }
     if (kind !== 'ip') {
