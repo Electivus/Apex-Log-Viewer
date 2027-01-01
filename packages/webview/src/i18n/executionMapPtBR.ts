@@ -61,6 +61,7 @@ export const executionMapPtBR: ExecutionMapMessages = {
     validation: 'Validação',
     workflow: 'Workflow',
     platform: 'Plataforma',
+    page: 'Página Visualforce',
     platformEvent: 'Platform Event'
   },
   shortKinds: {
@@ -75,17 +76,22 @@ export const executionMapPtBR: ExecutionMapMessages = {
     validation: 'Regra',
     workflow: 'Workflow',
     platform: 'Plataforma',
+    page: 'Página',
     platformEvent: 'Evento'
   },
   entries: {
     apex: 'Apex',
     rest: 'REST',
     future: 'Future',
+    job: 'Job assíncrono',
     queueable: 'Queueable',
+    batch: 'Batch',
+    scheduled: 'Agendado',
     event: 'Platform Event',
     trigger: 'Trigger',
     anonymous: 'Apex anônimo',
-    flow: 'Flow'
+    flow: 'Flow',
+    page: 'Página Visualforce'
   },
   dispatches: {
     queueable: 'Queueable',

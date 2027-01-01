@@ -236,6 +236,7 @@ export const executionMapEn: ExecutionMapMessages = {
     validation: 'Validation',
     workflow: 'Workflow',
     platform: 'Platform',
+    page: 'Visualforce page',
     platformEvent: 'Platform Event'
   },
   shortKinds: {
@@ -250,17 +251,22 @@ export const executionMapEn: ExecutionMapMessages = {
     validation: 'Rule',
     workflow: 'Workflow',
     platform: 'Platform',
+    page: 'Page',
     platformEvent: 'Event'
   },
   entries: {
     apex: 'Apex',
     rest: 'REST',
     future: 'Future',
+    job: 'Async job',
     queueable: 'Queueable',
+    batch: 'Batch',
+    scheduled: 'Scheduled',
     event: 'Platform Event',
     trigger: 'Trigger',
     anonymous: 'Anonymous',
-    flow: 'Flow'
+    flow: 'Flow',
+    page: 'Visualforce page'
   },
   dispatches: {
     queueable: 'Queueable',

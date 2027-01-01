@@ -92,6 +92,17 @@ describe('execution map words', () => {
     expect(name({ kind: 'validation', name: 'Account', remote: false }, pt)).toBe('Regras de Account');
   });
 
+  it('says what started a transaction as the log does', () => {
+    const entry = (unit: string, ...inside: Lines[]) => {
+      const transaction = readTransaction(logOf(run(unit, inside)));
+      return `${en.t.entries[transaction.entry]} ${en.title(transaction)}`;
+    };
+    expect(entry('VF: /apex/OrderPage')).toBe('Visualforce page OrderPage');
+    expect(entry('apex://OrderController/ACTION$save')).toBe('Apex OrderController.save');
+    expect(entry('Cleanup')).toBe('Async job Cleanup');
+    expect(entry('Cleanup', 'METHOD_ENTRY|[1]|01p1|Cleanup.start(Database.BatchableContext)')).toBe('Batch Cleanup');
+  });
+
   it('calls the rules of the platform what Setup calls them, and keeps a name it does not know', () => {
     const platform = (name: string, words = en) =>
       words.nodeName({ kind: 'platform', name, remote: false }, 'queueable');
