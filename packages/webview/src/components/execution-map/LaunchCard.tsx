@@ -9,6 +9,17 @@ import { Name } from './Name';
 import { matchesQuery } from './search';
 import type { Words } from './words';
 
+/** What became of a launch: short for the card, and in full for its title. */
+function stateOf({ kind, launched, takenBack }: Launch, t: Words['t']['map']): [string, string] {
+  if (launched) {
+    return [t.openTransaction, t.openTransaction];
+  }
+  if (takenBack) {
+    return [t.takenBack, t.takenBackTitle];
+  }
+  return isLinkable(kind) ? [t.notLoaded, t.notLoaded] : [t.notLinked, t.notLinkedTitle];
+}
+
 export function LaunchCard({
   words,
   launch,
@@ -32,9 +43,8 @@ export function LaunchCard({
 }) {
   const t = words.t.map;
   const name = launchName(launch, words);
-  const linkable = isLinkable(launch.kind);
-  const state = launch.launched ? t.openTransaction : linkable ? t.notLoaded : t.notLinked;
-  const title = `${name}, ${linkable ? state : t.notLinkedTitle}`;
+  const [state, explained] = stateOf(launch, t);
+  const title = `${name}, ${explained}`;
   const style = { left: box.x, top: box.y, width: box.width, height: box.height };
   const className = cn('em-card em-card-launch', (apart || !matchesQuery(name, query)) && 'em-dim');
   const content = (

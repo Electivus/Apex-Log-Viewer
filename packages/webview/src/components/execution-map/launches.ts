@@ -8,6 +8,7 @@ export type Launch = Readonly<{
   kind: DispatchKind;
   name: string | null;
   count: number;
+  takenBack: boolean;
   launched: CycleEntry | null;
 }>;
 
@@ -19,7 +20,14 @@ export function buildLaunches(transaction: Transaction, map: ExecutionMap, child
   transaction.dispatches.forEach((dispatch, index) => {
     const launched = children.find(child => child.launched?.dispatch === index) ?? null;
     const from = map.cardOf[dispatch.span]!;
-    const id = JSON.stringify(['launch', from, dispatch.kind, dispatch.name, launched?.log.logId ?? null]);
+    const id = JSON.stringify([
+      'launch',
+      from,
+      dispatch.kind,
+      dispatch.name,
+      dispatch.takenBack,
+      launched?.log.logId ?? null
+    ]);
     const known = launches.get(id);
     launches.set(id, {
       id,
@@ -27,6 +35,7 @@ export function buildLaunches(transaction: Transaction, map: ExecutionMap, child
       kind: dispatch.kind,
       name: launched?.transaction.title ?? dispatch.name,
       count: (known?.count ?? 0) + 1,
+      takenBack: dispatch.takenBack,
       launched
     });
   });

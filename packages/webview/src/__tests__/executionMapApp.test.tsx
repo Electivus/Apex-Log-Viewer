@@ -530,6 +530,16 @@ describe('Execution Map App', () => {
     expect(within(details()).getByRole('heading', { name: 'Order_Enrichment' })).toBeInTheDocument();
   });
 
+  it('does not miss the log of a job that a fatal error undid', async () => {
+    const thrown = 'System.DmlException: no';
+    const main = logOf(run('Caller.run()', enqueue('LostJob'), failure(thrown), `FATAL_ERROR|${thrown}`));
+    const app = openApp({ main });
+    await app.init();
+    await app.nearby([], 0, true);
+    expect(screen.getByRole('button', { name: 'Cycle: 1' })).toBeInTheDocument();
+    expect(screen.getByTitle(/the fatal error undid this launch/)).toHaveTextContent(/LostJob.*did not start/);
+  });
+
   it('does not ask for the log of a batch job, which it cannot link', async () => {
     const app = openApp({ main: logOf(run('Caller.run()', startBatch)) });
     await app.init();

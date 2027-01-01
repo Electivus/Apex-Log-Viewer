@@ -63,6 +63,8 @@ export type ExecutionMapMessages = {
     notLoaded: string;
     notLinked: string;
     notLinkedTitle: string;
+    takenBack: string;
+    takenBackTitle: string;
     unnamedJob: string;
     unnamedFuture: string;
   };
@@ -309,6 +311,8 @@ export const executionMapEn: ExecutionMapMessages = {
     notLoaded: 'log not loaded',
     notLinked: 'logs not linked',
     notLinkedTitle: 'the map does not link batch and scheduled jobs to their logs',
+    takenBack: 'did not start',
+    takenBackTitle: 'the fatal error undid this launch, so the job did not start',
     unnamedJob: 'Job not named in the log',
     unnamedFuture: 'Method not named in the log'
   },

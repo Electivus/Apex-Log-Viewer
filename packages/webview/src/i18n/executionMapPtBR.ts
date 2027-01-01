@@ -133,6 +133,8 @@ export const executionMapPtBR: ExecutionMapMessages = {
     notLoaded: 'log não carregado',
     notLinked: 'logs não ligados',
     notLinkedTitle: 'o mapa não liga jobs batch e agendados aos logs deles',
+    takenBack: 'não iniciou',
+    takenBackTitle: 'o erro fatal desfez este disparo, então o job não iniciou',
     unnamedJob: 'Job não informado no log',
     unnamedFuture: 'Método não informado no log'
   },

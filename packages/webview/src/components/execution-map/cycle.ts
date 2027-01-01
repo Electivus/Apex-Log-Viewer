@@ -1,4 +1,11 @@
-import type { DispatchKind, EntryKind, PlacedTransaction, Transaction, TransactionLink } from '@alv/core/executionMap';
+import type {
+  Dispatch,
+  DispatchKind,
+  EntryKind,
+  PlacedTransaction,
+  Transaction,
+  TransactionLink
+} from '@alv/core/executionMap';
 import type { ExecutionMapLog } from '@alv/protocol/executionMapMessages';
 
 export type ReadLog = Readonly<{ log: ExecutionMapLog; transaction: Transaction }>;
@@ -61,10 +68,13 @@ export const countTransactions = ({ children }: CycleEntry): number =>
 /** The core links a log to the launch of these only. */
 export const isLinkable = (kind: DispatchKind) => kind !== 'batch' && kind !== 'scheduled';
 
+/** A launch that a transaction can have come from: not one that an error took back. */
+const canHaveStarted = ({ kind, takenBack }: Dispatch) => isLinkable(kind) && !takenBack;
+
 export const missingLaunches = ({ transaction, children }: CycleEntry): number =>
   children.reduce(
     (count, child) => count + missingLaunches(child),
-    transaction.dispatches.filter(({ kind }) => isLinkable(kind)).length - children.length
+    transaction.dispatches.filter(canHaveStarted).length - children.length
   );
 
 export function findInCycle(entry: CycleEntry, logId: string): CycleEntry | undefined {
