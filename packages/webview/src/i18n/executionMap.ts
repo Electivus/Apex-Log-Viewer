@@ -122,6 +122,7 @@ export type ExecutionMapMessages = {
     continued: string;
     stopped: string;
     ruleRejected: string;
+    namedRuleRejected: string;
     repeatedQuery: string;
     repeatedQueryBody: string;
     and: string;
@@ -382,6 +383,7 @@ export const executionMapEn: ExecutionMapMessages = {
     continued: 'The execution went on after the error.',
     stopped: 'The transaction stopped here.',
     ruleRejected: 'A validation rule rejected the record',
+    namedRuleRejected: 'Validation rule {rule} rejected the record',
     repeatedQuery: '{name} repeats the same query {count} times',
     repeatedQueryBody: 'They are {shares}.',
     and: ' and ',

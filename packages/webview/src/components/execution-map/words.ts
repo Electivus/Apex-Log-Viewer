@@ -1,4 +1,4 @@
-import type { EntryKind, Lens, MapNode, Metric, Transaction } from '@alv/core/executionMap';
+import type { EntryKind, Failure, Lens, MapNode, Metric, Transaction } from '@alv/core/executionMap';
 import type { ExecutionMapMessages, Plural } from '../../i18n/executionMap';
 import { fillTemplate } from '../../utils/customLogs/format';
 
@@ -89,6 +89,8 @@ export function createWords(locale: string, t: ExecutionMapMessages) {
     metric,
     shareOfUse: (ratio: number) => fillTemplate(t.map.shareOfUse, { percent: share(ratio) }),
     inferred: (lens: Lens, value: number) => fillTemplate(t.map.inferred, { value: amount(lens, value) }),
-    errors: (value: number) => plural(t.errors, value)
+    errors: (value: number) => plural(t.errors, value),
+    errorText: ({ text, rule }: Pick<Failure, 'text' | 'rule'>) =>
+      text ?? (rule === null ? t.findings.ruleRejected : fillTemplate(t.findings.namedRuleRejected, { rule }))
   };
 }

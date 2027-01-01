@@ -27,7 +27,7 @@ export function findingText(finding: Finding, transaction: Transaction, words: W
   switch (finding.kind) {
     case 'error':
       return {
-        title: finding.text?.replace(/^System\./, '') ?? t.ruleRejected,
+        title: words.errorText(finding).replace(/^System\./, ''),
         body: [
           finding.count === 1
             ? fill(t.thrownIn, { name })

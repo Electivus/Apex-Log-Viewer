@@ -186,6 +186,21 @@ describe('Execution Map App', () => {
     expect(card(/^Order,/)).toHaveAccessibleName(/written once/);
   });
 
+  it('names the validation rule that rejected a record', async () => {
+    const unit = 'Validation:Account:001';
+    const reject = (rule: string) => [`VALIDATION_RULE|03d1|${rule}`, 'VALIDATION_FAIL'];
+    const rules = [`CODE_UNIT_STARTED|[EXTERNAL]|${unit}`, reject('Has_Owner'), reject('Has_Date')];
+    const log = logOf(run('Caller.run()', write('Update', 'Account', 1, rules, `CODE_UNIT_FINISHED|${unit}`)));
+    await openApp({ main: log }).init();
+    expect(details()).toHaveTextContent('Validation rule Has_Owner rejected the record');
+    fireEvent.click(within(details()).getByRole('button', { name: /Has_Date/ }));
+    const banners = [...details().querySelectorAll('.log-failure-banner')].map(banner => banner.textContent);
+    expect(banners).toEqual([
+      'Validation rule Has_Owner rejected the record',
+      'Validation rule Has_Date rejected the record'
+    ]);
+  });
+
   it('marks the matches of a search and counts them', async () => {
     await openApp({ main }).init();
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'handler' } });

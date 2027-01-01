@@ -207,6 +207,7 @@ export const executionMapPtBR: ExecutionMapMessages = {
     continued: 'A execução seguiu depois do erro.',
     stopped: 'A transação parou aqui.',
     ruleRejected: 'Uma regra de validação rejeitou o registro',
+    namedRuleRejected: 'A regra de validação {rule} rejeitou o registro',
     repeatedQuery: '{name} repete a mesma consulta {count} vezes',
     repeatedQueryBody: 'São {shares}.',
     and: ' e ',

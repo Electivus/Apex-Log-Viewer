@@ -183,7 +183,7 @@ export function Inspector(props: InspectorProps) {
   const callees = map.edges.filter(({ from }) => from === card.node).sort((a, b) => b.total[lens] - a.total[lens]);
   const errors = new Map<string, number>();
   for (const error of card.errors) {
-    const text = transaction.errors[error]!.text ?? words.t.findings.ruleRejected;
+    const text = words.errorText(transaction.errors[error]!);
     errors.set(text, (errors.get(text) ?? 0) + 1);
   }
   return (
