@@ -2,7 +2,14 @@ import { LENSES, type Finding, type Lens, type Transaction } from '@alv/core/exe
 import { fillTemplate } from '../../utils/customLogs/format';
 import type { Words } from './words';
 
-export type FindingTarget = Readonly<{ node?: number; lens?: Lens; account?: number }>;
+export type FindingTarget = Readonly<{
+  /** The component, for one that has a card of its own. */
+  node?: number;
+  /** The visit, for one that can be part of several cards. */
+  span?: number;
+  lens?: Lens;
+  account?: number;
+}>;
 
 export type FindingText = Readonly<{
   title: string;
@@ -30,7 +37,7 @@ export function findingText(finding: Finding, transaction: Transaction, words: W
           .filter(Boolean)
           .join(' '),
         query: null,
-        target: { node: finding.node }
+        target: { span: finding.span }
       };
     case 'repeatedQuery': {
       const shares = finding.shares.map(({ account, count, used }) => {
@@ -47,7 +54,7 @@ export function findingText(finding: Finding, transaction: Transaction, words: W
           .filter(Boolean)
           .join(' '),
         query: finding.query,
-        target: { node: finding.node, lens: 'soql', account: finding.account }
+        target: { span: finding.span, lens: 'soql', account: finding.account }
       };
     }
     case 'repeatedProcedure':

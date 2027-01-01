@@ -387,6 +387,7 @@ describe('execution map findings', () => {
       severity: 'high',
       kind: 'repeatedQuery',
       node: soql('PricingService'),
+      span: 7,
       query: 'SELECT Id FROM Discount__c',
       count: 27,
       valuesVary: true,
@@ -400,7 +401,7 @@ describe('execution map findings', () => {
       title: 'PricingService repeats the same query 27 times',
       body: 'They are 2 of the 86 SOQL of the org code and 25 of the 30 SOQL of package FSL. Only the values change.',
       query: 'SELECT Id FROM Discount__c',
-      target: { node: soql('PricingService'), lens: 'soql', account: 1 }
+      target: { span: 7, lens: 'soql', account: 1 }
     });
     expect(text(finding, pt).body).toBe(
       'São 2 das 86 SOQL do código da org e 25 das 30 SOQL do pacote FSL. Só mudam os valores.'
@@ -408,7 +409,14 @@ describe('execution map findings', () => {
   });
 
   it('says what came after an error, and nothing when the log does not say', () => {
-    const error = { severity: 'high', kind: 'error', node: soql('Account'), text: 'System.LimitException: x' } as const;
+    const error = {
+      severity: 'high',
+      kind: 'error',
+      node: soql('Account'),
+      span: 0,
+      text: 'System.LimitException: x',
+      rule: null
+    } as const;
     expect(text({ ...error, count: 1, aftermath: 'stopped' })).toMatchObject({
       title: 'LimitException: x',
       body: 'Thrown in Account. The transaction stopped here.'

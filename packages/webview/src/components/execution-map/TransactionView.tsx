@@ -124,8 +124,8 @@ export function TransactionView(props: TransactionViewProps) {
     if (target.account !== undefined) {
       setAccount(target.account);
     }
-    if (target.node !== undefined) {
-      const span = transaction.spans.findIndex(({ node }) => node === target.node);
+    const span = target.span ?? transaction.spans.findIndex(({ node }) => node === target.node);
+    if (span >= 0) {
       setChosen(map.cardOf[span] ?? null);
     }
   };

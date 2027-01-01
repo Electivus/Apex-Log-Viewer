@@ -15,9 +15,12 @@ import {
   method,
   orderActivation as main,
   provisioningJob as job,
+  queries,
   run,
   startBatch,
-  write
+  trigger,
+  write,
+  type Lines
 } from './executionMapTestKit';
 
 const START = 1_800_000_000_000;
@@ -133,6 +136,22 @@ describe('Execution Map App', () => {
     await openApp({ main }).init();
     fireEvent.click(within(details()).getByRole('button', { name: /LimitException/ }));
     expect(within(details()).getByRole('heading', { name: 'Account' })).toBeInTheDocument();
+  });
+
+  it('opens the card that has the error, and not another one that the class is part of', async () => {
+    const check = (...inside: Lines[]) => method('Util.check', inside);
+    const save = (object: string, ...inside: Lines[]) =>
+      write('Update', object, 1, trigger(object, 'AfterUpdate', check(inside)));
+    const log = logOf(
+      run('Caller.run()', check(), save('Account', failure('System.X: boom')), save('Case', queries(5)))
+    );
+    await openApp({ main: log }).init();
+    fireEvent.click(within(details()).getByRole('button', { name: /boom/ }));
+    expect(within(details()).getByRole('heading', { name: 'Account' })).toBeInTheDocument();
+    expect(details()).toHaveTextContent('System.X: boom');
+    click('Back to the findings');
+    fireEvent.click(within(details()).getByRole('button', { name: /repeats the same query/ }));
+    expect(within(details()).getByRole('heading', { name: 'Case' })).toBeInTheDocument();
   });
 
   it('marks the matches of a search and counts them', async () => {
