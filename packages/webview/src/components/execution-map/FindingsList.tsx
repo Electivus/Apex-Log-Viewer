@@ -42,7 +42,7 @@ export function FindingsList({
               <span className="flex min-w-0 flex-col gap-0.5 [overflow-wrap:anywhere]">
                 <span className="font-semibold leading-tight">{title}</span>
                 <span className="text-xs text-muted-foreground">{body}</span>
-                {query ? <code className="line-clamp-2 font-mono text-[11px]">{query}</code> : null}
+                {query ? <code className="line-clamp-2 whitespace-pre-wrap font-mono text-[11px]">{query}</code> : null}
               </span>
             </>
           );

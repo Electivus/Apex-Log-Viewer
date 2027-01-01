@@ -164,7 +164,9 @@ function Details({ words, transaction, map, card }: Pick<InspectorProps, 'words'
                 <span className="font-semibold text-foreground">{`${words.whole(detail.count)}×`}</span>
                 <span className="text-right">{detailNotes(detail, transaction, words)}</span>
               </span>
-              <code className="block font-mono text-xs [overflow-wrap:anywhere]">{detail.label ?? t.noText}</code>
+              <code className="block whitespace-pre-wrap font-mono text-xs [overflow-wrap:anywhere]">
+                {detail.label ?? t.noText}
+              </code>
               {detail.node === card.node ? null : (
                 <span className="text-xs text-muted-foreground">{words.nameOf(transaction, detail.node)}</span>
               )}

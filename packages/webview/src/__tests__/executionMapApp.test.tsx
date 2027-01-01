@@ -175,6 +175,23 @@ describe('Execution Map App', () => {
     expect(within(details()).getByText('SOQL queries').closest('details')).toHaveTextContent(/^SOQL queries 2020×/);
   });
 
+  it('shows the spaces that tell two queries apart', async () => {
+    const texts = ['a b', 'a  b'].map(value => `SELECT Id FROM Case WHERE Subject = '${value}'`);
+    await openApp({ main: logOf(run('Caller.run()', queries(3, texts[1]), queries(2, texts[0]))) }).init();
+    const codes = () => [...details().querySelectorAll('code')];
+    expect(codes().map(code => code.textContent)).toEqual([texts[1]]);
+    expect(codes()[0]).toHaveClass('whitespace-pre-wrap');
+    fireEvent.click(card(/^Caller/));
+    expect(
+      codes()
+        .slice(0, 2)
+        .map(code => code.textContent)
+    ).toEqual([texts[1], texts[0]]);
+    codes()
+      .slice(0, 2)
+      .forEach(code => expect(code).toHaveClass('whitespace-pre-wrap'));
+  });
+
   it('counts a save whose automation runs in several visits as one write', async () => {
     const save = [
       trigger('Order', 'BeforeUpdate'),
