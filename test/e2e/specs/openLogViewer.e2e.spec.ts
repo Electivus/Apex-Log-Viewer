@@ -3,7 +3,10 @@ import { runCommandWhenAvailable } from '../utils/commandPalette';
 import { closeQuickInputIfOpen, dismissAllNotifications } from '../utils/notifications';
 import { clickInWebview, webviewWith } from '../utils/webviews';
 
-test('searches a gitignored Apex log body and opens it in the Log Viewer panel', async ({ vscodePage, seededLog }) => {
+test('searches a gitignored Apex log body and opens it in the Log Viewer panel and the Execution Map', async ({
+  vscodePage,
+  seededLog
+}) => {
   // Activate the extension by running a contributed command.
   // (The command will be updated to ensure the Logs view is visible.)
   await runCommandWhenAvailable(vscodePage, 'Electivus Apex Logs: Refresh Logs', { timeoutMs: 90_000 });
@@ -38,4 +41,8 @@ test('searches a gitignored Apex log body and opens it in the Log Viewer panel',
   await viewerSearchInput.waitFor({ state: 'visible', timeout: 60_000 });
   await viewerSearchInput.fill(seededLog.marker);
   await expect(viewerFrame.locator(`text=${seededLog.marker}`).first()).toBeVisible({ timeout: 60_000 });
+
+  await clickInWebview(viewerFrame.getByRole('button', { name: 'Execution Map' }));
+  const mapFrame = webviewWith(vscodePage, 'execution-map');
+  await expect(mapFrame.locator('[data-card]').first()).toBeVisible({ timeout: 60_000 });
 });
