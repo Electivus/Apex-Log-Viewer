@@ -367,6 +367,31 @@ test('an error that code catches, logs and throws again did not let the executio
   assert.deepEqual(aftermath(caught, logger), ['unknown'], 'the trigger stopped, and its caller went on');
 });
 
+test('an exception is one error while it goes up, and another one in each call that fails', () => {
+  const text = 'System.X: x';
+  const thrown = (line: number | string) => `EXCEPTION_THROWN|[${line}]|${text}`;
+  const fatal = `FATAL_ERROR|${text}`;
+  const call = (name: string, ...inside: Lines[]) => [
+    `METHOD_ENTRY|[2]|01p5|${name}()`,
+    inside,
+    `METHOD_EXIT|[2]|01p5|${name}()`
+  ];
+  const errorsOf = (...steps: Lines[]) => {
+    const tx = caller(...steps);
+    const visits = new Set(tx.errors.map(({ span }) => span));
+    return [tx.errors.length, visits.size, findingsOf(tx, 'error').map(({ count }) => count)];
+  };
+  const work = call('Worker.run', thrown(5));
+  const logger = call('Logger.error');
+  assert.deepEqual(errorsOf(work, work), [2, 2, [2]], 'each call fails on its own');
+  const noExit = ['METHOD_ENTRY|[2]|01p5|Worker.run()', thrown(5)];
+  assert.deepEqual(errorsOf(noExit, noExit)[0], 2, 'a call that fails can have no exit line');
+  assert.deepEqual(errorsOf(work, logger, thrown(8), fatal, fatal), [1, 1, [1]], 'caught, logged and thrown again');
+  assert.deepEqual(errorsOf(work, thrown('EXTERNAL'), thrown('EXTERNAL')), [1, 1, [1]], 'the platform says it again');
+  assert.deepEqual(errorsOf(work, thrown(8), work, thrown(8)), [2, 2, [2]], 'two calls, each thrown again');
+  assert.deepEqual(errorsOf(thrown(5), thrown(5), fatal), [1, 1, [1]], 'nothing tells two in one visit apart');
+});
+
 test('each record that a validation rule rejects is an error of that rule', () => {
   const rejects = (rule: string) => [`VALIDATION_RULE|03d1|${rule}`, 'VALIDATION_FAIL'];
   const validation = (object: string, ...rules: Lines[]) => [

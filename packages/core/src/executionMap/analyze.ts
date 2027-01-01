@@ -567,7 +567,6 @@ class Analyzer {
     return { ...visit, burnsCpu: false };
   }
 
-  /** The same exception shows up again as it goes up the stack, so a repeat right after counts once. */
   #failure(id: number, name: EventName, span: number, at: number): void {
     const fatal = name === 'FATAL_ERROR';
     if (fatal) {
@@ -580,11 +579,20 @@ class Analyzer {
       this.#rule = null;
     }
     const previous = this.#errors[this.#errors.length - 1];
-    if (!isRule && previous?.text === text && id - previous.event < ERROR_REPEATS_WITHIN_EVENTS) {
+    if (!isRule && previous?.text === text && this.#goesOnUp(previous.event, id)) {
       this.#errors[this.#errors.length - 1] = { ...previous, lastAt: at, fatal: previous.fatal || fatal };
       return;
     }
     this.#errors.push({ event: id, at, lastAt: at, text, rule, span, fatal });
+  }
+
+  /**
+   * Event `id` is exception `thrown` again, on its way up the stack or thrown by the code that caught it. That code was
+   * already running, so a visit that started later failed on its own. Two errors of the same visit can be either, and then
+   * count as one: the visit is marked anyway, and only the count can be low.
+   */
+  #goesOnUp(thrown: number, id: number): boolean {
+    return id - thrown < ERROR_REPEATS_WITHIN_EVENTS && this.#log.row(id).parent < thrown;
   }
 
   /**
