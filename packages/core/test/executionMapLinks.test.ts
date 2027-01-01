@@ -267,6 +267,21 @@ test('a package launches only its own jobs', () => {
   );
 });
 
+test('a job of a package goes by its name with the namespace', () => {
+  const launcher = (clock: string, name: string) => at(clock, queued(0, 'FSL'), made(name), launch());
+  const first = launcher('16:00:00.1', 'FSL.First');
+  const second = launcher('16:00:00.2', 'FSL.Second');
+  assert.deepEqual(
+    first.dispatches.map(({ kind, name }) => [kind, name]),
+    [['queueable', 'FSL.First']]
+  );
+  assert.deepEqual(launchers(first, job('FSL.First')), [null, 0]);
+  assert.deepEqual(launchers(first, job('FSL.First.Part')), [null, 0], 'an inner class');
+  assert.deepEqual(launchers(first, job('FSL.Second')), [null, null]);
+  const [early, late] = [at('16:00:05.0', unit('FSL.Second')), at('16:00:06.0', unit('FSL.First'))];
+  assert.deepEqual(launchers(first, second, early, late), [null, null, 1, 0], 'each job keeps its launcher');
+});
+
 function launching(fraction: number, runs: string, launches: readonly string[]): Transaction {
   const handler = 'FutureHandler - state load';
   const start = runs === FUTURE ? [unit(handler), `CODE_UNIT_FINISHED|${handler}`, unit('Notice.send()')] : unit(runs);

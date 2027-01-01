@@ -48,7 +48,9 @@ export function linkTransactions(transactions: readonly PlacedTransaction[]): Tr
       if (othersFit) {
         unsure.add(place);
       }
-      const group = JSON.stringify([kind, launchedName(transaction, kind), transaction.userId, launch.matchedBy]);
+      const named = transactions[launch.transaction]!.transaction.dispatches[launch.dispatch]!.name;
+      const name = named ?? launchedNames(transaction, kind)[0];
+      const group = JSON.stringify([kind, name, transaction.userId, launch.matchedBy]);
       const before = alike.get(group) ?? [];
       alike.set(group, before);
       putInOrder(launches, before, place);
@@ -119,7 +121,8 @@ function findLaunch(
   launches: Launches
 ): { launch: Launch; othersFit: boolean } | null {
   const { transaction, startedAt } = transactions[launched]!;
-  const name = launchedName(transaction, kind);
+  const names = launchedNames(transaction, kind);
+  const isOurs = (name: string | null) => name !== null && names.includes(name);
   const taken = new Set(Array.from(launches.values(), launch => key(launch.transaction, launch.dispatch)));
   const best: (Launch | undefined)[] = [];
   const fits = { name: new Set<number>(), time: new Set<number>() };
@@ -128,15 +131,15 @@ function findLaunch(
     if ((kind !== 'event' && ranAsAnother(from.transaction, transaction)) || comesFrom(launches, place, launched)) {
       continue;
     }
-    const madeIt = kind === 'queueable' && from.transaction.nodes.some(node => node.name === name);
+    const madeIt = kind === 'queueable' && from.transaction.nodes.some(node => isOurs(node.name));
     from.transaction.dispatches.forEach((dispatch, at) => {
       const ready = readyAt(from, dispatch);
       const isInTime = ready < startedAt + CLOCK_ERROR && startedAt - ready <= LONGEST_WAIT;
       if (dispatch.kind !== kind || !isInTime) {
         return;
       }
-      const isNamed = dispatch.name === name;
-      if (!isNamed && !canBeUnnamed(dispatch, from.transaction, name)) {
+      const isNamed = isOurs(dispatch.name);
+      if (!isNamed && !canBeUnnamed(dispatch, from.transaction, names[0])) {
         return;
       }
       const matchedBy = isNamed ? 'name' : 'time';
@@ -165,12 +168,14 @@ function canBeUnnamed({ kind, name, account }: Dispatch, { accounts }: Transacti
   return name === null && (kind !== 'queueable' || account === ORG || accounts[account]!.name === launched);
 }
 
-function launchedName({ spans, nodes, title }: Transaction, kind: DispatchKind): string {
+/** What a launch can call the transaction: its class with no inner one, which in a package follows the namespace. */
+function launchedNames({ spans, nodes, title }: Transaction, kind: DispatchKind): [string, ...string[]] {
   if (kind === 'event') {
     const first = spans[1];
-    return objectKey((first && nodes[first.node]!.name) ?? '');
+    return [objectKey((first && nodes[first.node]!.name) ?? '')];
   }
-  return title?.split('.', 1)[0] ?? '';
+  const [first = '', second] = (title ?? '').split('.');
+  return second === undefined ? [first] : [first, `${first}.${second}`];
 }
 
 /** A job runs as the user who launched it. */
