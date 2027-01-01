@@ -54,10 +54,12 @@ export class Namespaces {
       return null;
     }
     const first = signature.slice(0, dot);
-    if (this.#known.has(first)) {
+    const count = dots(open < 0 ? signature : signature.slice(0, open));
+    // `Outer.load(` is a class and its method, even when a unit `Outer.Inner` made `Outer` look like a namespace.
+    if (this.#known.has(first) && (count > 1 || open < 0)) {
       return first;
     }
-    switch (dots(open < 0 ? signature : signature.slice(0, open))) {
+    switch (count) {
       case 3:
         return this.#state(first);
       case 1:

@@ -383,6 +383,21 @@ test('a name that is only the namespace is the name of the class', () => {
   assert.deepEqual(kinds(tx, 'apex'), ['Caller', 'FSL.Engine', 'FSL']);
 });
 
+test('a job of an inner class does not split the class around it', () => {
+  const run = (method: string, ...inside: Lines[]) => [
+    `METHOD_ENTRY|[2]|01p1|${method}`,
+    inside,
+    `METHOD_EXIT|[2]|01p1|${method}`
+  ];
+  const tx = read(
+    ['EXECUTION_STARTED', 'CODE_UNIT_STARTED|[EXTERNAL]|01p1|Outer.Inner'],
+    run('Outer.Inner.execute(System.QueueableContext)', run('Outer.load()', SELECT), run('Outer.store()', SELECT)),
+    ['CODE_UNIT_FINISHED|Outer.Inner', 'EXECUTION_FINISHED']
+  );
+  assert.deepEqual(kinds(tx, 'apex'), ['Outer.Inner', 'Outer']);
+  assert.deepEqual(used(tx), [['Outer', 2, 0]]);
+});
+
 test('a class whose name is one letter longer than a package is not of the package', () => {
   const tx = caller(
     'ENTERING_MANAGED_PKG|FSL',
