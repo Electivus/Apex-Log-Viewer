@@ -165,6 +165,17 @@ describe('Execution Map App', () => {
     expect(within(details()).getByText('SOQL queries').closest('details')).toHaveTextContent(/^SOQL queries 2020×/);
   });
 
+  it('counts a save whose automation runs in several visits as one write', async () => {
+    const save = [
+      trigger('Order', 'BeforeUpdate'),
+      trigger('Account', 'AfterUpdate'),
+      trigger('Order', 'AfterUpdate'),
+      trigger('Account', 'AfterInsert')
+    ];
+    await openApp({ main: logOf(run('Caller.run()', save)) }).init();
+    expect(card(/^Order,/)).toHaveAccessibleName(/written once/);
+  });
+
   it('marks the matches of a search and counts them', async () => {
     await openApp({ main }).init();
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'handler' } });

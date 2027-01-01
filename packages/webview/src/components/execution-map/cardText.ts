@@ -25,7 +25,7 @@ export function visitsText(card: MapCard, node: MapNode, transaction: Transactio
     case 'entry':
       return entries[transaction.entry];
     case 'object':
-      return words.plural(map.written, card.parts.find(part => part.node === card.node)!.calls);
+      return words.plural(map.written, card.writes);
     case 'ip':
       return words.plural(map.runs, card.runs.length);
     default:
