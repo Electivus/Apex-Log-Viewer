@@ -155,6 +155,15 @@ test('an object has the longest of its names', () => {
   assert.deepEqual(kinds(tx, 'object'), ['Job__c']);
 });
 
+test('a standard object and a custom one with the same name are two objects', () => {
+  const tx = caller(save('Account', trigger('Account')), save('Account__c', trigger('Account')), trigger('Account'));
+  assert.deepEqual(kinds(tx, 'object'), ['Account', 'Account__c']);
+  const objectsOfTriggers = tx.spans
+    .filter(({ node }) => tx.nodes[node]!.kind === 'trigger')
+    .map(({ parent }) => tx.nodes[tx.spans[parent!]!.node]!.name);
+  assert.deepEqual(objectsOfTriggers, ['Account', 'Account__c', 'Account'], 'a trigger does not say the suffix');
+});
+
 test('an exit line that closes a method further out ends what is inside it', () => {
   const inner = 'METHOD_ENTRY|[3]|01p3|Reader.read()';
   assert.deepEqual(used(caller(NEXT.replace('[2]', '[x]'), inner, NEXT_END, SELECT)), [['Caller', 1, 0]]);

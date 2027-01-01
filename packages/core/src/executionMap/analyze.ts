@@ -290,9 +290,10 @@ class Analyzer {
   }
 
   #entity(name: string, at: number): number {
-    const node = this.#components.node('object', name);
     const top = this.#top;
-    if (this.#components.spans[top.span]!.node === node) {
+    const running = this.#components.spans[top.span]!.node;
+    const node = this.#components.objectOfUnit(name, running);
+    if (running === node) {
       return top.span;
     }
     if (top.implied?.node !== node) {
@@ -498,7 +499,7 @@ class Analyzer {
     const label = operation === null ? object : `${operation} ${object}`;
     const detail = this.#detail(id, span, 'dml', label, undefined, rows);
     this.#ledger.consume(id, span, this.#clock, detail, usage);
-    const visit = this.#enter(span, this.#components.node('object', object), row.startNs, { label: operation });
+    const visit = this.#enter(span, this.#components.object(object), row.startNs, { label: operation });
     this.#detail(id, visit.span, 'received', operation, undefined, rows);
     this.#components.spans[visit.span]!.rowsIn = row.rows;
     if (object.endsWith('__e')) {

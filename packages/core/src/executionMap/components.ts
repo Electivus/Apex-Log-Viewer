@@ -48,19 +48,66 @@ export class Components {
   readonly spans: DraftSpan[] = [];
   readonly details: DraftDetail[][] = [];
   readonly #nodeIds = new Map<string, number>();
+  /** The objects whose names differ only in the suffix. */
+  readonly #objects = new Map<string, number[]>();
+  /** The objects that only a code unit named, maybe without the suffix. */
+  readonly #shortNamed = new Set<number>();
   readonly #detailIds: Map<string, DraftDetail>[] = [];
 
-  node(kind: NodeKind, name: string | null): number {
-    const key = `${kind}:${kind === 'object' ? objectKey(name ?? '') : (name ?? '')}`;
+  node(kind: Exclude<NodeKind, 'object'>, name: string | null): number {
+    const key = `${kind}:${name ?? ''}`;
     const known = this.#nodeIds.get(key);
     if (known !== undefined) {
-      const node = this.nodes[known]!;
-      if (name !== null && name.length > (node.name?.length ?? 0)) {
-        node.name = name;
-      }
       return known;
     }
-    this.#nodeIds.set(key, this.nodes.length);
+    const id = this.#add(kind, name);
+    this.#nodeIds.set(key, id);
+    return id;
+  }
+
+  /** The object that a DML names. */
+  object(name: string): number {
+    const alike = this.#alike(name);
+    const id =
+      alike.find(other => this.nodes[other]!.name === name) ??
+      alike.find(other => this.#shortNamed.has(other)) ??
+      this.#addObject(name, alike);
+    this.nodes[id]!.name = name;
+    this.#shortNamed.delete(id);
+    return id;
+  }
+
+  /** The object that a code unit names, maybe without the suffix, while `running` runs. */
+  objectOfUnit(name: string, running: number): number {
+    if (objectKey(name) !== name) {
+      return this.object(name);
+    }
+    const alike = this.#alike(name);
+    const known = alike.includes(running)
+      ? running
+      : (alike.find(other => this.nodes[other]!.name === name) ?? alike[0]);
+    if (known !== undefined) {
+      return known;
+    }
+    const id = this.#addObject(name, alike);
+    this.#shortNamed.add(id);
+    return id;
+  }
+
+  #alike(name: string): number[] {
+    const key = objectKey(name);
+    const alike = this.#objects.get(key) ?? [];
+    this.#objects.set(key, alike);
+    return alike;
+  }
+
+  #addObject(name: string, alike: number[]): number {
+    const id = this.#add('object', name);
+    alike.push(id);
+    return id;
+  }
+
+  #add(kind: NodeKind, name: string | null): number {
     this.details.push([]);
     this.#detailIds.push(new Map());
     return this.nodes.push({ kind, name, remote: false }) - 1;
