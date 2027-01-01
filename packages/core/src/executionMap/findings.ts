@@ -158,9 +158,12 @@ function limits({ accounts, errors: all }: Transaction): Of<'limit'>[] {
   const saysIt = (metric: Metric, account: number) =>
     all.some(({ text }) => {
       const at = text?.indexOf(LIMIT_ERRORS[metric]) ?? -1;
+      if (text === null || at < 0) {
+        return false;
+      }
       // The error of a package has its namespace right before, as `System.LimitException: FSL:Too many SOQL queries: 101`.
-      const named = accounts.findIndex(({ name }) => name !== null && text!.slice(0, at).endsWith(`${name}:`));
-      return at >= 0 && (metric === 'cpu' || Math.max(named, ORG) === account);
+      const named = accounts.findIndex(({ name }) => name !== null && text.slice(0, at).endsWith(`${name}:`));
+      return metric === 'cpu' || Math.max(named, ORG) === account;
     });
   return accounts.flatMap((of, account) =>
     METRICS.filter(metric => account === ORG || metric !== 'cpu').flatMap((metric): Of<'limit'>[] => {

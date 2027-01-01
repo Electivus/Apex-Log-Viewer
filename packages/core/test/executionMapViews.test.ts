@@ -456,6 +456,9 @@ test('a limit is a finding from 60 percent on', () => {
   assert.deepEqual(found(VISIT), [[FSL, 'soql', 65, 100]]);
   const cpu = [block('FSL', { 'Maximum CPU time': 7 }), total('Maximum CPU time', 40_000)];
   assert.deepEqual(found(logOf([CALLER, cpu, CALLER_END])), [[0, 'cpu', 40_000, 50_000]], 'one limit, one finding');
+  const passed = [block('FSL', { 'Maximum CPU time': 7 }), total('Maximum CPU time', 50_001)];
+  const noMessage = logOf([CALLER, 'VALIDATION_FAIL', passed, CALLER_END]);
+  assert.deepEqual(found(noMessage), [[0, 'cpu', 50_001, 50_000]], 'an error with no message says nothing of a limit');
 });
 
 test('a limit that was passed is a finding when no error says it', () => {
