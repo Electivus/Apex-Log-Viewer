@@ -20,7 +20,7 @@ import {
   procedureInDebug,
   triggerUnit
 } from './recognize.js';
-import { afterPrefix, collapseSpaces, objectKey, withoutLastWord } from './text.js';
+import { afterPrefix, objectKey, withoutLastWord, withoutLayout } from './text.js';
 
 export type Analysis = Readonly<{
   title: string | null;
@@ -489,7 +489,7 @@ class Analyzer {
   }
 
   #query(id: number, row: Row, span: number): void {
-    const text = collapseSpaces(this.#log.text(id));
+    const text = withoutLayout(this.#log.text(id));
     const usage = lineUsage(this.#log, id);
     const detail = this.#detail(id, span, 'soql', text, undefined, row.rows ?? 0);
     if (usage === null) {

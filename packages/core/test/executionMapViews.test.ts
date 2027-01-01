@@ -753,6 +753,23 @@ test('queries that differ only in their values are one repeated query', () => {
   assert.equal(findingsOf(often, 'repeatedQuery')[0]!.severity, 'high');
 });
 
+test('only the spaces outside the quotes of a query are layout', () => {
+  const queriesOf = (...queries: string[]) => {
+    const tx = caller(queries.map(text => query(1, text)));
+    const ran = tx.details.flat().filter(({ kind }) => kind === 'soql');
+    return [ran.map(({ label, count }) => [label, count]), findingsOf(tx, 'repeatedQuery').map(of => of.valuesVary)];
+  };
+  const named = (value: string) => `SELECT Id FROM Account WHERE Name = '${value}' LIMIT 1`;
+  const values = ['a b', 'a  b', 'a\tb', "it\\'s  b", "it\\'s b"];
+  assert.deepEqual(queriesOf(...values.map(named)), [values.map(value => [named(value), 1]), [true]]);
+  const laidOut = "SELECT Id\n  FROM Account\n  WHERE Name = 'a  b'\tLIMIT 1";
+  assert.deepEqual(queriesOf(laidOut, ...Array<string>(4).fill(named('a  b'))), [[[named('a  b'), 5]], [false]]);
+
+  const left = 'SELECT Id FROM Account WHERE Name = ';
+  const cut = readTransaction(logOf([CALLER, `SOQL_EXECUTE_BEGIN|[1]|Aggregations:0|${left}\n 'a  b`]).trimEnd());
+  assert.ok(cut.details.flat().some(({ label }) => label === `${left}'a  b`));
+});
+
 test('only a value is left out when two queries are compared', () => {
   const amount = 'SELECT Id FROM Opportunity WHERE Amount ';
   const numbered = (prefix: string) => [1, 2, 3, 4, 5].map(i => prefix + i);

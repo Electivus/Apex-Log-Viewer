@@ -13,14 +13,28 @@ export function endOfQuoted(text: string, open: number): number {
   return text.length;
 }
 
-export function withoutStrings(query: string): string {
+function rewrite(query: string, outside: (text: string) => string, quoted: (text: string) => string): string {
   let out = '';
   let from = 0;
   for (let open = query.indexOf("'"); open >= 0; open = query.indexOf("'", from)) {
-    out += `${query.slice(from, open)}''`;
+    out += outside(query.slice(from, open));
     from = endOfQuoted(query, open);
+    out += quoted(query.slice(open, from));
   }
-  return out + query.slice(from);
+  return out + outside(query.slice(from));
+}
+
+export function withoutStrings(query: string): string {
+  return rewrite(
+    query,
+    text => text,
+    () => "''"
+  );
+}
+
+/** The query on one line. The spaces inside quotes stay, as they are part of a value. */
+export function withoutLayout(query: string): string {
+  return rewrite(query, collapseSpaces, text => text);
 }
 
 /** `Provisioning_Request__c` and the suffix-less name code units use are the same object. */

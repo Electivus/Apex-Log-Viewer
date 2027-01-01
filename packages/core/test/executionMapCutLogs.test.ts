@@ -362,7 +362,7 @@ test('a line of text that looks like a cut event is text', () => {
     assert.deepEqual([tx.truncated, logged(tx)], [false, [1, 3, 1, 3, 0]], text);
   }
   const tx = caller(`${QUERY}SELECT Id FROM Account WHERE Name IN ('\nitem (1)|\n')`);
-  assert.equal(labels(tx).at(-1), "SELECT Id FROM Account WHERE Name IN (' item (1)| ')");
+  assert.equal(labels(tx).at(-1), "SELECT Id FROM Account WHERE Name IN ('\nitem (1)|\n')");
   assert.equal(tx.truncated, false);
 });
 
