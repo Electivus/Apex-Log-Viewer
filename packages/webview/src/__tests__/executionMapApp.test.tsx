@@ -154,6 +154,17 @@ describe('Execution Map App', () => {
     expect(within(details()).getByRole('heading', { name: 'Case' })).toBeInTheDocument();
   });
 
+  it('details what a shared class did in the chosen card only', async () => {
+    const find = (count: number) => method('Selector.find', queries(count));
+    const save = (object: string, count: number) =>
+      write('Update', object, 1, trigger(object, 'AfterUpdate', find(count)));
+    await openApp({ main: logOf(run('Caller.run()', find(1), save('Account', 20), save('Contact', 2))) }).init();
+    fireEvent.click(card(/^Contact, Object, SOQL 2,/));
+    expect(within(details()).getByText('SOQL queries').closest('details')).toHaveTextContent(/^SOQL queries 22×/);
+    fireEvent.click(card(/^Account, Object, SOQL 20,/));
+    expect(within(details()).getByText('SOQL queries').closest('details')).toHaveTextContent(/^SOQL queries 2020×/);
+  });
+
   it('marks the matches of a search and counts them', async () => {
     await openApp({ main }).init();
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'handler' } });

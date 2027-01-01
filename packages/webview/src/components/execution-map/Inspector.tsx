@@ -1,8 +1,9 @@
 import React from 'react';
 import { ArrowLeft } from 'lucide-react';
 import {
+  cardDetails,
   LENSES,
-  type Detail,
+  type CardDetail,
   type DetailKind,
   type ExecutionMap,
   type Lens,
@@ -121,7 +122,11 @@ function Calls({
   );
 }
 
-function detailNotes({ rows, time, note, packaged, count }: Detail, transaction: Transaction, words: Words): string {
+function detailNotes(
+  { rows, time, note, packaged, count }: CardDetail,
+  transaction: Transaction,
+  words: Words
+): string {
   const t = words.t.inspector;
   return [
     rows > 0 && words.plural(t.rows, rows),
@@ -138,32 +143,30 @@ function detailNotes({ rows, time, note, packaged, count }: Detail, transaction:
     .join(' · ');
 }
 
-function Details({ words, transaction, card }: Pick<InspectorProps, 'words' | 'transaction' | 'card'>) {
+function Details({ words, transaction, map, card }: Pick<InspectorProps, 'words' | 'transaction' | 'map' | 'card'>) {
   const t = words.t.inspector;
-  const all = card.parts.flatMap(({ node }) => transaction.details[node]!.map(detail => ({ node, detail })));
+  const all = cardDetails(transaction, map, card);
   return DETAIL_ORDER.map(kind => {
-    const details = all
-      .filter(({ detail }) => detail.kind === kind)
-      .sort((a, b) => b.detail.count - a.detail.count || b.detail.time - a.detail.time);
+    const details = all.filter(detail => detail.kind === kind).sort((a, b) => b.count - a.count || b.time - a.time);
     if (!details.length) {
       return null;
     }
-    const total = details.reduce((sum, { detail }) => sum + detail.count, 0);
+    const total = details.reduce((sum, { count }) => sum + count, 0);
     return (
       <details key={kind} open={OPEN_DETAILS.has(kind)} className="pt-3">
         <summary className="em-focus cursor-pointer font-semibold">
           {t.details[kind]} <span className="font-normal tabular-nums text-muted-foreground">{words.whole(total)}</span>
         </summary>
         <ul className="m-0 list-none p-0">
-          {details.map(({ node, detail }, index) => (
+          {details.map((detail, index) => (
             <li key={index} className="border-b border-border/60 py-1.5">
               <span className="flex justify-between gap-2 text-xs tabular-nums text-muted-foreground">
                 <span className="font-semibold text-foreground">{`${words.whole(detail.count)}×`}</span>
                 <span className="text-right">{detailNotes(detail, transaction, words)}</span>
               </span>
               <code className="block font-mono text-xs [overflow-wrap:anywhere]">{detail.label ?? t.noText}</code>
-              {node === card.node ? null : (
-                <span className="text-xs text-muted-foreground">{words.nameOf(transaction, node)}</span>
+              {detail.node === card.node ? null : (
+                <span className="text-xs text-muted-foreground">{words.nameOf(transaction, detail.node)}</span>
               )}
             </li>
           ))}
@@ -236,7 +239,7 @@ export function Inspector(props: InspectorProps) {
         lens={lens}
         onSelect={onSelect}
       />
-      <Details words={words} transaction={transaction} card={card} />
+      <Details words={words} transaction={transaction} map={map} card={card} />
     </section>
   );
 }
