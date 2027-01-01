@@ -23,15 +23,20 @@ export type DraftSpan = {
   nearestOrgCaller: number | null;
 };
 
-export type DraftDetail = {
+type DraftSum = { count: number; rows: number; time: number; packaged: Map<number, number> };
+
+export type DraftUse = DraftSum & { place: number; span: number; within: number | null };
+
+/** One event of a detail, and the one of the same detail that was still running around it. */
+type DetailEvent = Readonly<{ event: number; use: DraftUse; around: DetailEvent | null }>;
+
+export type DraftDetail = DraftSum & {
   kind: DetailKind;
   label: string | null;
-  count: number;
-  rows: number;
-  time: number;
   note: DetailNote | null;
-  packaged: Map<number, number>;
-  timed: number;
+  uses: DraftUse[];
+  useOf: Map<number, DraftUse>;
+  last: DetailEvent | null;
 };
 
 export function spentOf(span: DraftSpan, account: number): Spent {
@@ -142,7 +147,7 @@ export class Components {
     return id;
   }
 
-  detail(span: number, kind: DetailKind, label: string | null, event: number): DraftDetail {
+  detail(span: number, kind: DetailKind, label: string | null): DraftDetail {
     const { node } = this.spans[span]!;
     const key = `${kind}:${label ?? ''}`;
     let detail = this.#detailIds[node]!.get(key);
@@ -155,12 +160,49 @@ export class Components {
         time: 0,
         note: null,
         packaged: new Map(),
-        timed: event
+        uses: [],
+        useOf: new Map(),
+        last: null
       };
       this.#detailIds[node]!.set(key, detail);
       this.details[node]!.push(detail);
     }
     return detail;
+  }
+}
+
+/** Event `event` of the detail, in the visit `span`. */
+export function useDetail(
+  detail: DraftDetail,
+  span: number,
+  event: number,
+  { time, rows }: Readonly<{ time: number; rows: number }>,
+  isRunning: (event: number) => boolean
+): void {
+  let around = detail.last;
+  while (around && !isRunning(around.event)) {
+    ({ around } = around);
+  }
+  let use = detail.useOf.get(span);
+  if (!use) {
+    const within = around?.use.place ?? null;
+    use = { place: detail.uses.length, span, within, count: 0, rows: 0, time: 0, packaged: new Map() };
+    detail.uses.push(use);
+    detail.useOf.set(span, use);
+  }
+  for (const sum of [detail, use]) {
+    sum.count++;
+    sum.rows += rows;
+  }
+  detail.time += around ? 0 : time;
+  use.time += around?.use === use ? 0 : time;
+  detail.last = { event, use, around };
+}
+
+/** The last event of the detail counts toward the limits of a package. */
+export function packageDetail(detail: DraftDetail, account: number): void {
+  for (const { packaged } of [detail, detail.last!.use]) {
+    packaged.set(account, (packaged.get(account) ?? 0) + 1);
   }
 }
 

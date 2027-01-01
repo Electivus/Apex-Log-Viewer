@@ -4,6 +4,7 @@ import { readLog } from './logReader.js';
 import { toTransaction } from './transaction.js';
 
 export * from './contracts.js';
+export { cardDetails } from './cardDetails.js';
 export { findFindings } from './findings.js';
 export { linkTransactions } from './link.js';
 export { buildMap } from './map.js';

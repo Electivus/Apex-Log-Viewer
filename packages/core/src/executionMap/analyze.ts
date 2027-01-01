@@ -1,6 +1,6 @@
 import { Accounts, enteredPackage, ORG } from './accounts.js';
 import type { EventName } from './catalog.js';
-import { Components, type DraftDetail, type SpanOptions } from './components.js';
+import { Components, useDetail, type DraftDetail, type SpanOptions } from './components.js';
 import type { DetailKind, Dispatch, EntryKind, Failure } from './contracts.js';
 import { Ledger, type AccountUse } from './ledger.js';
 import { flowCounter, lineUsage, onlyCounts } from './limits.js';
@@ -268,13 +268,8 @@ class Analyzer {
     time = this.#log.row(id).endNs - this.#log.row(id).startNs,
     rows = 0
   ): DraftDetail {
-    const detail = this.#components.detail(span, kind, label, id);
-    detail.count++;
-    detail.rows += rows;
-    if (!this.#frameOf(detail.timed)) {
-      detail.time += time;
-      detail.timed = id;
-    }
+    const detail = this.#components.detail(span, kind, label);
+    useDetail(detail, span, id, { time, rows }, event => this.#frameOf(event) !== undefined);
     return detail;
   }
 

@@ -4,7 +4,7 @@
  */
 import { ORG, type Accounts } from './accounts.js';
 import type { Components, DraftDetail } from './components.js';
-import { spentOf } from './components.js';
+import { packageDetail, spentOf } from './components.js';
 import {
   METRICS,
   type Dispatch,
@@ -64,7 +64,7 @@ export class Ledger {
   consume(id: number, span: number, clock: number, detail: DraftDetail | null, usage: LineUsage | null): void {
     const account = this.accounts.ofLine(id);
     if (detail && account !== ORG) {
-      detail.packaged.set(account, (detail.packaged.get(account) ?? 0) + 1);
+      packageDetail(detail, account);
     }
     for (const [metric, amount] of usage ? amountsOf(usage) : []) {
       spentOf(this.components.spans[span]!, account).own[metric] += amount;

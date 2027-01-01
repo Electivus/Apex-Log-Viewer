@@ -116,18 +116,35 @@ export type DetailKind =
   | 'subflow'
   | 'validationRule';
 
-/** What a component did, one entry for each distinct text. */
-export type Detail = Readonly<{
-  kind: DetailKind;
-  label: string | null;
+type DetailSum = Readonly<{
   count: number;
   rows: number;
-  /** Nanoseconds. */
+  /** Nanoseconds. What runs inside another run of the same detail counts once. */
   time: number;
-  note: DetailNote | null;
   /** How many of `count` are toward the limits of each account other than the org. */
   packaged: readonly Readonly<{ account: number; count: number }>[];
 }>;
+
+/** What a component did, one entry for each distinct text. */
+export type Detail = DetailSum &
+  Readonly<{
+    kind: DetailKind;
+    label: string | null;
+    note: DetailNote | null;
+    /** The same by visit, in the order they started. */
+    uses: readonly DetailUse[];
+  }>;
+
+/** The part of a detail that one visit to its component did. */
+export type DetailUse = DetailSum &
+  Readonly<{
+    span: number;
+    /** The place in `uses` of the one that this one ran inside of. */
+    within: number | null;
+  }>;
+
+/** The part of a detail of component `node` that the visits of one card did. */
+export type CardDetail = Omit<Detail, 'uses'> & Readonly<{ node: number }>;
 
 /**
  * `uncounted`: a query on custom metadata, which counts toward no limit. `countsOneRow`: a `SELECT COUNT()`, which uses one

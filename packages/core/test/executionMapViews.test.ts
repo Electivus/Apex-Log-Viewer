@@ -4,9 +4,11 @@ import test from 'node:test';
 import {
   buildMap,
   buildSteps,
+  cardDetails,
   findFindings,
   METRICS,
   readTransaction,
+  type DetailKind,
   type Finding,
   type Transaction
 } from '../src/executionMap/index.ts';
@@ -217,6 +219,42 @@ test('a time counts once when a recursion runs inside it', () => {
   const tx = caller(enter, exit, enter, enter, exit, exit);
   const walk = tx.details.flat().find(detail => detail.label === 'walk')!;
   assert.deepEqual([walk.count, walk.time / 1e6], [3, 4], '1 ms alone, then 3 ms with a run inside');
+});
+
+test('the details of a card are only of what ran in it', () => {
+  const find = (...inside: Lines[]) => [
+    'METHOD_ENTRY|[3]|01p4|Selector.find()',
+    inside,
+    'METHOD_EXIT|[3]|01p4|Selector.find()'
+  ];
+  const detailsIn = (tx: Transaction, name: string, kind: DetailKind) => {
+    const map = buildMap(tx, 'entities', 0);
+    const card = map.cards.find(({ node }) => tx.nodes[node]!.name === name)!;
+    return cardDetails(tx, map, card)
+      .filter(detail => detail.kind === kind)
+      .map(({ node, count, rows, time }) => [tx.nodes[node]!.name, count, rows, time / 1e6]);
+  };
+  const shared = caller(find(query(2)), save('Account', trigger('Account', find(query(3), query(4)))));
+  assert.deepEqual(detailsIn(shared, 'Caller.run', 'soql'), [['Selector', 1, 2, 1]]);
+  assert.deepEqual(detailsIn(shared, 'Account', 'soql'), [['Selector', 2, 7, 2]]);
+
+  // find() in the entry > the trigger > find() > the same trigger again > find()
+  const again = (...inside: Lines[]) => save('Account', trigger('Account', inside));
+  const nested = caller(find(again(find(again(find())))));
+  const all = nested.details.flat().find(({ kind, label }) => kind === 'method' && label === 'find')!;
+  assert.deepEqual(detailsIn(nested, 'Caller.run', 'method')[1], ['Selector', 1, 0, all.time / 1e6]);
+  const [[, count, , time]] = detailsIn(nested, 'Account', 'method') as [[string, number, number, number]];
+  assert.deepEqual([count, time], [2, all.time / 1e6 - 6], 'the last one is inside the other one of this card');
+});
+
+test('the details of a card have the package that each query counts toward', () => {
+  const saves = ['Account', 'Case'].map(object => save(object, query()));
+  const tx = read('EXECUTION_STARTED', saves, totals([1, 1], [1, 1]));
+  const map = buildMap(tx, 'entities', 0);
+  const counted = map.cards.map(card =>
+    cardDetails(tx, map, card).flatMap(({ kind, packaged }) => (kind === 'soql' ? packaged : []))
+  );
+  assert.deepEqual(counted.flat(), [{ account: FSL, count: 1 }]);
 });
 
 test('a procedure that runs inside itself counts once what it launches', () => {

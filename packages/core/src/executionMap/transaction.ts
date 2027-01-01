@@ -43,15 +43,25 @@ export function toTransaction(log: Log, analysis: Analysis): Transaction {
       children: children[i]!,
       consumption: consumption[i]!
     })),
-    details: details.map(of => of.map(toDetail)),
+    details: details.map(of => of.map(detail => toDetail(detail, movedTo))),
     errors: analysis.errors.map((error): Failure => moved(error)),
     dispatches: analysis.dispatches.map(moved),
     accounts: toAccounts(analysis)
   };
 }
 
-function toDetail({ timed: _timed, packaged, ...detail }: DraftDetail): Detail {
-  return { ...detail, packaged: Array.from(packaged, ([account, count]) => ({ account, count })) };
+function toDetail({ useOf: _useOf, last: _last, ...detail }: DraftDetail, movedTo: readonly number[]): Detail {
+  const packaged = (counts: ReadonlyMap<number, number>) =>
+    Array.from(counts, ([account, count]) => ({ account, count }));
+  return {
+    ...detail,
+    packaged: packaged(detail.packaged),
+    uses: detail.uses.map(({ place: _place, ...use }) => ({
+      ...use,
+      span: movedTo[use.span]!,
+      packaged: packaged(use.packaged)
+    }))
+  };
 }
 
 /** CPU has one limit for the whole transaction, so every account shows the one of the org. */
