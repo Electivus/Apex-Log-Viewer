@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { parseDebugFlagsFromWebviewMessage } from '../src/debugFlagsMessages.ts';
+import { parseExecutionMapFromWebviewMessage } from '../src/executionMapMessages.ts';
 import { normalizeLogsColumnsConfig } from '../src/logsColumns.ts';
 import { parseMessageSentAt, parseWebviewToExtensionMessage } from '../src/messages.ts';
 
@@ -81,4 +82,33 @@ test('protocol normalizes invalid column preferences to a usable layout', () => 
   assert.equal(normalized.order[0], 'status');
   assert.equal(new Set(normalized.order).size, normalized.order.length);
   assert.equal(normalized.order.includes('user'), true);
+});
+
+test('protocol accepts the Execution Map messages and drops fields they do not have', () => {
+  assert.deepEqual(parseExecutionMapFromWebviewMessage({ type: 'executionMapReady', sentAt: 1 }), {
+    type: 'executionMapReady'
+  });
+  assert.deepEqual(parseExecutionMapFromWebviewMessage({ type: 'executionMapDownloadNearby', org: 'x' }), {
+    type: 'executionMapDownloadNearby'
+  });
+  assert.deepEqual(
+    parseExecutionMapFromWebviewMessage({ type: 'executionMapOpenLog', logId: '07L000000000001AAA', filePath: '/x' }),
+    { type: 'executionMapOpenLog', logId: '07L000000000001AAA' }
+  );
+});
+
+test('protocol rejects malformed Execution Map messages', () => {
+  const rejected = [
+    { type: 'executionMapOpenLog' },
+    { type: 'executionMapOpenLog', logId: '' },
+    { type: 'executionMapOpenLog', logId: 7 },
+    { type: 'executionMapOpenLog', logId: 'x'.repeat(256) },
+    { type: 'logViewerReady' },
+    {},
+    [],
+    null,
+    'executionMapReady'
+  ].map(parseExecutionMapFromWebviewMessage);
+
+  assert.deepEqual(rejected, Array(9).fill(undefined));
 });
