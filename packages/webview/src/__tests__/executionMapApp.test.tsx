@@ -514,9 +514,9 @@ describe('Execution Map App', () => {
   it('gets the missing logs from the org and keeps what the reader sees', async () => {
     const app = openApp({ main, job });
     await app.init();
-    expect(cycle()).not.toHaveTextContent('no log here');
+    expect(cycle()).not.toHaveTextContent('No log here');
     await app.nearby([], 0, true);
-    expect(cycle()).toHaveTextContent('3 launched transactions have no log here.');
+    expect(cycle()).toHaveTextContent('No log here could be linked to 3 launched transactions.');
     fireEvent.click(card(/^Order_Enrichment/));
     click('Get nearby logs from the org');
     expect(app.posted.at(-1)).toEqual({ type: 'executionMapDownloadNearby' });
@@ -525,9 +525,19 @@ describe('Execution Map App', () => {
     expect(screen.getByRole('button', { name: 'Get nearby logs from the org' })).toBeEnabled();
     await app.nearby([logFile('job', 4000)]);
     await within(cycle()).findByRole('button', { name: /ProvisioningJob/ });
-    expect(cycle()).toHaveTextContent('2 launched transactions have no log here.');
+    expect(cycle()).toHaveTextContent('No log here could be linked to 2 launched transactions.');
     expect(screen.queryByRole('button', { name: 'Get nearby logs from the org' })).not.toBeInTheDocument();
     expect(within(details()).getByRole('heading', { name: 'Order_Enrichment' })).toBeInTheDocument();
+  });
+
+  it('links a job that starts late, and does not say that the log of another one is missing', async () => {
+    const main = logOf(run('Caller.run()', enqueue('LateJob'), enqueue('OtherJob')));
+    const app = openApp({ main, late: logOf(run('LateJob')), stranger });
+    await app.init();
+    await app.nearby([logFile('late', 300_000), logFile('stranger', 60_000)]);
+    expect(await within(cycle()).findByRole('button', { name: /LateJob/ })).toHaveTextContent('+300 s');
+    expect(cycle()).toHaveTextContent('No log here could be linked to 1 launched transaction.');
+    expect(screen.getByTitle(/^OtherJob, no log linked/)).toBeInTheDocument();
   });
 
   it('does not miss the log of a job that a fatal error undid', async () => {

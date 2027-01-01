@@ -130,7 +130,7 @@ export const executionMapPtBR: ExecutionMapMessages = {
     runs: { one: '{count} execução', other: '{count} execuções' },
     calls: { one: '{count} chamada', other: '{count} chamadas' },
     openTransaction: 'ir para a transação',
-    notLoaded: 'log não carregado',
+    notLoaded: 'sem log ligado',
     notLinked: 'logs não ligados',
     notLinkedTitle: 'o mapa não liga jobs batch e agendados aos logs deles',
     takenBack: 'não iniciou',
@@ -190,10 +190,10 @@ export const executionMapPtBR: ExecutionMapMessages = {
     opened: 'log aberto',
     othersFit: 'Outra transação também pode ter disparado esta.',
     toggle: 'Ciclo: {count}',
-    missingShort: '{count} sem log',
+    missingShort: '{count} sem log ligado',
     missing: {
-      one: '{count} transação disparada não tem log aqui.',
-      other: '{count} transações disparadas não têm log aqui.'
+      one: 'Nenhum log daqui pôde ser ligado a {count} transação disparada.',
+      other: 'Nenhum log daqui pôde ser ligado a {count} transações disparadas.'
     },
     download: 'Buscar logs próximos na org',
     downloading: 'Buscando logs próximos…',

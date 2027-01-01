@@ -308,7 +308,7 @@ export const executionMapEn: ExecutionMapMessages = {
     runs: { one: '{count} run', other: '{count} runs' },
     calls: { one: '{count} call', other: '{count} calls' },
     openTransaction: 'go to transaction',
-    notLoaded: 'log not loaded',
+    notLoaded: 'no log linked',
     notLinked: 'logs not linked',
     notLinkedTitle: 'the map does not link batch and scheduled jobs to their logs',
     takenBack: 'did not start',
@@ -368,10 +368,10 @@ export const executionMapEn: ExecutionMapMessages = {
     opened: 'opened log',
     othersFit: 'Another transaction could have launched it too.',
     toggle: 'Cycle: {count}',
-    missingShort: '{count} without a log',
+    missingShort: '{count} with no log linked',
     missing: {
-      one: '{count} launched transaction has no log here.',
-      other: '{count} launched transactions have no log here.'
+      one: 'No log here could be linked to {count} launched transaction.',
+      other: 'No log here could be linked to {count} launched transactions.'
     },
     download: 'Get nearby logs from the org',
     downloading: 'Getting nearby logs…',
