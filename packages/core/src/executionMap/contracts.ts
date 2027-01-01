@@ -221,7 +221,7 @@ export type MapLevel = 'entities' | 'classes';
 export type CardPart = Readonly<{ node: number; own: Amounts; inferred: Amounts; calls: number; errors: number }>;
 
 /** One visit to a card, from the span that entered it. */
-export type CardRun = Readonly<{ span: number; own: Amounts }>;
+export type CardRun = Readonly<{ span: number; own: Amounts; inferred: Amounts }>;
 
 /** A component has at most one card, so its node names the card. */
 export type MapCard = Readonly<{

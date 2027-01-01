@@ -4,7 +4,7 @@ import { runsInsideItself } from './tree.js';
 import { countWrites } from './writes.js';
 
 type DraftPart = { node: number; own: Sum; inferred: Sum; calls: number; errors: number };
-type DraftRun = { span: number; own: Sum };
+type DraftRun = { span: number; own: Sum; inferred: Sum };
 type DraftEdge = { from: number; to: number; count: number; rows: number; operations: Set<string>; total: Sum };
 type DraftCard = {
   node: number;
@@ -38,13 +38,14 @@ export function buildMap(transaction: Transaction, level: MapLevel, account: num
     cardOf.push(at);
     let run = caller === at ? runOf[span.parent!]! : null;
     if (!run) {
-      run = { span: i, own: noAmounts() };
+      run = { span: i, own: noAmounts(), inferred: noAmounts() };
       card.runs.push(run);
     }
     runOf.push(run);
     const rowsIn = span.rowsIn ?? 0;
     card.rowsIn += rowsIn;
     addTo(run.own, used.own);
+    addTo(run.inferred, used.inferred);
     addTo(card.own, used.own);
     addTo(card.inferred, used.inferred);
     const part = partOf(card, span.node);

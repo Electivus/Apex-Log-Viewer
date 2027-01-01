@@ -116,6 +116,24 @@ test('a class is part of the card of its caller until the map shows classes', ()
   );
 });
 
+test('each visit to a card says how much of its use no line states', () => {
+  const flow = (soql: number, ...inside: Lines[]) => [
+    ['FLOW_START_INTERVIEWS_BEGIN|1', 'FLOW_START_INTERVIEW_BEGIN|id|Renewal'],
+    [inside, soqlTotal(soql)],
+    ['FLOW_START_INTERVIEW_END|id|Renewal', 'FLOW_START_INTERVIEWS_END|1']
+  ];
+  const tx = caller(soqlTotal(0), flow(3), SELECT, soqlTotal(4), flow(6, SELECT));
+  const { cards } = buildMap(tx, 'classes', 0);
+  const { runs } = cards.find(({ node }) => tx.nodes[node]!.name === 'Renewal')!;
+  assert.deepEqual(
+    runs.map(({ own, inferred }) => [own.soql, inferred.soql]),
+    [
+      [3, 3],
+      [2, 1]
+    ]
+  );
+});
+
 test('steps add up to what the transaction used', () => {
   const steps = buildSteps(CLEAN, 'rows', 0);
   assert.equal(steps[0]!.total, 7);
