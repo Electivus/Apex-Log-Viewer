@@ -5,7 +5,8 @@ import path from 'node:path';
 
 // The filesystem primitives every `apexlogs/` writer in core shares: the symlink guard, the atomic
 // writer, the owner directory format, a durable appender and the fenced capture lease. Internal to
-// core: only logLifecycle.ts and customLogs/events/store.ts import it (customLogsBoundary.test.ts).
+// core: only logLifecycle.ts, relatedLogs.ts and customLogs/events/store.ts import it
+// (customLogsBoundary.test.ts).
 
 let gitignoreUpdateQueue: Promise<void> = Promise.resolve();
 

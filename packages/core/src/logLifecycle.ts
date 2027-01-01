@@ -17,6 +17,7 @@ import {
   writeJsonAtomic
 } from './localStore/workspaceFs.js';
 import { summarizeLogText } from './logTriage.js';
+import { chooseNearest, RELATED_WINDOW_MS, type StoredLogStart } from './relatedLogs.js';
 
 export type ResolvedApexLogOrg = Readonly<{
   username: string;
@@ -46,6 +47,8 @@ export interface ApexLogRemote {
       org: ResolvedApexLogOrg;
       limit: number;
       cursor?: RemoteApexLogCursor;
+      /** Milliseconds since the epoch, both included. */
+      startedBetween?: Readonly<{ from: number; to: number }>;
     }>,
     signal?: AbortSignal
   ): Promise<readonly RemoteApexLogRow[]>;
@@ -66,7 +69,7 @@ export type ApexLogLifecycleErrorCode =
   'org-resolution' | 'remote-acquisition' | 'local-persistence' | 'not-found' | 'invalid-log' | 'cancelled';
 
 export type ApexLogLifecycleOperation =
-  'require-local-path' | 'available-local-paths' | 'read' | 'sync' | 'status' | 'triage' | 'purge';
+  'require-local-path' | 'available-local-paths' | 'read' | 'sync' | 'download-related' | 'status' | 'triage' | 'purge';
 
 export class ApexLogLifecycleError extends Error {
   public override readonly name = 'ApexLogLifecycleError';
@@ -179,6 +182,15 @@ export type SyncApexLogsResult = Readonly<{
   }>;
 }>;
 
+export type DownloadRelatedLogsRequest = Readonly<{ opened: StoredLogStart; concurrency?: number }>;
+
+export type DownloadRelatedLogsResult = Readonly<{
+  downloaded: number;
+  /** How many more the org has in the window, over the limits, that are not in their day folder. */
+  omitted: number;
+  failures: readonly ApexLogFailure[];
+}>;
+
 export type ApexLogStatusRequest = ApexLogScope;
 
 export type ApexLogStatusResult = Readonly<{
@@ -245,6 +257,11 @@ export interface ApexLogLifecycle {
     options?: ApexLogCallOptions
   ): Promise<ReadApexLogResult>;
   sync(request: SyncApexLogsRequest, options?: ApexLogCallOptions): Promise<SyncApexLogsResult>;
+  /** Gets the logs that `findRelatedLogs` would read for `opened`, from the org that its store folder names. */
+  downloadRelated(
+    request: DownloadRelatedLogsRequest,
+    options?: ApexLogCallOptions
+  ): Promise<DownloadRelatedLogsResult>;
   status(request: ApexLogStatusRequest, options?: ApexLogCallOptions): Promise<ApexLogStatusResult>;
   triage(request: TriageApexLogsRequest, options?: ApexLogCallOptions): Promise<TriageApexLogsResult>;
   purge(request: PurgeApexLogsRequest, options?: ApexLogCallOptions): Promise<PurgeApexLogsResult>;
@@ -892,6 +909,10 @@ async function countLocalLogs(workspaceRoot: string, username: string | undefine
   return ids.size;
 }
 
+function downloadConcurrency(requested = 6): number {
+  return Math.max(1, Math.min(8, Math.floor(requested)));
+}
+
 async function runConcurrent<T>(
   values: readonly T[],
   concurrency: number,
@@ -1452,7 +1473,7 @@ export function createApexLogLifecycle(options: { remote: ApexLogRemote }): Apex
       emit(callOptions, { operation: 'sync', phase: 'materializing', completed: 0, total: rows.length });
       let completed = 0;
       const snapshot = createLocalStoreSnapshot(request.workspaceRoot);
-      await runConcurrent(rows, Math.max(1, Math.min(8, Math.floor(request.concurrency ?? 6))), async row => {
+      await runConcurrent(rows, downloadConcurrency(request.concurrency), async row => {
         try {
           const file = await requireLocalPathUsing(
             snapshot,
@@ -1603,6 +1624,109 @@ export function createApexLogLifecycle(options: { remote: ApexLogRemote }): Apex
         throw cancellation;
       }
       return result;
+    },
+    async downloadRelated({ opened, concurrency }, callOptions): Promise<DownloadRelatedLogsResult> {
+      const operation = 'download-related';
+      const { workspaceRoot, startedAt } = opened;
+      const signal = callOptions?.signal;
+      throwIfUnavailable(operation, signal);
+      emit(callOptions, { operation, phase: 'started' });
+
+      const orgFolder = path.resolve(path.dirname(opened.filePath), '..', '..');
+      const folderName = path.basename(orgFolder);
+      const metadata = await inspectLocal(operation, `The org of ${orgFolder} could not be read.`, () =>
+        readOrgMetadata(path.join(orgFolder, 'org.json'))
+      );
+      emit(callOptions, { operation, phase: 'resolving-org' });
+      let org: ResolvedApexLogOrg;
+      try {
+        org = await options.remote.resolveOrg(metadata?.username ?? folderName, signal);
+      } catch (error) {
+        throwIfUnavailable(operation, signal);
+        throw stableError('org-resolution', operation, `The org of ${orgFolder} could not be resolved.`, error);
+      }
+      if (safeUsername(org.username) !== folderName) {
+        throw new ApexLogLifecycleError(
+          'org-resolution',
+          `The logs in ${orgFolder} are not from the org ${org.username}.`,
+          { operation, resolvedUsername: org.username }
+        );
+      }
+
+      const openedId = path.basename(opened.filePath, '.log');
+      const rows = new Map<string, { logId: string; startTime: string; startedAt: number; sizeBytes: number }>();
+      // Salesforce keeps the start of a log in whole seconds.
+      const startedBetween = {
+        from: Math.floor((startedAt - RELATED_WINDOW_MS) / 1000) * 1000,
+        to: startedAt + RELATED_WINDOW_MS
+      };
+      let cursor: RemoteApexLogCursor | undefined;
+      for (;;) {
+        throwIfUnavailable(operation, signal);
+        emit(callOptions, { operation, phase: 'listing-remote', completed: rows.size });
+        let page: readonly RemoteApexLogRow[];
+        try {
+          page = await options.remote.listLogs({ org, limit: 200, cursor, startedBetween }, signal);
+        } catch (error) {
+          throwIfUnavailable(operation, signal);
+          throw stableError(
+            'remote-acquisition',
+            operation,
+            `Apex logs for org ${org.username} could not be listed.`,
+            error,
+            undefined,
+            org.username
+          );
+        }
+        for (const { logId, startTime, logLength } of page) {
+          // An id of 15 characters names the same log as the one of 18.
+          if (!startTime || logId.slice(0, 15) === openedId.slice(0, 15)) continue;
+          rows.set(logId, { logId, startTime, startedAt: Date.parse(startTime), sizeBytes: logLength ?? 0 });
+        }
+        const last = page.at(-1);
+        if (page.length < 200 || !last?.startTime) break;
+        cursor = { beforeStartTime: last.startTime, beforeId: last.logId };
+      }
+      throwIfUnavailable(operation, signal);
+
+      const { chosen, omitted } = chooseNearest([...rows.values()], startedAt);
+      const snapshot = createLocalStoreSnapshot(workspaceRoot);
+      const failures: ApexLogFailure[] = [];
+      let downloaded = 0;
+      let completed = 0;
+      emit(callOptions, { operation, phase: 'materializing', completed, total: chosen.length });
+      await runConcurrent(chosen, downloadConcurrency(concurrency), async ({ logId, startTime }) => {
+        try {
+          const log = { logId, startTime };
+          const file = await requireLocalPathUsing(
+            snapshot,
+            { workspaceRoot, targetOrg: org.username, log },
+            callOptions
+          );
+          if (file.source === 'remote') downloaded += 1;
+        } catch (error) {
+          const failure = stableError(
+            'remote-acquisition',
+            operation,
+            `Apex log ${logId} could not be downloaded.`,
+            error,
+            logId,
+            org.username
+          );
+          failures.push({ logId, error: failure });
+        }
+        completed += 1;
+        emit(callOptions, { operation, phase: 'materializing', completed, total: chosen.length });
+      });
+      throwIfUnavailable(operation, signal);
+
+      const stored = await inspectLocal(operation, `The logs in ${orgFolder} could not be inspected.`, () =>
+        Promise.all(
+          omitted.map(log => verifiedLogFile(workspaceRoot, canonicalLogPath(workspaceRoot, org.username, log)))
+        )
+      );
+      emit(callOptions, { operation, phase: 'completed', completed, total: chosen.length });
+      return { downloaded, omitted: stored.filter(filePath => !filePath).length, failures };
     },
     async status(request, callOptions): Promise<ApexLogStatusResult> {
       validateScope('status', request.workspaceRoot);
