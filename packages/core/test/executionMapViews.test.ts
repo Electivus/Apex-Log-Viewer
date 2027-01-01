@@ -164,6 +164,24 @@ test('a standard object and a custom one with the same name are two objects', ()
   assert.deepEqual(objectsOfTriggers, ['Account', 'Account__c', 'Account'], 'a trigger does not say the suffix');
 });
 
+test('a class that has a card on the map keeps all its visits there, whichever came first', () => {
+  const utility = (inside: Lines) => [
+    'METHOD_ENTRY|[3]|01p4|Utility.run()',
+    inside,
+    'METHOD_EXIT|[3]|01p4|Utility.run()'
+  ];
+  const direct = [NEXT, utility(SELECT), NEXT_END];
+  const inTrigger = save('Job__c', trigger('Job', utility(SELECT)));
+  const queries = (...visits: Lines[]) => {
+    const tx = caller(visits);
+    const { cards } = buildMap(tx, 'classes', 0);
+    return Object.fromEntries(cards.map(({ node, own }) => [tx.nodes[node]!.name, own.soql]));
+  };
+  const expected = { 'Caller.run': 0, Next: 0, Utility: 2, Job__c: 0 };
+  assert.deepEqual(queries(direct, inTrigger), expected);
+  assert.deepEqual(queries(inTrigger, direct), expected);
+});
+
 test('an exit line that closes a method further out ends what is inside it', () => {
   const inner = 'METHOD_ENTRY|[3]|01p3|Reader.read()';
   assert.deepEqual(used(caller(NEXT.replace('[2]', '[x]'), inner, NEXT_END, SELECT)), [['Caller', 1, 0]]);

@@ -21,7 +21,7 @@ const ALWAYS_CARDS: ReadonlySet<NodeKind> = new Set(['object', 'ip', 'callout', 
 
 export function buildMap(transaction: Transaction, level: MapLevel, account: number): ExecutionMap {
   const { spans, nodes } = transaction;
-  const opensCard = cardOpeners(transaction, level);
+  const hasCard = nodesWithCard(transaction, level);
   const cards = new Map<number, DraftCard>();
   const cardOf: number[] = [];
   const runOf: DraftRun[] = [];
@@ -31,7 +31,7 @@ export function buildMap(transaction: Transaction, level: MapLevel, account: num
   spans.forEach((span, i) => {
     const used = span.consumption[account]!;
     const caller = span.parent === null ? null : cardOf[span.parent]!;
-    const at = cards.has(span.node) || caller === null || opensCard[i] ? span.node : caller;
+    const at = caller === null || hasCard.has(span.node) ? span.node : caller;
     const card = cards.get(at) ?? newCard(at);
     cards.set(at, card);
     cardOf.push(at);
@@ -107,7 +107,8 @@ function partOf({ parts }: DraftCard, node: number): DraftPart {
   return part;
 }
 
-function cardOpeners({ spans, nodes }: Transaction, level: MapLevel): boolean[] {
+/** A component that opens a card in one of its visits has all of them there. */
+function nodesWithCard({ spans, nodes }: Transaction, level: MapLevel): ReadonlySet<number> {
   const callers = nodes.map(() => new Set<number>());
   for (const { node, parent } of spans) {
     if (parent !== null) {
@@ -116,14 +117,8 @@ function cardOpeners({ spans, nodes }: Transaction, level: MapLevel): boolean[] 
   }
   const isShared = nodes.map(({ kind }, node) => kind === 'apex' && callers[node]!.size >= CALLERS_OF_A_SHARED_CLASS);
   const kinds: NodeKind[] = [];
-  return spans.map(({ node: id, parent }) => {
+  const opens = (id: number, callerKind: NodeKind, isCalledByEntry: boolean): boolean => {
     const node = nodes[id]!;
-    if (parent === null) {
-      kinds.push(node.kind);
-      return true;
-    }
-    const callerKind = kinds[parent]!;
-    kinds.push(isShared[id] ? callerKind : node.kind);
     if (ALWAYS_CARDS.has(node.kind)) {
       return true;
     }
@@ -132,6 +127,16 @@ function cardOpeners({ spans, nodes }: Transaction, level: MapLevel): boolean[] 
     }
     return node.kind === 'flow'
       ? callerKind !== 'object'
-      : node.kind === 'apex' && !isShared[id] && callerKind !== 'trigger' && !node.remote && parent !== 0;
-  });
+      : node.kind === 'apex' && !isShared[id] && callerKind !== 'trigger' && !node.remote && !isCalledByEntry;
+  };
+  const found = new Set<number>();
+  for (const { node, parent } of spans) {
+    const { kind } = nodes[node]!;
+    const callerKind = parent === null ? null : kinds[parent]!;
+    kinds.push(callerKind !== null && isShared[node] ? callerKind : kind);
+    if (callerKind === null || opens(node, callerKind, parent === 0)) {
+      found.add(node);
+    }
+  }
+  return found;
 }
