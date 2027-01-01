@@ -32,7 +32,8 @@ function at(clock: string, ...steps: Lines[]): Transaction {
   return readTransaction(logOf([START, steps], clock));
 }
 
-const job = (name: string, ...steps: Lines[]) => at('16:00:05.0', steps, unit(name));
+const execute = (name: string) => `METHOD_ENTRY|[1]|01p2|${name}.execute(System.QueueableContext)`;
+const job = (name: string, ...steps: Lines[]) => at('16:00:05.0', steps, unit(name), execute(name));
 
 function links(...transactions: Transaction[]) {
   return linkTransactions(transactions.map(transaction => ({ transaction, startedAt: transaction.start })));
@@ -251,6 +252,38 @@ test('a job with no name in the log of its launcher goes by time', () => {
     matchedBy: 'time',
     othersFit: false
   });
+});
+
+test('a job is a queueable only when a log says so', () => {
+  const entry = (...steps: Lines[]) => at('16:00:05.0', unit('Cleanup'), steps).entry;
+  const method = (signature: string) => `METHOD_ENTRY|[1]|01p2|Cleanup.${signature}`;
+  assert.equal(entry(), 'job');
+  assert.equal(entry(execute('Cleanup')), 'queueable');
+  assert.equal(entry(method('execute(Database.BatchableContext, List<SObject>)')), 'batch');
+  assert.equal(entry(method('start(Database.BatchableContext)'), execute('Other')), 'batch', 'the platform calls it');
+  assert.equal(entry(method('execute(System.SchedulableContext)')), 'scheduled');
+  assert.equal(entry(method('execute(System.FinalizerContext)')), 'apex');
+  assert.equal(entry(method('load()')), 'job');
+  const launcher = at('16:00:00.1', unit('Caller.run()'), made('Cleanup'), launch());
+  assert.equal(links(launcher, at('16:00:05.0', unit('Cleanup')))[1]!.entry, 'queueable', 'the launcher says it');
+});
+
+test('a batch and a scheduled job do not take the launch of another job', () => {
+  const unnamed = at('16:00:00.1', unit('Other.run()'), queued(1));
+  const launches = (method: string) =>
+    at('16:00:00.1', unit('Caller.run()'), made('Cleanup'), launch(method), queued(1));
+  const cleanup = (...steps: Lines[]) => at('16:00:05.0', unit('Cleanup'), steps);
+  for (const [method, context] of [
+    ['Database.executeBatch', 'Database.BatchableContext, List<SObject>'],
+    ['System.schedule', 'System.SchedulableContext']
+  ] as const) {
+    const ran = cleanup(`METHOD_ENTRY|[1]|01p2|Cleanup.execute(${context})`);
+    assert.deepEqual(launchers(launches(method), unnamed, ran), [null, null, null], method);
+    assert.deepEqual(launchers(launches(method), unnamed, cleanup()), [null, null, null], `${method}, with no method`);
+  }
+  assert.deepEqual(launchers(unnamed, cleanup()), [null, null], 'nothing says that it is a queueable');
+  const maker = at('16:00:00.1', unit('Caller.run()'), made('Cleanup'), queued(1));
+  assert.deepEqual(launchers(maker, cleanup()), [null, 0], 'the launcher made one and put a job in the queue');
 });
 
 test('a page or a method that the browser calls does not take the launch of a job', () => {

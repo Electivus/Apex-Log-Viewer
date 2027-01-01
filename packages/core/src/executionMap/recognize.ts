@@ -1,4 +1,4 @@
-import type { DispatchKind } from './contracts.js';
+import type { DispatchKind, EntryKind } from './contracts.js';
 import { afterPrefix } from './text.js';
 
 export function launchOf(text: string): DispatchKind | null {
@@ -53,6 +53,19 @@ export function apexUnit(text: string): ApexUnit {
     return { kind: 'method', className: method[1]!, method: method[2] ?? null };
   }
   return /^[\w.]+$/.test(text) ? { kind: 'job', className: text, method: null } : { kind: 'other', name: text };
+}
+
+const JOBS: ReadonlyMap<string, EntryKind> = new Map([
+  ['Queueable', 'queueable'],
+  ['Batchable', 'batch'],
+  ['Schedulable', 'scheduled'],
+  ['Finalizer', 'apex']
+]);
+
+/** What a job is, from the method that the platform calls: `OrderJob.execute(System.QueueableContext)`. */
+export function jobOf(signature: string): EntryKind | null {
+  const context = /\.(?:start|execute|finish)\((?:\w+\.)?(\w+)Context\b/.exec(signature);
+  return JOBS.get(context?.[1] ?? '') ?? null;
 }
 
 /** `System.debug('IP_START <name>')` */

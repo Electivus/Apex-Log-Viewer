@@ -13,6 +13,7 @@ import {
   endpointIn,
   hostOf,
   isHostWhole,
+  jobOf,
   launchOf,
   procedureInAssignment,
   procedureInDebug,
@@ -352,7 +353,7 @@ class Analyzer {
         if (components.kindAt(span) === 'ip') {
           components.nodes[node]!.remote = true;
         }
-        this.#start(method === null ? className : `${className}.${method}`, kind === 'job' ? 'queueable' : 'apex');
+        this.#start(method === null ? className : `${className}.${method}`, kind === 'job' ? 'job' : 'apex');
         return this.#enter(span, node, at, { label: method, codeOf });
       }
     }
@@ -365,6 +366,9 @@ class Analyzer {
     const isConstructor = event === 'CONSTRUCTOR_ENTRY';
     const text = log.text(id);
     const name = this.#classOf(id, text);
+    if (this.#entry === 'job' && log.name(log.row(id).parent) === 'CODE_UNIT_STARTED') {
+      this.#entry = jobOf(text) ?? this.#entry;
+    }
     if (isConstructor && name !== null) {
       this.#made(name, log.row(id).lineNumber);
     }

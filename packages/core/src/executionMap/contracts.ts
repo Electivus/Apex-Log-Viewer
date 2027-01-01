@@ -22,7 +22,20 @@ export type NodeKind =
   | 'platform'
   | 'page';
 
-export type EntryKind = 'apex' | 'rest' | 'future' | 'queueable' | 'event' | 'trigger' | 'anonymous' | 'flow' | 'page';
+/** `job`: a class that the platform ran by itself, in a log that does not say as what: a queueable, a batch or a schedule. */
+export type EntryKind =
+  | 'apex'
+  | 'rest'
+  | 'future'
+  | 'job'
+  | 'queueable'
+  | 'batch'
+  | 'scheduled'
+  | 'event'
+  | 'trigger'
+  | 'anonymous'
+  | 'flow'
+  | 'page';
 
 export const METRICS = ['soql', 'rows', 'dml', 'dmlRows', 'cpu', 'callouts', 'future', 'queue'] as const;
 export type Metric = (typeof METRICS)[number];

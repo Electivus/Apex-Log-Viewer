@@ -66,7 +66,7 @@ export function linkTransactions(transactions: readonly PlacedTransaction[]): Tr
     const { transaction, dispatch, matchedBy } = launch;
     return {
       transaction: place,
-      entry: launchedBy(entry) === 'event' ? 'event' : entry,
+      entry: matchedBy === 'name' ? launchedBy(entry)! : entry,
       launcher: { transaction, dispatch, matchedBy, othersFit: unsure.has(place) }
     };
   });
@@ -87,6 +87,8 @@ function putInOrder(launches: Launches, before: readonly number[], place: number
 
 function launchedBy(entry: EntryKind): DispatchKind | null {
   switch (entry) {
+    case 'job':
+      return 'queueable';
     case 'queueable':
     case 'future':
       return entry;
@@ -131,7 +133,10 @@ function findLaunch(
     if ((kind !== 'event' && ranAsAnother(from.transaction, transaction)) || comesFrom(launches, place, launched)) {
       continue;
     }
-    const madeIt = kind === 'queueable' && from.transaction.nodes.some(node => isOurs(node.name));
+    const madeIt =
+      kind === 'queueable' &&
+      from.transaction.nodes.some(node => isOurs(node.name)) &&
+      !from.transaction.dispatches.some(({ kind: of, name }) => (of === 'batch' || of === 'scheduled') && isOurs(name));
     from.transaction.dispatches.forEach((dispatch, at) => {
       const ready = readyAt(from, dispatch);
       const isInTime = ready < startedAt + CLOCK_ERROR && startedAt - ready <= LONGEST_WAIT;
@@ -139,6 +144,10 @@ function findLaunch(
         return;
       }
       const isNamed = isOurs(dispatch.name);
+      // A log that does not say what the job is can be of a batch, which time alone would give the launch of another job.
+      if (!isNamed && transaction.entry === 'job' && !madeIt) {
+        return;
+      }
       if (!isNamed && !canBeUnnamed(dispatch, from.transaction, names[0])) {
         return;
       }
