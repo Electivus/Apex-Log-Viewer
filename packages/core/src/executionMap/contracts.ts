@@ -160,6 +160,11 @@ export type Transaction = Readonly<{
   /** `null` when no event names it. */
   title: string | null;
   entry: EntryKind;
+  /**
+   * The platform event that the trigger of this transaction can have received, without its suffix. The log often leaves the
+   * suffix out, so it can also be an object. `null` when it can only be an object.
+   */
+  receivedEvent: string | null;
   events: number;
   /** Milliseconds since midnight, on the clock of `user`. */
   start: number;

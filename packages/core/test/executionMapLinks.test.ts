@@ -26,6 +26,9 @@ const queued = (used: number | string, namespace = '(default)') =>
   block(namespace, { 'Number of queueable jobs added to the queue': used });
 const futures = (used: number | string, namespace = '(default)') =>
   block(namespace, { 'Number of future calls': used });
+const publish = (event: string) => [`DML_BEGIN|[3]|Op:Insert|Type:${event}|Rows:1`, 'DML_END|[3]'];
+const onEvent = (object: string, name = 'OnSent', event = 'AfterInsert') =>
+  `CODE_UNIT_STARTED|[EXTERNAL]|01q1|${name} on ${object} trigger event ${event}|__sfdc_trigger/${name}`;
 const userInfo = (id: string) => `USER_INFO|[EXTERNAL]|${id}|someone@example.com|(GMT) Greenwich Mean Time|GMTZ`;
 
 function at(clock: string, ...steps: Lines[]): Transaction {
@@ -140,12 +143,8 @@ test('a job waits for its launcher to end, and an event does not', () => {
     const transaction = at('16:00:00.1', unit('Caller.run()'), launches, 'EXECUTION_FINISHED');
     return { transaction: { ...transaction, title: name, duration: 9000 }, startedAt: 0 };
   };
-  const publish = ['DML_BEGIN|[3]|Op:Insert|Type:Order_Sent__e|Rows:1', 'DML_END|[3]'];
-  const onSent = at(
-    '16:00:05.0',
-    'CODE_UNIT_STARTED|[EXTERNAL]|01q1|OnSent on Order_Sent__e trigger event AfterInsert|__sfdc_trigger/OnSent'
-  );
-  const launcher = long('Caller.run', made('Job'), launch(), publish);
+  const onSent = at('16:00:05.0', onEvent('Order_Sent__e'));
+  const launcher = long('Caller.run', made('Job'), launch(), publish('Order_Sent__e'));
   assert.deepEqual(launchersAt(launcher, { transaction: onSent, startedAt: 2000 }, jobAt(2000)), [
     undefined,
     0,
@@ -156,24 +155,36 @@ test('a job waits for its launcher to end, and an event does not', () => {
 
 test('the subscriber of an event runs as another user', () => {
   const [one, other] = ['005000000000001', '005000000000002'].map(userInfo);
-  const publish = ['DML_BEGIN|[3]|Op:Insert|Type:Order_Sent__e|Rows:1', 'DML_END|[3]'];
   const parent = at(
     '16:00:00.1',
     one!,
     unit('Caller.run()'),
     'SYSTEM_METHOD_ENTRY|[3]|EventBus.publish(SObject)',
-    publish
+    publish('Order_Sent__e')
   );
-  const child = at(
-    '16:00:05.0',
-    other!,
-    'CODE_UNIT_STARTED|[EXTERNAL]|01q1|OnSent on Order_Sent__e trigger event AfterInsert|__sfdc_trigger/OnSent'
-  );
+  const child = at('16:00:05.0', other!, onEvent('Order_Sent__e'));
   assert.deepEqual(links(parent, child)[1], {
     transaction: 1,
     entry: 'event',
     launcher: { transaction: 0, dispatch: 0, matchedBy: 'name', othersFit: false }
   });
+});
+
+test('a trigger that cannot be of an event does not take one', () => {
+  const publisher = at('16:00:00.1', unit('Caller.run()'), publish('Invoice__e'));
+  const launcher = (...steps: Lines[]) => launchers(publisher, at('16:00:05.0', steps))[1];
+  assert.equal(launcher(onEvent('Invoice')), 0, 'the log can leave the suffix out');
+  assert.equal(launcher(onEvent('Invoice__e')), 0);
+  assert.equal(launcher(onEvent('Invoice__c')), null);
+  assert.equal(launcher(onEvent('Invoice', 'OnInvoice', 'BeforeUpdate')), null);
+  assert.equal(
+    launcher(onEvent('Invoice'), publish('Invoice__c')),
+    0,
+    'the trigger writes the object of the same name'
+  );
+  const platform = 'USER_INFO|[EXTERNAL]|005000000000002|autoproc@example.com|(GMT) Greenwich Mean Time|GMTZ';
+  assert.equal(at('16:00:05.0', platform, onEvent('Invoice', 'OnInvoice', 'BeforeUpdate')).entry, 'trigger');
+  assert.equal(at('16:00:05.0', platform, onEvent('Invoice')).entry, 'event');
 });
 
 test('a counter shows the jobs that no line does', () => {

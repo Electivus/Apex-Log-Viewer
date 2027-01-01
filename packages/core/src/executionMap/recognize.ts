@@ -1,5 +1,5 @@
 import type { DispatchKind, EntryKind } from './contracts.js';
-import { afterPrefix } from './text.js';
+import { afterPrefix, objectKey } from './text.js';
 
 export function launchOf(text: string): DispatchKind | null {
   if (calls(text, 'System.enqueueJob')) {
@@ -21,6 +21,12 @@ export function calls(text: string, method: string): boolean {
 export function triggerUnit(text: string): { trigger: string; object: string; event: string } | null {
   const match = /^(\S+) on (\S+) trigger event (\w+)/.exec(text);
   return match && { trigger: match[1]!, object: match[2]!, event: match[3]! };
+}
+
+/** The event that a trigger can be of, without its suffix. An event is only inserted, and its triggers run after that. */
+export function eventOf({ object, event }: { object: string; event: string }): string | null {
+  const key = objectKey(object);
+  return event === 'AfterInsert' && (key === object || /__e$/i.test(object)) ? key : null;
 }
 
 /** `Validation:Order` */

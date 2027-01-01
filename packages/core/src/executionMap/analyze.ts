@@ -11,6 +11,7 @@ import {
   apexUnit,
   automationUnit,
   endpointIn,
+  eventOf,
   hostOf,
   isHostWhole,
   jobOf,
@@ -24,6 +25,7 @@ import { afterPrefix, collapseSpaces, objectKey, withoutLastWord } from './text.
 export type Analysis = Readonly<{
   title: string | null;
   entry: EntryKind;
+  receivedEvent: string | null;
   userId: string | null;
   components: Components;
   errors: readonly Failure[];
@@ -68,6 +70,7 @@ class Analyzer {
   /** The first unit that the engine does not know. It names the transaction when no other unit does. */
   #wrapper: string | null = null;
   #entry: EntryKind = 'apex';
+  #receivedEvent: string | null = null;
   #userId: string | null = null;
   #isPlatformUser = false;
   #sawRest = false;
@@ -318,7 +321,10 @@ class Analyzer {
       const node = components.node('trigger', unit.trigger);
       const visit = this.#enter(parent, node, at, { label: unit.event, codeOf });
       this.#detail(id, visit.span, 'triggerEvent', unit.event);
-      this.#start(unit.trigger, this.#isPlatformUser ? 'event' : 'trigger');
+      if (this.#title === undefined) {
+        this.#receivedEvent = eventOf(unit);
+      }
+      this.#start(unit.trigger, this.#isPlatformUser && this.#receivedEvent !== null ? 'event' : 'trigger');
       return visit;
     }
     const automation = automationUnit(text);
@@ -564,6 +570,7 @@ class Analyzer {
     return {
       title,
       entry: this.#entry,
+      receivedEvent: this.#receivedEvent,
       userId: this.#userId,
       components: this.#components,
       errors: this.#errors.map(({ at, text, span, fatal }) => ({ at, text, span, fatal })),

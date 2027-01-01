@@ -30,6 +30,7 @@ export function toTransaction(log: Log, analysis: Analysis): Transaction {
   return {
     title: analysis.title,
     entry: analysis.entry,
+    receivedEvent: analysis.receivedEvent,
     events: log.eventCount,
     start: log.startClockMs ?? 0,
     duration: (whole.endNs - whole.startNs) / 1e6,

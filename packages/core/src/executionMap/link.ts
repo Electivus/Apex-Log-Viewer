@@ -7,7 +7,6 @@ import type {
   Transaction,
   TransactionLink
 } from './contracts.js';
-import { objectKey } from './text.js';
 
 /**
  * How long before its launch a transaction can seem to start, in milliseconds. A log rounds the time it starts down to the
@@ -178,10 +177,9 @@ function canBeUnnamed({ kind, name, account }: Dispatch, { accounts }: Transacti
 }
 
 /** What a launch can call the transaction: its class with no inner one, which in a package follows the namespace. */
-function launchedNames({ spans, nodes, title }: Transaction, kind: DispatchKind): [string, ...string[]] {
+function launchedNames({ receivedEvent, title }: Transaction, kind: DispatchKind): [string, ...string[]] {
   if (kind === 'event') {
-    const first = spans[1];
-    return [objectKey((first && nodes[first.node]!.name) ?? '')];
+    return [receivedEvent ?? ''];
   }
   const [first = '', second] = (title ?? '').split('.');
   return second === undefined ? [first] : [first, `${first}.${second}`];
