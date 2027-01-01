@@ -298,7 +298,10 @@ export type TransactionLink = Readonly<{
     dispatch: number;
     /** `time`: the launch has no name in the log, as of every `@future`, so only the order says which one it was. */
     matchedBy: 'name' | 'time';
-    /** Another transaction launched one like it at about that time, so it can be the real launcher. */
+    /**
+     * Another transaction can be the real launcher: one launched a job like it at about that time, or this launch is so old
+     * that the log of a later one is probably missing.
+     */
     othersFit: boolean;
   }> | null;
 }>;

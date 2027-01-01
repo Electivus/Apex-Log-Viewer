@@ -76,8 +76,6 @@ test('the clock that the transactions share orders them, not the one of each log
   assert.equal(placed(2000), 1);
   assert.equal(placed(1000 + parent.duration - 999), 1, 'each log rounds its start down to the second');
   assert.equal(placed(1000 + parent.duration - 1000), undefined, 'a job does not start before its launcher ends');
-  assert.equal(placed(1000 + parent.duration + 30_000), 1);
-  assert.equal(placed(1000 + parent.duration + 30_001), undefined, 'the log of its launcher is more likely missing');
 });
 
 test('a job or a future never comes from a transaction that ran as another user', () => {
@@ -122,7 +120,11 @@ test('a job whose log is missing does not move the jobs of the runs after it', (
   );
   assert.deepEqual(launchersAt(first, second, jobOfSecond, third, jobOfThird), [none, none, 1, none, 3]);
   assert.deepEqual(launchersAt(first, second, third, jobOfThird), [none, none, none, 2]);
-  assert.deepEqual(launchersAt(first, jobOfThird), [none, none], 'too long after the only launch that is here');
+  assert.deepEqual(
+    launchersAt(first, second, jobOfSecond, jobOfThird),
+    [none, none, 1, 0],
+    'a late job does not change the links before it'
+  );
 });
 
 test('jobs of two runs that overlap start in the order they were launched', () => {
@@ -136,6 +138,32 @@ test('a link says when another transaction could have launched the job', () => {
   assert.deepEqual(unsure(run(0), jobAt(1000), run(40_000), jobAt(41_000)), [false, false], 'the runs are apart');
   assert.deepEqual(unsure(run(0), run(2000), jobAt(4000), jobAt(5000)), [true, true], 'also once one launch is taken');
   assert.deepEqual(unsure(run(0), run(2000), jobAt(1000), jobAt(5000)), [false, true]);
+  const unnamed = { transaction: at('16:00:00.1', queued(1)), startedAt: 500 };
+  assert.deepEqual(unsure(run(0), unnamed, jobAt(1000)), [true], 'the other launch has no name');
+});
+
+test('a launch waits 10 minutes for a job that it names, and 30 seconds for any other', () => {
+  const launcherOf = (launch: Transaction, after: number) =>
+    linkTransactions([
+      { transaction: launch, startedAt: 0 },
+      { transaction: job('Job'), startedAt: launch.duration + after }
+    ])[1]!.launcher;
+  const named = run(0).transaction;
+  const unnamed = at('16:00:00.1', unit('Caller.run()'), queued(1), 'EXECUTION_FINISHED');
+  assert.equal(launcherOf(named, 30_000)?.othersFit, false);
+  assert.equal(launcherOf(named, 30_001)?.othersFit, true, 'the log of a later launcher can be missing');
+  assert.equal(launcherOf(named, 600_000)?.matchedBy, 'name');
+  assert.equal(launcherOf(named, 600_001), null);
+  assert.equal(launcherOf(unnamed, 30_000)?.matchedBy, 'time');
+  assert.equal(launcherOf(unnamed, 30_001), null);
+});
+
+test('a launch that is late gives way to one that is not', () => {
+  const maker = { transaction: at('16:00:00.1', made('Job'), queued(1)), startedAt: 50_000 };
+  const unnamed = { transaction: at('16:00:00.1', queued(1)), startedAt: 50_000 };
+  assert.deepEqual(launchersAt(run(0), maker, jobAt(51_000)), [undefined, undefined, 1]);
+  assert.deepEqual(launchersAt(run(0), unnamed, jobAt(51_000)), [undefined, undefined, 0], 'time alone says less');
+  assert.deepEqual(launchersAt(run(0), run(2000), jobAt(61_000), jobAt(62_000)), [undefined, undefined, 0, 1]);
 });
 
 test('a job waits for its launcher to end, and an event does not', () => {

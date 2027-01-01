@@ -14,17 +14,20 @@ import type {
  */
 const CLOCK_ERROR = 1000;
 /**
- * How long a launch waits for its transaction, in milliseconds. Jobs start in a few seconds, so an older launch is more
- * likely of a transaction whose log is missing.
+ * How long most jobs take to start, in milliseconds. An older launch can well be of a transaction whose log is missing, so
+ * it needs a name, and the link is in doubt.
  */
-const LONGEST_WAIT = 30_000;
+const USUAL_WAIT = 30_000;
+/** How long a launch waits for a transaction that it names: as far apart as the logs that the page gets. */
+const LONGEST_WAIT = 600_000;
 
 type Launcher = NonNullable<TransactionLink['launcher']>;
-type Launch = Omit<Launcher, 'othersFit'> & Readonly<{ ready: number }>;
+type Launch = Omit<Launcher, 'othersFit'> & Readonly<{ ready: number; late: boolean }>;
 type Launches = Map<number, Launch>;
 
 /**
- * Any log can be missing, so a transaction takes the launch that was ready last before it. Transactions of different users
+ * Any log can be missing, so a transaction takes the launch that was ready last before it. One that names it comes first,
+ * unless it is late and another launcher made an object of the class. Transactions of different users
  * are never linked by a job.
  */
 export function linkTransactions(transactions: readonly PlacedTransaction[]): TransactionLink[] {
@@ -49,7 +52,14 @@ export function linkTransactions(transactions: readonly PlacedTransaction[]): Tr
       }
       const named = transactions[launch.transaction]!.transaction.dispatches[launch.dispatch]!.name;
       const name = named ?? launchedNames(transaction, kind)[0];
-      const group = JSON.stringify([kind, name, transaction.userId, launch.matchedBy, receiver(transaction, kind)]);
+      const group = JSON.stringify([
+        kind,
+        name,
+        transaction.userId,
+        launch.matchedBy,
+        launch.late,
+        receiver(transaction, kind)
+      ]);
       const before = alike.get(group) ?? [];
       alike.set(group, before);
       putInOrder(launches, before, place);
@@ -128,7 +138,8 @@ function findLaunch(
     Array.from(launches, ([place, launch]) => key(launch, receiver(transactions[place]!.transaction, kind)))
   );
   const best: (Launch | undefined)[] = [];
-  const fits = { name: new Set<number>(), time: new Set<number>() };
+  const fits = new Set<number>();
+  const listener = receiver(transaction, kind);
   for (const place of order) {
     const from = transactions[place]!;
     if ((kind !== 'event' && ranAsAnother(from.transaction, transaction)) || comesFrom(launches, place, launched)) {
@@ -141,30 +152,28 @@ function findLaunch(
     from.transaction.dispatches.forEach((dispatch, at) => {
       const ready = readyAt(from, dispatch);
       const isInTime = ready < startedAt + CLOCK_ERROR && startedAt - ready <= LONGEST_WAIT;
+      const late = startedAt - ready > USUAL_WAIT;
       if (dispatch.kind !== kind || !isInTime) {
         return;
       }
       const isNamed = isOurs(dispatch.name);
       // A log that does not say what the job is can be of a batch, which time alone would give the launch of another job.
-      if (!isNamed && transaction.entry === 'job' && !madeIt) {
+      const canGoByTime = !late && (transaction.entry !== 'job' || madeIt);
+      if (!isNamed && !(canGoByTime && canBeUnnamed(dispatch, from.transaction, names[0]))) {
         return;
       }
-      if (!isNamed && !canBeUnnamed(dispatch, from.transaction, names[0])) {
-        return;
+      if (!late) {
+        fits.add(place);
       }
-      const matchedBy = isNamed ? 'name' : 'time';
-      fits[matchedBy].add(place);
-      const rank = isNamed ? 0 : madeIt ? 1 : 2;
-      if (
-        !taken.has(key({ transaction: place, dispatch: at }, receiver(transaction, kind))) &&
-        ready > (best[rank]?.ready ?? -Infinity)
-      ) {
-        best[rank] = { transaction: place, dispatch: at, matchedBy, ready };
+      const rank = isNamed ? (late ? 2 : 0) : madeIt ? 1 : 3;
+      const launch: Launch = { transaction: place, dispatch: at, matchedBy: isNamed ? 'name' : 'time', ready, late };
+      if (!taken.has(key(launch, listener)) && ready > (best[rank]?.ready ?? -Infinity)) {
+        best[rank] = launch;
       }
     });
   }
-  const launch = best[0] ?? best[1] ?? best[2];
-  return launch ? { launch, othersFit: fits[launch.matchedBy].size > 1 } : null;
+  const launch = best.find(found => found !== undefined);
+  return launch ? { launch, othersFit: launch.late || fits.size > 1 } : null;
 }
 
 function key({ transaction, dispatch }: Pick<Launch, 'transaction' | 'dispatch'>, receiver: string | null): string {
