@@ -1,0 +1,285 @@
+/**
+ * What one Apex log says a transaction did, and the views a surface draws from it.
+ *
+ * This module and everything it imports run in a browser: no Node API, no VS Code, no text for a person to read. A name the
+ * log does not give is `null`, and the surface that draws it picks the words.
+ *
+ * A node is a component: a class, a trigger, a flow, an object. A span is one visit to it. Nodes, spans, accounts, errors
+ * and dispatches are named by their place in the lists of the transaction.
+ */
+
+export type NodeKind =
+  | 'entry'
+  | 'object'
+  | 'ip'
+  | 'callout'
+  | 'package'
+  | 'apex'
+  | 'flow'
+  | 'trigger'
+  | 'validation'
+  | 'workflow'
+  | 'platform';
+
+export type EntryKind = 'apex' | 'rest' | 'future' | 'queueable' | 'event' | 'trigger' | 'anonymous' | 'flow';
+
+export const METRICS = ['soql', 'rows', 'dml', 'dmlRows', 'cpu', 'callouts', 'future', 'queue'] as const;
+export type Metric = (typeof METRICS)[number];
+
+/** What the views can measure. `time` is the clock, which has no limit. */
+export const LENSES = ['soql', 'rows', 'dml', 'dmlRows', 'cpu', 'callouts', 'time'] as const;
+export type Lens = (typeof LENSES)[number];
+
+export type PerMetric<T> = Readonly<Record<Metric, T>>;
+/** One amount for each lens. `cpu` and `time` are milliseconds. */
+export type Amounts = Readonly<Record<Lens, number>>;
+
+/** `limit` is `null` when the log states no ceiling. */
+export type Usage = Readonly<{ used: number; limit: number | null }>;
+
+/** `logged + inferred - over = stated`: where the total of a metric comes from. */
+export type Reconciliation = Readonly<{ logged: number; inferred: number; over: number; stated: number }>;
+
+/** Whose limits are used. A certified package that prints limit blocks of its own has its own account. */
+export type Account = Readonly<{
+  /** The namespace of the package. `null` for the org, which is always the first account. */
+  name: string | null;
+  limits: PerMetric<Usage>;
+  /** `[nanoseconds, total used]`, each time the total moves. */
+  track: PerMetric<readonly (readonly [number, number])[]>;
+  reconciliation: PerMetric<Reconciliation>;
+}>;
+
+export type MapNode = Readonly<{
+  kind: NodeKind;
+  /**
+   * For `validation` and `workflow`, the object whose rules run. For `platform`, the code unit as the log writes it, such as
+   * `DuplicateDetector`. `null` when the log does not name the component.
+   */
+  name: string | null;
+  /** An integration procedure calls it. */
+  remote: boolean;
+}>;
+
+/** What a span used of the limits of one account. */
+export type Consumption = Readonly<{
+  own: Amounts;
+  /** The part of `own` that no line states. It comes from the jump between two limit counters. */
+  inferred: Amounts;
+  /** `own` plus every descendant. */
+  total: Amounts;
+}>;
+
+/** Times are nanoseconds. A span comes after its parent, and the first span is the transaction. */
+export type Span = Readonly<{
+  parent: number | null;
+  children: readonly number[];
+  node: number;
+  /** The method, the DML operation or the trigger event. `null` when the log does not say. */
+  label: string | null;
+  isConstructor: boolean;
+  start: number;
+  end: number;
+  self: number;
+  /** The part of `self` that a logged query, DML or callout took. */
+  waiting: number;
+  depth: number;
+  /** The rows a DML writes. */
+  rowsIn: number | null;
+  /** By account. */
+  consumption: readonly Consumption[];
+}>;
+
+export type DetailKind =
+  | 'soql'
+  | 'sosl'
+  | 'dml'
+  | 'received'
+  | 'callout'
+  | 'method'
+  | 'triggerEvent'
+  | 'flowElement'
+  | 'subflow'
+  | 'validationRule';
+
+/** What a component did, one entry for each distinct text. */
+export type Detail = Readonly<{
+  kind: DetailKind;
+  label: string | null;
+  count: number;
+  rows: number;
+  /** Nanoseconds. */
+  time: number;
+  note: DetailNote | null;
+  /** How many of `count` are toward the limits of each account other than the org. */
+  packaged: readonly Readonly<{ account: number; count: number }>[];
+}>;
+
+/**
+ * `uncounted`: a query on custom metadata, which counts toward no limit. `countsOneRow`: a `SELECT COUNT()`, which uses one
+ * row of the limit whatever number it gives. `text`: the log's own words.
+ */
+export type DetailNote = Readonly<{ kind: 'uncounted' } | { kind: 'countsOneRow' } | { kind: 'text'; text: string }>;
+
+export type Failure = Readonly<{
+  /** Nanoseconds. */
+  at: number;
+  /** The first line of what the log says. `null` for a validation rule that rejected the record with no message. */
+  text: string | null;
+  span: number;
+  fatal: boolean;
+}>;
+
+export type DispatchKind = 'queueable' | 'batch' | 'scheduled' | 'future' | 'event';
+
+export type Dispatch = Readonly<{
+  kind: DispatchKind;
+  /** `null` when only a counter shows the launch, or when the job can be of more than one class. */
+  name: string | null;
+  account: number;
+  span: number;
+  /** Nanoseconds. */
+  at: number;
+}>;
+
+export type Transaction = Readonly<{
+  /** `null` when no event names it. */
+  title: string | null;
+  entry: EntryKind;
+  events: number;
+  /** Milliseconds since midnight, on the clock of `user`. */
+  start: number;
+  /** Milliseconds. */
+  duration: number;
+  /** The platform dropped part of the log, or the log stops before its end. */
+  truncated: boolean;
+  /** The debug level of each category, as the first line states it: `APEX_CODE` -> `FINE`. */
+  levels: Readonly<Record<string, string>>;
+  /** Who ran it. `null` when the log does not say. */
+  userId: string | null;
+  nodes: readonly MapNode[];
+  spans: readonly Span[];
+  /** By node. */
+  details: readonly (readonly Detail[])[];
+  errors: readonly Failure[];
+  dispatches: readonly Dispatch[];
+  /** The org first, then each package with limits of its own. */
+  accounts: readonly [Account, ...Account[]];
+}>;
+
+/**
+ * `entities`: one card per object (with its triggers, handlers, flows and rules), integration procedure, endpoint and
+ * package. `classes`: Apex services and flows get their own card too.
+ */
+export type MapLevel = 'entities' | 'classes';
+
+export type CardPart = Readonly<{ node: number; own: Amounts; inferred: Amounts; calls: number; errors: number }>;
+
+/** One visit to a card, from the span that entered it. */
+export type CardRun = Readonly<{ span: number; own: Amounts }>;
+
+/** A component has at most one card, so its node names the card. */
+export type MapCard = Readonly<{
+  node: number;
+  own: Amounts;
+  inferred: Amounts;
+  rowsIn: number;
+  parts: readonly CardPart[];
+  errors: readonly number[];
+  runs: readonly CardRun[];
+}>;
+
+export type MapEdge = Readonly<{
+  from: number;
+  to: number;
+  count: number;
+  rows: number;
+  /** The operations on an object, each once. */
+  operations: readonly string[];
+  /** What the calls used with everything below them. A call inside another one of the same edge counts once. */
+  total: Amounts;
+}>;
+
+export type ExecutionMap = Readonly<{
+  cards: readonly MapCard[];
+  edges: readonly MapEdge[];
+  /** The node of the card of each span. */
+  cardOf: readonly number[];
+}>;
+
+/** One or more visits in a row to the same component from the same caller. Steps are in the order they ran. */
+export type Step = Readonly<{
+  /** Names the step: it is the same one when the lens or the account changes. */
+  firstSpan: number;
+  node: number;
+  label: string | null;
+  isConstructor: boolean;
+  count: number;
+  depth: number;
+  own: number;
+  inferred: number;
+  total: number;
+  /** What the steps before it used. */
+  from: number;
+  errors: readonly number[];
+  children: number;
+  /** Errors here and in every descendant. */
+  deepErrors: number;
+}>;
+
+export type Severity = 'high' | 'mid' | 'info';
+
+export type Finding = Readonly<
+  { severity: Severity } & (
+    | {
+        kind: 'error';
+        node: number;
+        text: string | null;
+        count: number;
+        /** What came after the last one. `unknown` when nothing says that the transaction stopped there. */
+        aftermath: 'continued' | 'stopped' | 'unknown';
+      }
+    | {
+        kind: 'repeatedQuery';
+        node: number;
+        query: string | null;
+        count: number;
+        /** The texts differ only in the values written in them. */
+        valuesVary: boolean;
+        /** By account, and out of how many queries of that account. */
+        shares: readonly Readonly<{ account: number; count: number; used: number }>[];
+        /** The account with the largest share. */
+        account: number;
+      }
+    | { kind: 'repeatedProcedure'; node: number; runs: number; soql: number }
+    | {
+        kind: 'unloggedQueries';
+        node: number;
+        /** The account with most of them. */
+        account: number;
+        /** How many count toward `account`. */
+        soql: number;
+      }
+    | { kind: 'silentProcedure'; node: number; milliseconds: number }
+    | { kind: 'repeatedWrite'; node: number; writes: number }
+    | { kind: 'limit'; account: number; metric: Metric; used: number; limit: number }
+  )
+>;
+
+/** A transaction and the time it started on a clock that every transaction of the list shares. */
+export type PlacedTransaction = Readonly<{ transaction: Transaction; startedAt: number }>;
+
+/** Both places are in the list that `linkTransactions` was given. */
+export type TransactionLink = Readonly<{
+  transaction: number;
+  /** What the launcher shows the entry to be, or the entry of the transaction when nothing launched it. */
+  entry: EntryKind;
+  launcher: Readonly<{
+    transaction: number;
+    dispatch: number;
+    /** `time`: the launch has no name in the log, as of every `@future`, so only the order says which one it was. */
+    matchedBy: 'name' | 'time';
+    /** Another transaction launched one like it at about that time, so it can be the real launcher. */
+    othersFit: boolean;
+  }> | null;
+}>;

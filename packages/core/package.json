@@ -15,6 +15,11 @@
       "types": "./lib/contracts.d.ts",
       "import": "./lib/contracts.js",
       "require": "./lib/contracts.js"
+    },
+    "./executionMap": {
+      "types": "./lib/executionMap/index.d.ts",
+      "import": "./lib/executionMap/index.js",
+      "require": "./lib/executionMap/index.js"
     }
   },
   "files": [

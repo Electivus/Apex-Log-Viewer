@@ -1,0 +1,66 @@
+import type { DispatchKind } from './contracts.js';
+import { afterPrefix } from './text.js';
+
+export function launchOf(text: string): DispatchKind | null {
+  if (calls(text, 'System.enqueueJob')) {
+    return 'queueable';
+  }
+  if (calls(text, 'Database.executeBatch')) {
+    return 'batch';
+  }
+  return calls(text, 'System.schedule') ? 'scheduled' : null;
+}
+
+/** Whether the text of a `SYSTEM_METHOD_ENTRY` is of this method. `System.schedule` can go on to `System.scheduleBatch`. */
+export function calls(text: string, method: string): boolean {
+  const after = afterPrefix(text, method);
+  return after !== null && !/^\w/.test(after);
+}
+
+/** `OrderTrigger on Order trigger event BeforeInsert` */
+export function triggerUnit(text: string): { trigger: string; object: string; event: string } | null {
+  const match = /^(\S+) on (\S+) trigger event (\w+)/.exec(text);
+  return match && { trigger: match[1]!, object: match[2]!, event: match[3]! };
+}
+
+/** `Validation:Order` */
+export function automationUnit(text: string): { kind: 'flow' | 'validation' | 'workflow'; object: string } | null {
+  const match = /^(Flow|Validation|Workflow):(\w+)/.exec(text);
+  return match && { kind: match[1]!.toLowerCase() as 'flow' | 'validation' | 'workflow', object: match[2]! };
+}
+
+/** `System.debug('IP_START <name>')` */
+export function procedureInDebug(text: string): string | null {
+  return /IP_START (\w+)/.exec(text)?.[1] ?? null;
+}
+
+/** `|ipName|"Type_SubType"`: a variable whose name has `ip` or `proc` and whose value looks like a key. */
+export function procedureInAssignment(line: string): string | null {
+  const fields = line.split('|');
+  for (let i = 1; i < fields.length - 1; i++) {
+    const variable = fields[i]!.replace(/^this\./i, '');
+    if (/^\w*$/.test(variable) && /ip|proc/i.test(variable)) {
+      const key = /^"(\w+)"/.exec(fields[i + 1]!)?.[1];
+      if (key?.slice(1, -1).includes('_')) {
+        return key;
+      }
+    }
+  }
+  return null;
+}
+
+/** `System.HttpRequest[Endpoint=https://host/path, Method=GET]`. Empty when the line has none. */
+export function endpointIn(line: string): string {
+  return /Endpoint=([^,\]]+)/.exec(line)?.[1] ?? '';
+}
+
+/** The host of a URL, or all of it when it is not written as one, as `callout:Named/path`. */
+export function hostOf(url: string): string {
+  return /^\w+:\/\/([^/?]+)/.exec(url)?.[1] ?? url;
+}
+
+/** In a cut line, only what follows the host shows that it is whole. */
+export function isHostWhole(url: string): boolean {
+  const scheme = url.indexOf('://');
+  return scheme >= 0 && url.length > scheme + '://'.length + hostOf(url).length;
+}
