@@ -277,6 +277,7 @@ test('a limit that burst is the first finding', () => {
   const [first] = findFindings(tx);
   assert.ok(first?.kind === 'error');
   assert.deepEqual([first.text, first.severity, first.aftermath], [error, 'high', 'stopped']);
+  assert.deepEqual(findingsOf(tx, 'limit'), [], 'the error says it already');
   assert.deepEqual(findFindings(CLEAN), []);
 });
 
@@ -303,7 +304,7 @@ test('a limit block that states less does not lower what was used', () => {
   assert.equal(caller(soqlTotal(50), soqlTotal(10)).accounts[0].limits.soql.used, 50);
 });
 
-test('a limit is a finding from 60 percent until all of it is used', () => {
+test('a limit is a finding from 60 percent on', () => {
   const found = (log: string) =>
     findingsOf(readTransaction(log), 'limit').map(({ account, metric, used: n, limit }) => [account, metric, n, limit]);
   for (const [soql, shown] of [
@@ -311,13 +312,33 @@ test('a limit is a finding from 60 percent until all of it is used', () => {
     [60, true],
     [99, true],
     [100, true],
-    [101, false]
+    [101, true]
   ] as const) {
     assert.deepEqual(found(cleanLog(`${soql} out of 100`)), shown ? [[0, 'soql', soql, 100]] : [], `${soql}`);
   }
   assert.deepEqual(found(VISIT), [[FSL, 'soql', 65, 100]]);
   const cpu = [block('FSL', { 'Maximum CPU time': 7 }), total('Maximum CPU time', 40_000)];
   assert.deepEqual(found(logOf([CALLER, cpu, CALLER_END])), [[0, 'cpu', 40_000, 50_000]], 'one limit, one finding');
+});
+
+test('a limit that was passed is a finding when no error says it', () => {
+  const passed = [
+    block('(default)', { 'Number of SOQL queries': 101, 'Maximum CPU time': 10_500 }),
+    block('FSL', { 'Number of SOQL queries': 102 })
+  ].map(text => text.replace(/(queries.*) 50000/, '$1 100').replace(/(CPU.*) 50000/, '$1 10000'));
+  const found = (...errors: string[]) =>
+    findingsOf(caller(passed, errors), 'limit').map(({ account, metric }) => [account, metric]);
+  const [org, cpu, fsl] = [
+    [0, 'soql'],
+    [0, 'cpu'],
+    [FSL, 'soql']
+  ];
+  const error = (text: string) => `FATAL_ERROR|System.LimitException: ${text}`;
+  assert.deepEqual(found(), [org, cpu, fsl]);
+  assert.deepEqual(found(error('Too many SOQL queries: 101')), [cpu, fsl]);
+  assert.deepEqual(found(error('FSL:Too many SOQL queries: 101')), [org, cpu]);
+  assert.deepEqual(found(error('Apex CPU time limit exceeded')), [org, fsl]);
+  assert.deepEqual(found(error('Too many query rows: 50001')), [org, cpu, fsl], 'the error of another limit');
 });
 
 test('the counters of a flow state its limits', () => {

@@ -1,5 +1,13 @@
 import { ORG } from './accounts.js';
-import { METRICS, type Detail, type Finding, type Severity, type Transaction } from './contracts.js';
+import {
+  METRICS,
+  type Detail,
+  type Finding,
+  type Metric,
+  type PerMetric,
+  type Severity,
+  type Transaction
+} from './contracts.js';
 import { withoutValues } from './queryValues.js';
 import { runsInsideItself } from './tree.js';
 
@@ -115,12 +123,35 @@ function components({ nodes, spans, accounts }: Transaction): Finding[] {
   });
 }
 
-function limits({ accounts }: Transaction): Of<'limit'>[] {
+/** What the error of each limit says. */
+const LIMIT_ERRORS: PerMetric<string> = {
+  soql: 'Too many SOQL queries',
+  rows: 'Too many query rows',
+  dml: 'Too many DML statements',
+  dmlRows: 'Too many DML rows',
+  cpu: 'Apex CPU time limit exceeded',
+  callouts: 'Too many callouts',
+  future: 'Too many future calls',
+  queue: 'Too many queueable jobs'
+};
+
+/** A limit that was passed needs a finding only when no error says it: some are checked late, as the one of the CPU. */
+function limits({ accounts, errors: all }: Transaction): Of<'limit'>[] {
+  const saysIt = (metric: Metric, account: number) =>
+    all.some(({ text }) => {
+      const at = text?.indexOf(LIMIT_ERRORS[metric]) ?? -1;
+      // The error of a package has its namespace right before, as `System.LimitException: FSL:Too many SOQL queries: 101`.
+      const named = accounts.findIndex(({ name }) => name !== null && text!.slice(0, at).endsWith(`${name}:`));
+      return at >= 0 && (metric === 'cpu' || Math.max(named, ORG) === account);
+    });
   return accounts.flatMap((of, account) =>
     METRICS.filter(metric => account === ORG || metric !== 'cpu').flatMap((metric): Of<'limit'>[] => {
       const { used, limit } = of.limits[metric];
-      const isClose = limit !== null && limit !== 0 && used / limit >= CLOSE_TO_LIMIT && used <= limit;
-      return isClose ? [{ kind: 'limit', severity: 'mid', account, metric, used, limit }] : [];
+      if (limit === null || limit === 0) {
+        return [];
+      }
+      const isWorthSaying = used > limit ? !saysIt(metric, account) : used / limit >= CLOSE_TO_LIMIT;
+      return isWorthSaying ? [{ kind: 'limit', severity: 'mid', account, metric, used, limit }] : [];
     })
   );
 }
