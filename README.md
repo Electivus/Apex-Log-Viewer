@@ -181,7 +181,7 @@ The extension activates automatically when the workspace contains `sfdx-project.
 - Pick a limit at the top: SOQL, rows read, DML, rows written, CPU, callouts, or time. Every view then shows that limit.
 - **Map** shows what called what, by object and automation or by class. **Cascade** shows each step in the order it ran. **Lanes** shows when each component ran.
 - A hatched bar is use that the log does not state line by line, such as the queries of a flow or an Integration Procedure. The map infers it from the limit counters in the log.
-- **Cycle** lists the queueable, future, and platform event transactions that the log launched, when their logs started within 10 minutes of it. **Get nearby logs from the org** downloads the missing ones.
+- **Cycle** lists the queueable, future, and platform event transactions that the log launched, when their logs started within 10 minutes of it. A job that the log does not name, such as a `@future` method, is linked only when it started within about 30 seconds after the transaction that launched it ended. **Get nearby logs from the org** downloads the missing ones.
 - The map needs `APEX_CODE` at `FINE` or higher to show classes and methods, and `SYSTEM` at `FINE` or higher to name the jobs.
 
 ### Tail Logs

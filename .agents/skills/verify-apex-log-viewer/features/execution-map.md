@@ -9,7 +9,7 @@ The Execution Map opens one Apex log in an editor tab and draws what called what
 - `map-views` switches `Map`, `Cascade` and `Lanes`. In `Map` and `Lanes`, `Entities` groups classes under the object or entry point that ran them, and `Classes` shows each class.
 - `map-details` opens the details of a card: its own use, its queries and writes, what calls it and what it calls. Escape closes them.
 - `map-findings` lists what to look at first behind `<n> findings`. Choosing one selects its component and its limit.
-- `map-cycle` is the button `Cycle: <n>`, with ` · <n> without a log` when a launched job has no log here. It opens the execution cycle. Choosing a transaction shows its map. In a wide tab the cycle opens by itself when the log launched something.
+- `map-cycle` is the button `Cycle: <n>`, with ` · <n> with no log linked` when no log here could be linked to a launched job. It opens the execution cycle. Choosing a transaction shows its map. In a wide tab the cycle opens by itself when the log launched something.
 - `map-download` is `Get nearby logs from the org`, in the cycle. It downloads the logs that started within 10 minutes of the opened one and adds them to the cycle. A notification shows the progress and has a cancel button.
 - `map-language` shows everything in VS Code's display language: English, or Portuguese for `pt-br` (`Mapa de execução`, `Cascata`, `Raias`, `Ciclo: <n>`, `Buscar logs próximos na org`).
 
@@ -27,7 +27,7 @@ Preconditions:
 - For the rest, use an org whose logs cross several objects and launch jobs. Set the trace flag to `APEX_CODE` and `SYSTEM` at `FINE` or higher, or methods and job names are missing and the map says so.
 
 - **Open.** After `logs-open-viewer`, run the palette command with the viewer on screen. Assert `[data-card]` and that `h.toasts()` has no warning.
-- **Cycle and download.** The Logs panel downloads the bodies of its rows in the background, so wait for `Logs: background sync finished` in the extension's own log. Then close the map, delete every file in `apexlogs/orgs/<user>/logs/` except the opened log, and open the map again. The button reads `Cycle: 1 · <n> without a log`. Click `Get nearby logs from the org`, and assert the new count and the files in the day folder.
+- **Cycle and download.** The Logs panel downloads the bodies of its rows in the background, so wait for `Logs: background sync finished` in the extension's own log. Then close the map, delete every file in `apexlogs/orgs/<user>/logs/` except the opened log, and open the map again. The button reads `Cycle: 1 · <n> with no log linked`. Click `Get nearby logs from the org`, and assert the new count and the files in the day folder.
 - **Views.** Click `Cascade`, `Lanes` and `Map`, and another limit, with a shot of each. Compare the total at the top with the `LIMIT_USAGE_FOR_NS` block of the raw log.
 
 ## Gotchas
