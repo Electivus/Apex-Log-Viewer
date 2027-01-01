@@ -19,6 +19,7 @@ import { localize } from './host/utils/localize';
 import { activateTelemetry, safeSendEvent, safeSendException, disposeTelemetry } from './shared/telemetry';
 import { startResponsivenessMonitor, stopResponsivenessMonitor } from './host/utils/responsiveness';
 import { CacheManager } from './host/utils/cacheManager';
+import { ExecutionMapPanel } from './panel/ExecutionMapPanel';
 import { LogViewerPanel } from './panel/LogViewerPanel';
 import { DebugFlagsPanel } from './panel/DebugFlagsPanel';
 import { LogsEditorPanel } from './panel/LogsEditorPanel';
@@ -105,6 +106,48 @@ async function initializePersistentCache(context: vscode.ExtensionContext): Prom
   await CacheManager.clearExpired();
 }
 
+async function openApexLog(
+  command: 'openViewer' | 'openMap',
+  uri: vscode.Uri | undefined,
+  show: (log: { logId: string; filePath: string }) => Promise<void>
+): Promise<void> {
+  try {
+    const doc = uri ? await vscode.workspace.openTextDocument(uri) : vscode.window.activeTextEditor?.document;
+    if (!doc || doc.isClosed) {
+      void vscode.window.showWarningMessage(
+        localize('openLogInViewer.noDocument', 'Electivus Apex Logs: No Apex log is active.')
+      );
+      return;
+    }
+    if (doc.uri.scheme !== 'file' || !doc.uri.fsPath) {
+      void vscode.window.showWarningMessage(
+        localize(
+          'openLogInViewer.unsupportedScheme',
+          'Electivus Apex Logs: Unable to open Apex logs from this location.'
+        )
+      );
+      return;
+    }
+    if (!isApexLogDocument(doc)) {
+      void vscode.window.showWarningMessage(
+        localize(
+          'openLogInViewer.notApex',
+          'Electivus Apex Logs: The active document is not recognized as a Salesforce Apex log.'
+        )
+      );
+      return;
+    }
+    const filePath = doc.uri.fsPath;
+    const logId = getLogIdFromLogFilePath(filePath) ?? path.parse(filePath).name;
+    await show({ logId, filePath });
+    logInfo(`Command electivus.apexLogViewer.log.${command} opened`, logId);
+  } catch (e) {
+    const msg = getErrorMessage(e);
+    logWarn(`Command electivus.apexLogViewer.log.${command} failed ->`, msg);
+    void vscode.window.showErrorMessage(localize('openLogInViewer.failed', 'Failed to open Apex log: {0}', msg));
+  }
+}
+
 type SalesforceProjectInfo = Awaited<ReturnType<typeof findSalesforceProjectInfo>>;
 
 export interface ExtensionExports {
@@ -124,6 +167,7 @@ export function activate(context: vscode.ExtensionContext): ExtensionExports {
   const activationStart = Date.now();
   closeTabs(tab => isEditorWebviewTab(tab, 'activation'));
   LogViewerPanel.initialize(context);
+  ExecutionMapPanel.initialize(context, log => LogViewerPanel.show(log));
   DebugFlagsPanel.initialize(context);
   LogsEditorPanel.initialize(context);
   TailEditorPanel.initialize(context);
@@ -316,41 +360,15 @@ export function activate(context: vscode.ExtensionContext): ExtensionExports {
   context.subscriptions.push(
     vscode.commands.registerCommand('electivus.apexLogViewer.log.openViewer', async (uri?: vscode.Uri) => {
       safeSendEvent('command.openLogInViewer', { outcome: 'invoked' });
-      try {
-        const doc = uri ? await vscode.workspace.openTextDocument(uri) : vscode.window.activeTextEditor?.document;
-        if (!doc || doc.isClosed) {
-          void vscode.window.showWarningMessage(
-            localize('openLogInViewer.noDocument', 'Electivus Apex Logs: No Apex log is active.')
-          );
-          return;
-        }
-        if (doc.uri.scheme !== 'file' || !doc.uri.fsPath) {
-          void vscode.window.showWarningMessage(
-            localize(
-              'openLogInViewer.unsupportedScheme',
-              'Electivus Apex Logs: Unable to open Apex logs from this location.'
-            )
-          );
-          return;
-        }
-        if (!isApexLogDocument(doc)) {
-          void vscode.window.showWarningMessage(
-            localize(
-              'openLogInViewer.notApex',
-              'Electivus Apex Logs: The active document is not recognized as a Salesforce Apex log.'
-            )
-          );
-          return;
-        }
-        const filePath = doc.uri.fsPath;
-        const logId = getLogIdFromLogFilePath(filePath) ?? path.parse(filePath).name;
-        await LogViewerPanel.show({ logId, filePath });
-        logInfo('Command electivus.apexLogViewer.log.openViewer opened log viewer for', logId);
-      } catch (e) {
-        const msg = getErrorMessage(e);
-        logWarn('Command electivus.apexLogViewer.log.openViewer failed ->', msg);
-        void vscode.window.showErrorMessage(localize('openLogInViewer.failed', 'Failed to open Apex log: {0}', msg));
+      await openApexLog('openViewer', uri, log => LogViewerPanel.show(log));
+    }),
+    vscode.commands.registerCommand('electivus.apexLogViewer.log.openMap', async (uri?: vscode.Uri) => {
+      const viewed = uri ? undefined : LogViewerPanel.activeLog;
+      if (viewed) {
+        await ExecutionMapPanel.show(viewed);
+        return;
       }
+      await openApexLog('openMap', uri, log => ExecutionMapPanel.show(log));
     })
   );
 

@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronDown, ChevronUp, FileText, Search } from 'lucide-react';
+import { ChevronDown, ChevronUp, FileText, Search, Workflow } from 'lucide-react';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { cn } from '../../lib/utils';
@@ -11,6 +11,7 @@ interface Props {
   search: string;
   onSearchChange: (value: string) => void;
   onViewRaw: () => void;
+  onOpenMap: () => void;
   disabled?: boolean;
   matchCount?: number;
   activeMatchIndex?: number;
@@ -24,6 +25,7 @@ export function LogViewerHeader({
   search,
   onSearchChange,
   onViewRaw,
+  onOpenMap,
   disabled,
   matchCount = 0,
   activeMatchIndex,
@@ -104,6 +106,10 @@ export function LogViewerHeader({
             </Button>
           </div>
         )}
+        <Button variant="outline" size="sm" onClick={onOpenMap} disabled={disabled}>
+          <Workflow className="h-4 w-4" aria-hidden="true" />
+          {t.openMap}
+        </Button>
         <Button variant="outline" size="sm" onClick={onViewRaw} disabled={disabled}>
           <FileText className="h-4 w-4" aria-hidden="true" />
           {t.viewRaw}

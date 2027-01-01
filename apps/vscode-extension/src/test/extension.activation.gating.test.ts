@@ -30,6 +30,7 @@ function createExtensionHarness(options: {
     parseErrorMessage?: string;
   };
   appRoot?: string;
+  viewedLog?: { logId: string; filePath: string };
   activeDocument?: any;
   isApexLogDocument?: boolean;
   logId?: string;
@@ -49,6 +50,7 @@ function createExtensionHarness(options: {
   const orgListCalls: boolean[] = [];
   const getOrgAuthCalls: Array<string | undefined> = [];
   const logViewerShows: Array<{ logId: string; filePath: string }> = [];
+  const executionMapShows: Array<{ logId: string; filePath: string }> = [];
   const infoMessages: string[] = [];
   const warningMessages: string[] = [];
   const errorMessages: string[] = [];
@@ -236,8 +238,17 @@ function createExtensionHarness(options: {
     './panel/LogViewerPanel': {
       LogViewerPanel: {
         initialize: () => undefined,
+        activeLog: options.viewedLog,
         show: async (args: { logId: string; filePath: string }) => {
           logViewerShows.push(args);
+        }
+      }
+    },
+    './panel/ExecutionMapPanel': {
+      ExecutionMapPanel: {
+        initialize: () => undefined,
+        show: async (args: { logId: string; filePath: string }) => {
+          executionMapShows.push(args);
         }
       }
     },
@@ -347,6 +358,7 @@ function createExtensionHarness(options: {
     orgListCalls,
     getOrgAuthCalls,
     logViewerShows,
+    executionMapShows,
     infoMessages,
     warningMessages,
     errorMessages,
@@ -447,8 +459,41 @@ suite('extension activation gating', () => {
     await harness.commands.get('electivus.apexLogViewer.log.openViewer')!();
 
     assert.deepEqual(harness.logViewerShows, [{ logId: '07L000000000123', filePath }]);
+    assert.deepEqual(harness.executionMapShows, []);
+
+    await harness.commands.get('electivus.apexLogViewer.log.openMap')!();
+
+    assert.deepEqual(harness.executionMapShows, [{ logId: '07L000000000123', filePath }]);
+    assert.equal(harness.logViewerShows.length, 1);
     assert.deepEqual(harness.warningMessages, []);
     assert.deepEqual(harness.errorMessages, []);
+  });
+
+  test('the Execution Map command takes the log of the Log Viewer that has the focus', async () => {
+    const viewedLog = { logId: '07L000000000456', filePath: path.join(process.cwd(), 'tmp', 'viewed.log') };
+    const harness = createExtensionHarness({ viewedLog });
+    await harness.extension.activate(createContext());
+
+    await harness.commands.get('electivus.apexLogViewer.log.openMap')!();
+
+    assert.deepEqual(harness.executionMapShows, [viewedLog]);
+    assert.deepEqual(harness.warningMessages, []);
+  });
+
+  test('the Execution Map command opens nothing and warns when the active document is not an Apex log', async () => {
+    const filePath = path.join(process.cwd(), 'tmp', 'server.log');
+    const harness = createExtensionHarness({
+      activeDocument: { isClosed: false, uri: { scheme: 'file', fsPath: filePath }, fileName: filePath },
+      isApexLogDocument: false
+    });
+    await harness.extension.activate(createContext());
+
+    await harness.commands.get('electivus.apexLogViewer.log.openMap')!();
+
+    assert.deepEqual(harness.executionMapShows, []);
+    assert.deepEqual(harness.warningMessages, [
+      'Electivus Apex Logs: The active document is not recognized as a Salesforce Apex log.'
+    ]);
   });
 
   test('applies sourceApiVersion without scheduling CLI preload when a Salesforce project is present', async () => {

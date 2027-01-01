@@ -3,6 +3,7 @@ import { monitorEventLoopDelay } from 'node:perf_hooks';
 import type { CustomLogViewerFromWebviewMessage } from '../../shared/customLogViewerMessages';
 import type { CustomLogsFromWebviewMessage } from '../../shared/customLogsMessages';
 import type { DebugFlagsFromWebviewMessage } from '../../shared/debugFlagsMessages';
+import type { ExecutionMapFromWebviewMessage } from '../../shared/executionMapMessages';
 import type { LogViewerFromWebviewMessage } from '../../shared/logViewerMessages';
 import { parseMessageSentAt, type WebviewToExtensionMessage } from '../../shared/messages';
 import { safeSendEvent } from '../../shared/telemetry';
@@ -10,7 +11,8 @@ import { logInfo, logTrace } from './logger';
 
 type LoopDelayHistogram = ReturnType<typeof monitorEventLoopDelay>;
 
-export type ResponsivenessSurface = 'logs' | 'tail' | 'logViewer' | 'debugFlags' | 'customLogs' | 'customLogViewer';
+export type ResponsivenessSurface =
+  'logs' | 'tail' | 'logViewer' | 'debugFlags' | 'customLogs' | 'customLogViewer' | 'executionMap';
 
 export type HostResponsivenessMeasurements = {
   windowMs: number;
@@ -46,7 +48,8 @@ const SURFACE_LABELS: Record<ResponsivenessSurface, string> = {
   logViewer: 'LogViewer',
   debugFlags: 'DebugFlags',
   customLogs: 'CustomLogs',
-  customLogViewer: 'CustomLogViewer'
+  customLogViewer: 'CustomLogViewer',
+  executionMap: 'ExecutionMap'
 };
 
 type InboundMessageType =
@@ -54,7 +57,8 @@ type InboundMessageType =
   | LogViewerFromWebviewMessage['type']
   | DebugFlagsFromWebviewMessage['type']
   | CustomLogsFromWebviewMessage['type']
-  | CustomLogViewerFromWebviewMessage['type'];
+  | CustomLogViewerFromWebviewMessage['type']
+  | ExecutionMapFromWebviewMessage['type'];
 
 const INBOUND_MESSAGE_TYPES: ReadonlySet<string> = new Set(
   Object.keys({
@@ -76,6 +80,7 @@ const INBOUND_MESSAGE_TYPES: ReadonlySet<string> = new Set(
     tailClear: true,
     logViewerReady: true,
     logViewerViewRaw: true,
+    logViewerOpenMap: true,
     logViewerCopyText: true,
     debugFlagsReady: true,
     debugFlagsSelectOrg: true,
@@ -106,7 +111,10 @@ const INBOUND_MESSAGE_TYPES: ReadonlySet<string> = new Set(
     customLogViewerCopyField: true,
     customLogViewerOpenApexLog: true,
     customLogViewerShowPayloadColumn: true,
-    customLogViewerCopyText: true
+    customLogViewerCopyText: true,
+    executionMapReady: true,
+    executionMapOpenLog: true,
+    executionMapDownloadNearby: true
   } satisfies Record<InboundMessageType, true>)
 );
 

@@ -6,6 +6,7 @@ Electivus Apex Log Viewer is a Salesforce debug log viewer for VS Code. Salesfor
 
 - Full-text search across the bodies of downloaded logs, with match snippets.
 - Error and triage badges that mark failing logs in the list before you open them.
+- An **Execution Map** of a log: what called what, across triggers, flows, Integration Procedures, packages and async jobs, and where each limit went.
 - **Apex Tail** for live logs and **Custom Logs** for Nebula Logger and other logging-framework records.
 - The `sf electivus` Salesforce CLI plugin and agent skills, so Codex, Claude Code, and GitHub Copilot can sync and search the same logs.
 
@@ -42,6 +43,7 @@ If the list is empty, Salesforce has not written a log yet. It writes one only w
 - Search across downloaded Apex log bodies with match snippets, so you can find the right log by business terms, IDs, or exception context instead of guessing by timestamp.
 - Highlight logs that deserve attention with error and triage badges directly in the list.
 - Open a dedicated **Apex Log Viewer** with parsed entries, focused filters, and a diagnostics sidebar.
+- See a transaction as an **Execution Map**, like the service map of an APM: one card per component, with the share of the limit it used on its own.
 - Tail live logs, open the selected log, or hand it off to Apex Replay Debugger without leaving VS Code.
 - Read the application logs that Nebula Logger or your own logging framework stores in Salesforce records or publishes as platform events, with JSON payload columns and a link to the matching Apex debug log. Captured events stay on disk after Salesforce drops them.
 - Manage TraceFlags in a dedicated **Apex Debug Flags** screen with more room than the standard panel view. Flags default to `DEVELOPER_LOG`, the type Apex checkpoints need; choose `USER_DEBUG` from the Log type select when you need it.
@@ -60,6 +62,8 @@ Search in the **Apex Logs** panel is optimized for locally saved log bodies, so 
 5. Open the best candidate in the dedicated viewer.
 
 ![Dedicated Apex Log Viewer with the failure banner and diagnostics](https://raw.githubusercontent.com/Electivus/Apex-Log-Viewer/main/apps/vscode-extension/media/docs/log-viewer.png)
+
+![Execution Map of an order activation that went over the SOQL limit, with the jobs it launched](https://raw.githubusercontent.com/Electivus/Apex-Log-Viewer/main/apps/vscode-extension/media/docs/execution-map.png)
 
 ![Apex Debug Flags editor](https://raw.githubusercontent.com/Electivus/Apex-Log-Viewer/main/apps/vscode-extension/media/docs/debug-flags.png)
 
@@ -171,6 +175,15 @@ The extension activates automatically when the workspace contains `sfdx-project.
 - Use the built-in search box to jump between matching entries.
 - Use the diagnostics sidebar to land on mapped failures and warnings faster.
 
+### See Where the Limits Went
+
+- Select **Execution Map** in the Log Viewer, above an Apex `.log` file, or in the Command Palette.
+- Pick a limit at the top: SOQL, rows read, DML, rows written, CPU, callouts, or time. Every view then shows that limit.
+- **Map** shows what called what, by object and automation or by class. **Cascade** shows each step in the order it ran. **Lanes** shows when each component ran.
+- A hatched bar is use that the log does not state line by line, such as the queries of a flow or an Integration Procedure. The map infers it from the limit counters in the log.
+- **Cycle** lists the queueable, future, and platform event transactions that the log launched, when their logs started within 10 minutes of it. A job that the log does not name, such as a `@future` method, is linked only when it started within about 30 seconds after the transaction that launched it ended. **Get nearby logs from the org** downloads the missing ones.
+- The map needs `APEX_CODE` at `FINE` or higher to show classes and methods, and `SYSTEM` at `FINE` or higher to name the jobs.
+
 ### Tail Logs
 
 - Run `Electivus Apex Logs: Tail Logs` to open the **Apex Tail** panel.
@@ -212,6 +225,7 @@ The extension activates automatically when the workspace contains `sfdx-project.
 - `Electivus Apex Logs: Refresh Logs` (`electivus.apexLogViewer.logs.refresh`)
 - `Electivus Apex Logs: Select Org` (`electivus.apexLogViewer.org.select`)
 - `Electivus Apex Logs: Tail Logs` (`electivus.apexLogViewer.tail.start`)
+- `Electivus Apex Logs: Execution Map` (`electivus.apexLogViewer.log.openMap`)
 - `Electivus Apex Logs: Show Extension Output` (`electivus.apexLogViewer.output.show`)
 - `Electivus Apex Logs: Refresh Custom Logs` (`electivus.apexLogViewer.customLogs.refresh`)
 - `Electivus Apex Logs: Open Custom Logs in Editor Area` (`electivus.apexLogViewer.customLogs.openEditor`)

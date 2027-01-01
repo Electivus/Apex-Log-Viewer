@@ -136,6 +136,17 @@
         }
       }
     },
+    "executionMap.open": {
+      "description": "Execution Map opened from a command or the Log Viewer.",
+      "properties": {
+        "outcome": {
+          "classification": "SystemMetaData",
+          "purpose": "FeatureInsight",
+          "required": true,
+          "values": ["ok", "error"]
+        }
+      }
+    },
     "command.showOutput": {
       "description": "Show-output command was invoked from VS Code.",
       "properties": {
@@ -949,6 +960,7 @@
             "log_lifecycle_available_local_paths",
             "log_lifecycle_read",
             "log_lifecycle_sync",
+            "log_lifecycle_download_related",
             "log_lifecycle_status",
             "log_lifecycle_triage",
             "log_lifecycle_purge",

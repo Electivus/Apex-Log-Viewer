@@ -39,6 +39,7 @@ test('findMissingBuildArtifacts reports the missing build outputs', () => {
       'apps/vscode-extension/media/webview.css',
       'apps/vscode-extension/media/tail.js',
       'apps/vscode-extension/media/logViewer.js',
+      'apps/vscode-extension/media/executionMap.js',
       'apps/vscode-extension/media/debugFlags.js'
     ]);
   } finally {

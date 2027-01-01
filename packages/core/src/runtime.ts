@@ -475,14 +475,16 @@ export function resolveOrgRequestPath(ctx: Pick<ConnectionContext, 'instanceUrl'
   return `${requested.pathname}${requested.search}${requested.hash}`;
 }
 
+type StartedBetween = Pick<Parameters<ApexLogRemote['listLogs']>[0], 'startedBetween'>;
+
 async function listLogsNative(
   ctx: ConnectionContext,
-  params: LogsListParams,
+  params: LogsListParams & StartedBetween,
   signal?: AbortSignal
 ): Promise<RuntimeLogRow[]> {
   const limit = clampInt(params.limit, 50, 1, 200);
   const offset = clampInt(params.offset, 0, 0, 2000);
-  const soql = buildApexLogListSoql({ limit, offset, cursor: params.cursor });
+  const soql = buildApexLogListSoql({ limit, offset, cursor: params.cursor, startedBetween: params.startedBetween });
   const result = await toolingQuery<SalesforceLogRecord>(ctx.connection, soql, signal);
   return (result.records ?? []).flatMap(record =>
     record.Id
@@ -503,21 +505,27 @@ async function listLogsNative(
   );
 }
 
-export function buildApexLogListSoql(params: {
-  limit: number;
-  offset: number;
-  cursor?: LogsListParams['cursor'];
-}): string {
+export function buildApexLogListSoql(
+  params: {
+    limit: number;
+    offset: number;
+    cursor?: LogsListParams['cursor'];
+  } & StartedBetween
+): string {
   const baseSelect =
     'SELECT Id, StartTime, Operation, Application, DurationMilliseconds, Status, Request, LogLength, LogUser.Name FROM ApexLog';
-  const cursor = params.cursor;
+  const { cursor, startedBetween } = params;
+  const window = startedBetween
+    ? `StartTime >= ${new Date(startedBetween.from).toISOString()} AND StartTime <= ${new Date(startedBetween.to).toISOString()}`
+    : undefined;
   const beforeStartTime = normalizeSoqlDateTimeLiteral(cursor?.beforeStartTime);
   const beforeId = cursor?.beforeId;
   if (beforeStartTime && isSalesforceId(beforeId)) {
     const id = escapeSoqlLiteral(beforeId);
-    return `${baseSelect} WHERE StartTime < ${beforeStartTime} OR (StartTime = ${beforeStartTime} AND Id < '${id}') ORDER BY StartTime DESC, Id DESC LIMIT ${params.limit}`;
+    const older = `StartTime < ${beforeStartTime} OR (StartTime = ${beforeStartTime} AND Id < '${id}')`;
+    return `${baseSelect} WHERE ${window ? `${window} AND (${older})` : older} ORDER BY StartTime DESC, Id DESC LIMIT ${params.limit}`;
   }
-  return `${baseSelect} ORDER BY StartTime DESC, Id DESC LIMIT ${params.limit} OFFSET ${params.offset}`;
+  return `${baseSelect}${window ? ` WHERE ${window}` : ''} ORDER BY StartTime DESC, Id DESC LIMIT ${params.limit} OFFSET ${params.offset}`;
 }
 
 async function fetchLogBody(ctx: ConnectionContext, logId: string, signal?: AbortSignal): Promise<string> {
@@ -1298,7 +1306,11 @@ function createRuntimeApexLogRemote(sessions: OrgSessions, connections: OrgConne
     },
     async listLogs(request, signal) {
       const rows = await connections.use(request.org.username, signal, ctx =>
-        listLogsNative(ctx, { limit: request.limit, cursor: request.cursor, offset: 0 }, signal)
+        listLogsNative(
+          ctx,
+          { limit: request.limit, cursor: request.cursor, startedBetween: request.startedBetween, offset: 0 },
+          signal
+        )
       );
       return rows.map(row => ({
         logId: row.id,
@@ -1431,6 +1443,10 @@ export function createApexLogViewerCore(options: {
     sync: (request, callOptions) =>
       lifecycleCall('log.lifecycle.sync', callOptions, lifecycleOptions =>
         rawLogLifecycle.sync(request, lifecycleOptions)
+      ),
+    downloadRelated: (request, callOptions) =>
+      lifecycleCall('log.lifecycle.downloadRelated', callOptions, lifecycleOptions =>
+        rawLogLifecycle.downloadRelated(request, lifecycleOptions)
       ),
     status: (request, callOptions) =>
       lifecycleCall('log.lifecycle.status', callOptions, lifecycleOptions =>

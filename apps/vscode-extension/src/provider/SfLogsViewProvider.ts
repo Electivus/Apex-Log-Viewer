@@ -23,7 +23,7 @@ import { LogsMessageHandler } from './logsMessageHandler';
 import { logCachePurgeThrottle } from './logCachePurgeThrottle';
 import { runtimeClient } from '../runtime/runtimeClient';
 import { OrgManager } from '../utils/orgManager';
-import { ConfigManager } from '../host/utils/configManager';
+import { ConfigManager, getDownloadConcurrency } from '../host/utils/configManager';
 import { DebugFlagsPanel } from '../panel/DebugFlagsPanel';
 import { affectsConfiguration, getConfig } from '../host/utils/config';
 import { getLogIdFromLogFilePath, getWorkspaceRoot } from '../host/utils/workspace';
@@ -478,10 +478,6 @@ export class SfLogsViewProvider implements vscode.WebviewViewProvider, vscode.Di
       });
   }
 
-  private getBackgroundSyncConcurrency(): number {
-    return Math.max(1, Math.min(3, this.configManager.getHeadConcurrency()));
-  }
-
   private startBackgroundSync(
     selectedOrg: string | undefined,
     forceFull: boolean,
@@ -562,7 +558,7 @@ export class SfLogsViewProvider implements vscode.WebviewViewProvider, vscode.Di
             targetOrg: selectedOrg,
             workspaceRoot,
             forceFull,
-            concurrency: this.getBackgroundSyncConcurrency()
+            concurrency: getDownloadConcurrency()
           },
           controller.signal
         );
@@ -1368,7 +1364,7 @@ export class SfLogsViewProvider implements vscode.WebviewViewProvider, vscode.Di
                 targetOrg: selectedOrg,
                 workspaceRoot: getWorkspaceRoot(),
                 forceFull: true,
-                concurrency: this.getBackgroundSyncConcurrency()
+                concurrency: getDownloadConcurrency()
               },
               controller.signal,
               onProgress

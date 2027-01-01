@@ -8,6 +8,8 @@ import {
   type ApexLogViewerCore,
   type AvailableLocalPathsResult,
   type CoreInstrumentation,
+  type DownloadRelatedLogsRequest,
+  type DownloadRelatedLogsResult,
   type LogSyncProgress,
   type PurgeApexLogsResult,
   type ReadApexLogResult
@@ -98,6 +100,7 @@ const TELEMETRY_METHOD_NAMES: Record<string, string> = {
   'log.lifecycle.availableLocalPaths': 'log_lifecycle_available_local_paths',
   'log.lifecycle.read': 'log_lifecycle_read',
   'log.lifecycle.sync': 'log_lifecycle_sync',
+  'log.lifecycle.downloadRelated': 'log_lifecycle_download_related',
   'log.lifecycle.status': 'log_lifecycle_status',
   'log.lifecycle.triage': 'log_lifecycle_triage',
   'log.lifecycle.purge': 'log_lifecycle_purge',
@@ -367,6 +370,14 @@ export class CoreClient {
         { signal, observe }
       )
     );
+  }
+
+  public downloadRelatedLogs(
+    request: DownloadRelatedLogsRequest,
+    signal: AbortSignal,
+    observe: (event: ApexLogLifecycleEvent) => void
+  ): Promise<DownloadRelatedLogsResult> {
+    return this.call(signal, () => this.core.logLifecycle.downloadRelated(request, { signal, observe }));
   }
 
   public availableLocalLogPaths(

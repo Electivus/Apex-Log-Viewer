@@ -11,6 +11,13 @@ export type {
 } from './runtime.js';
 export { summarizeLogText } from './logTriage.js';
 export {
+  findRelatedLogs,
+  readStoredLogStart,
+  type RelatedLog,
+  type RelatedLogs,
+  type StoredLogStart
+} from './relatedLogs.js';
+export {
   createSessionConnection,
   usableAccessToken,
   type OrgAuthSource,

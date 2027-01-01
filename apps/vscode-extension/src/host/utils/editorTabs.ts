@@ -11,6 +11,7 @@ export type StaleTabCleanup = 'activation' | 'customLogs';
 /** Every editor webview the extension opens. A tab of an older build matches by `viewType`, so never rename one. */
 const EDITOR_WEBVIEWS = {
   logViewer: { viewType: 'electivus.apexLogViewer.logsView.logPanel', closedBy: 'activation' },
+  executionMap: { viewType: 'electivus.apexLogViewer.executionMapPanel', closedBy: 'activation' },
   debugFlags: { viewType: 'electivus.apexLogViewer.logsView.debugFlagsPanel', closedBy: 'activation' },
   logsEditor: { viewType: 'electivus.apexLogViewer.logsView.editorPanel', closedBy: 'activation' },
   tailEditor: { viewType: 'electivus.apexLogViewer.tailView.editorPanel', closedBy: 'activation' },

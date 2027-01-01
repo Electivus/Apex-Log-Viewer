@@ -44,7 +44,7 @@ class MockWebview implements vscode.Webview {
 }
 
 class MockWebviewPanel implements vscode.WebviewPanel {
-  readonly active = true;
+  active = true;
   readonly visible = true;
   readonly options: vscode.WebviewPanelOptions = {};
   public viewType: string;
@@ -93,6 +93,7 @@ function createDeferred<T>() {
 }
 
 function createPanelHarness(stubs: { summarizeLogFile: () => Promise<unknown> }) {
+  const executionMapShows: unknown[] = [];
   const webview = new MockWebview();
   const panel = new MockWebviewPanel('electivus.apexLogViewer.logsView.logPanel', webview);
   const ExtensionContext = {
@@ -118,6 +119,9 @@ function createPanelHarness(stubs: { summarizeLogFile: () => Promise<unknown> })
   const { LogViewerPanel } = proxyquireStrict('../panel/LogViewerPanel', {
     vscode: vscodeMock,
     '../host/utils/editorTabs': proxyquireStrict('../host/utils/editorTabs', { vscode: vscodeMock }),
+    './ExecutionMapPanel': {
+      ExecutionMapPanel: { show: async (log: unknown) => void executionMapShows.push(log) }
+    },
     '../host/services/logTriage': {
       summarizeLogFile: stubs.summarizeLogFile
     },
@@ -133,7 +137,7 @@ function createPanelHarness(stubs: { summarizeLogFile: () => Promise<unknown> })
   });
   (LogViewerPanel as any).initialize(ExtensionContext);
 
-  return { LogViewerPanel, panel, webview, context: ExtensionContext };
+  return { LogViewerPanel, panel, webview, executionMapShows, context: ExtensionContext };
 }
 
 function nextTick(): Promise<void> {
@@ -151,6 +155,39 @@ async function createLogFile(): Promise<{ filePath: string; cleanup: () => Promi
 }
 
 suite('LogViewerPanel', () => {
+  test('opens the Execution Map of its log', async () => {
+    const { LogViewerPanel, panel, webview, executionMapShows } = createPanelHarness({
+      summarizeLogFile: async () => undefined
+    });
+    const { filePath, cleanup } = await createLogFile();
+
+    try {
+      await LogViewerPanel.show({ logId: 'LOG-001', filePath });
+      webview.emitMessage({ type: 'logViewerOpenMap' });
+
+      assert.deepEqual(executionMapShows, [{ logId: 'LOG-001', filePath }]);
+    } finally {
+      panel.dispose();
+      await cleanup();
+    }
+  });
+
+  test('names the log of the panel that has the focus, and none when no panel has it', async () => {
+    const { LogViewerPanel, panel } = createPanelHarness({ summarizeLogFile: async () => undefined });
+    const { filePath, cleanup } = await createLogFile();
+
+    try {
+      assert.equal(LogViewerPanel.activeLog, undefined);
+      await LogViewerPanel.show({ logId: 'LOG-001', filePath });
+      assert.deepEqual(LogViewerPanel.activeLog, { logId: 'LOG-001', filePath });
+      panel.active = false;
+      assert.equal(LogViewerPanel.activeLog, undefined);
+    } finally {
+      panel.dispose();
+      await cleanup();
+    }
+  });
+
   test('posts logViewerInit immediately after logViewerReady with no triage payload', async () => {
     const summary = createDeferred<unknown>();
     const { LogViewerPanel, panel, webview } = createPanelHarness({

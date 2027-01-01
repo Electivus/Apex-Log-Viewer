@@ -6,6 +6,7 @@ This repository keeps README and Marketplace screenshots under `apps/vscode-exte
 
 - `hero.png` — primary README/Marketplace hero of the `Apex Logs` panel, focused on search, match snippets, triage badges, and the org picker.
 - `log-viewer.png` — dedicated `Apex Log Viewer` with the failure banner, the failed entry selected, and the diagnostics sidebar. The `Get started with Apex Logs` walkthrough also shows it.
+- `execution-map.png` — `Execution Map` of a REST call that runs triggers, flows, an Integration Procedure and jobs, and goes over the SOQL limit. `pnpm run docs:screenshots` does not write it, because its scenario has no such transaction. It is a shot of the webview in a 1500x900 window, taken with the `verify-apex-log-viewer` skill on a scratch org with sample data.
 - `debug-flags.png` — `Apex Debug Flags` editor with user search, TTL/apply/remove controls, and the Debug Level Manager. The walkthrough also shows it.
 - `tail.png` — `Apex Tail` panel with live log lines.
 - `custom-logs.png` — `Custom Logs` panel with JSON payload columns and a search over the loaded rows.
