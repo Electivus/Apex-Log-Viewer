@@ -4,7 +4,9 @@
   "version": "0.0.0",
   "type": "module",
   "dependencies": {
+    "@alv/core": "workspace:*",
     "@alv/protocol": "workspace:*",
+    "@dagrejs/dagre": "^3.1.5",
     "@radix-ui/react-popover": "^1.4.1",
     "@radix-ui/react-select": "^2.5.2",
     "@radix-ui/react-slot": "^1.5.4",
