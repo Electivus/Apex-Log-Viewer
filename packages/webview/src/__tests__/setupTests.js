@@ -32,3 +32,10 @@ if (typeof globalThis.PointerEvent !== 'function') {
 
   globalThis.PointerEvent = PointerEventMock;
 }
+
+// jsdom lacks it, and the layout of the execution map calls it.
+if (typeof globalThis.structuredClone !== 'function') {
+  const { deserialize, serialize } = require('node:v8');
+
+  globalThis.structuredClone = value => deserialize(serialize(value));
+}
