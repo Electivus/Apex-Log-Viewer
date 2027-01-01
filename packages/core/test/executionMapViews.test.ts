@@ -300,6 +300,17 @@ test('what starts in the same instant as an error did not come after it', () => 
   assert.equal(findingsOf(caught, 'error')[0]!.aftermath, 'continued');
 });
 
+test('an error that code catches, logs and throws again did not let the execution go on', () => {
+  const thrown = 'EXCEPTION_THROWN|[1]|System.X: x';
+  const logger = ['METHOD_ENTRY|[3]|01p5|Logger.error()', 'METHOD_EXIT|[3]|01p5|Logger.error()'];
+  const aftermath = (...steps: Lines[]) => findingsOf(caller(...steps), 'error').map(finding => finding.aftermath);
+  assert.deepEqual(aftermath(thrown, logger, thrown, 'FATAL_ERROR|System.X: x'), ['stopped']);
+  assert.deepEqual(aftermath(thrown, logger, thrown), ['unknown'], 'nothing ran after the last one');
+  assert.deepEqual(aftermath(thrown, logger), ['continued']);
+  const caught = save('Case', trigger('Case', thrown, 'FATAL_ERROR|System.X: x'));
+  assert.deepEqual(aftermath(caught, logger), ['unknown'], 'the trigger stopped, and its caller went on');
+});
+
 test('a limit block that states less does not lower what was used', () => {
   assert.equal(caller(soqlTotal(50), soqlTotal(10)).accounts[0].limits.soql.used, 50);
 });

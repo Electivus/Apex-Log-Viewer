@@ -34,9 +34,9 @@ export function findFindings(transaction: Transaction): Finding[] {
 function errors({ errors: all, spans }: Transaction): Of<'error'>[] {
   const lastStart = spans.reduce((last, span) => Math.max(last, span.start), 0);
   const groups = new Map<string | null, { node: number; count: number; lastAt: number; fatal: boolean }>();
-  for (const { text, span, at, fatal } of all) {
-    const group = groups.get(text) ?? { node: spans[span]!.node, count: 0, lastAt: at, fatal: false };
-    groups.set(text, { ...group, count: group.count + 1, lastAt: at, fatal: group.fatal || fatal });
+  for (const { text, span, lastAt, fatal } of all) {
+    const group = groups.get(text) ?? { node: spans[span]!.node, count: 0, lastAt, fatal: false };
+    groups.set(text, { ...group, count: group.count + 1, lastAt, fatal: group.fatal || fatal });
   }
   return Array.from(groups, ([text, { node, count, lastAt, fatal }]) => ({
     kind: 'error',
@@ -44,8 +44,16 @@ function errors({ errors: all, spans }: Transaction): Of<'error'>[] {
     node,
     text,
     count,
-    aftermath: lastStart > lastAt ? 'continued' : fatal ? 'stopped' : 'unknown'
+    aftermath: aftermathOf(fatal, lastStart > lastAt)
   }));
+}
+
+/** A caller can catch the fatal error of a trigger, so what runs after one proves nothing of it. */
+function aftermathOf(fatal: boolean, ranAfter: boolean): Of<'error'>['aftermath'] {
+  if (fatal) {
+    return ranAfter ? 'unknown' : 'stopped';
+  }
+  return ranAfter ? 'continued' : 'unknown';
 }
 
 function repeatedQueries({ accounts }: Transaction, node: number, details: readonly Detail[]): Of<'repeatedQuery'>[] {

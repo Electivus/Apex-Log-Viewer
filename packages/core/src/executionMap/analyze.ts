@@ -551,10 +551,10 @@ class Analyzer {
     const text = this.#log.text(id).split('\n', 1)[0] || null;
     const previous = this.#errors[this.#errors.length - 1];
     if (previous?.text === text && id - previous.event < ERROR_REPEATS_WITHIN_EVENTS) {
-      this.#errors[this.#errors.length - 1] = { ...previous, fatal: previous.fatal || fatal };
+      this.#errors[this.#errors.length - 1] = { ...previous, lastAt: at, fatal: previous.fatal || fatal };
       return;
     }
-    this.#errors.push({ event: id, at, text, span, fatal });
+    this.#errors.push({ event: id, at, lastAt: at, text, span, fatal });
   }
 
   #finish(): Analysis {
@@ -573,7 +573,7 @@ class Analyzer {
       receivedEvent: this.#receivedEvent,
       userId: this.#userId,
       components: this.#components,
-      errors: this.#errors.map(({ at, text, span, fatal }) => ({ at, text, span, fatal })),
+      errors: this.#errors.map(({ event: _event, ...error }) => error),
       dispatches: this.#ledger.dispatches,
       accounts: this.#accounts.blockTotals().map((totals, account) => this.#ledger.close(account, totals)),
       packages: this.#accounts.packages

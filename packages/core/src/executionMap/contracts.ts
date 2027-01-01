@@ -138,6 +138,8 @@ export type DetailNote = Readonly<{ kind: 'uncounted' } | { kind: 'countsOneRow'
 export type Failure = Readonly<{
   /** Nanoseconds. */
   at: number;
+  /** When the log last repeats it, as it goes up the stack. */
+  lastAt: number;
   /** The first line of what the log says. `null` for a validation rule that rejected the record with no message. */
   text: string | null;
   span: number;
@@ -255,7 +257,10 @@ export type Finding = Readonly<
         node: number;
         text: string | null;
         count: number;
-        /** What came after the last one. `unknown` when nothing says that the transaction stopped there. */
+        /**
+         * What came after the last one. `continued`: more components ran. `stopped`: the error was fatal, and nothing ran.
+         * `unknown`: the log proves neither.
+         */
         aftermath: 'continued' | 'stopped' | 'unknown';
       }
     | {
