@@ -22,7 +22,7 @@ test/conformance/         Versioned core behavioral scenarios and schemas
 - `@alv/protocol` is private and has no VS Code runtime dependency. It is the source of truth for webview messages, validators, UI DTOs, column preferences, and shared formatting helpers.
 - `apps/vscode-extension` imports the core directly. esbuild includes it in `dist/extension.js`; no plugin, command parser, runner, or child process is shipped in the VSIX.
 - `packages/sf-plugin` contains class-per-command `SfCommand` adapters. It depends on the core through `workspace:*`, and the npm staging step materializes `@alv/core` as a bundled private dependency.
-- `packages/webview` imports only `@alv/protocol` for its host contract.
+- `packages/webview` imports only `@alv/protocol` for its host contract. From `@alv/core` it imports only `@alv/core/executionMap`, the reader and analysis of one Apex log, which uses no Node API and returns no text for a person.
 - `skills/` is the canonical catalog for `apex-log-viewer-cli`, `apex-debug-investigate`, and `apex-debug-performance`. It depends on the public `sf electivus` contract at use time and is copied into the npm plugin for explicit offline installation and into the generated agent plugin.
 
 The adapters under `apps/vscode-extension/src/shared/` only re-export protocol modules while extension-local telemetry and diagnostics remain in the app.
@@ -48,6 +48,12 @@ The extension's source (`apps/vscode-extension/src/host/salesforce/sfCliAuth.ts`
 A held token that starts with the second half of a surrogate pair, or ends with the first half, is also looked for by a second automaton that reads the held tokens and the text by code points, where each half of a pair is a different symbol from a lone surrogate, so it finds a token only where the text has its first and last characters whole. The rules for secret-named values and token shapes also run with that automaton's matches replaced, the runs of credential characters are also read with them replaced, and every place that any pass finds is replaced. That costs a second pass over the text; without such a token the second automaton is not built and the search makes the same moves as with one. A replaced stretch that would start or end between the two halves of a surrogate pair takes the whole pair.
 
 Extension Open, Replay, Tail body reads, full-log search preparation, triage, sync, status, and local purge all cross `ApexLogLifecycle`. The extension retains presentation, Tail's streaming subscription, Replay commands, ripgrep execution, and Apex log retention-policy selection; it does not construct cache paths, write Apex log bodies, or open event files. Custom Logs event capture (the subscription, the checkpoint, and the store) is the core operation `customLog.capture`, which the extension and the CLI both call.
+
+### Execution Map
+
+`ExecutionMapPanel.ts` opens one editor tab per Apex log. The host does not parse logs: it finds the logs of the same org that started within 10 minutes of the opened one (`findRelatedLogs` in `packages/core/src/relatedLogs.ts`, at most 50 logs and 60 MB, from the canonical store only) and posts their webview URIs. The webview fetches each body, reads it with `readTransaction`, and links the transactions with `linkTransactions`. An Apex log does not name the transaction that launched it, so a link is a match of job name and time, and the page marks a link made by time alone and a job that another transaction could also have launched. **Get nearby logs from the org** calls the lifecycle operation `download-related`, which lists the logs of that window in the org and stores the missing ones under the same limits.
+
+The engine in `packages/core/src/executionMap/` has four steps. `logReader.ts` and `tree.ts` read the lines into a tree of events. `analyze.ts` gives each event to a component and each use of a limit to an account, which is the org or a certified package with limits of its own. `ledger.ts` and `sharing.ts` compare the counters the log states with the lines before them, and share what no line states among the components that can have used it. `map.ts`, `steps.ts` and `findings.ts` derive the views.
 
 ### Webview Session
 
@@ -104,10 +110,10 @@ The lifecycle receives an explicit absolute workspace root and treats the resolv
 - `pnpm install --frozen-lockfile` installs all workspace packages from `pnpm-lock.yaml`.
 - `pnpm run build:shared` builds the private core and protocol.
 - `pnpm run build:extension` bundles the extension and core into one CommonJS extension artifact.
-- `pnpm run build:webview` bundles the React applications.
+- `pnpm run build:webview` builds the shared packages and bundles the React applications.
 - `pnpm run build:sf-plugin` builds class-per-command CLI output and its oclif manifest.
 - VSIX packaging uses `--no-dependencies` because runtime code is bundled and the ripgrep native package is staged explicitly.
-- Plugin npm staging copies `@alv/core` into `node_modules/@alv/core` and marks it as a bundled dependency.
+- Plugin npm staging copies `@alv/core` into `node_modules/@alv/core`, without the Execution Map engine, and marks it as a bundled dependency.
 - The plugin build refreshes its generated `skills/` copy from the canonical catalog; npm staging includes that declared artifact and the packaged README. The tarball test installs from an extracted package with network/subprocess calls denied.
 
 ## Data flow

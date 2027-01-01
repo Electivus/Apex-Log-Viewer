@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Features
+
+- **Execution Map**: see one Apex log as a map of what called what, like the service map of an APM. Each card shows what an entry point, object, trigger, flow, Integration Procedure, managed package or callout used of a limit on its own, and each arrow shows the calls and what they used from there on. Pick SOQL, rows, DML, CPU, callouts or time at the top. **Cascade** shows the same transaction step by step, **Lanes** shows it over time, and the findings list what to look at first, such as a query that repeats or a limit that is close. Open it with **Execution Map** in the Log Viewer, above an Apex `.log` file, or from the Command Palette.
+- Execution Map: the **Cycle** lists the queueable, future and platform event transactions that the log launched, when their logs started within 10 minutes of it. Select one to see its map. **Get nearby logs from the org** downloads the ones that are missing.
+
 ### Fixes
 
 - Logs, Tail, Custom Logs and Replay: a log you open is now stored under the day it started. When it was not on disk yet, it used to go to `apexlogs/orgs/<org>/logs/unknown-date/`. Open such a log again to get it in its day folder.
