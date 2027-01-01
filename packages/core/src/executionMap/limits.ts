@@ -50,6 +50,11 @@ function usageIn(text: string): Usage | null {
   return used === null ? null : { used, limit: integer(match![2]!) };
 }
 
+/** More digits can follow the last ones of a text that was cut, so a limit that ends there is not known. */
+function withoutCutLimit(usage: Usage, text: string): Usage {
+  return /\d$/.test(text) ? { used: usage.used, limit: null } : usage;
+}
+
 export type Block = Readonly<{
   limits: Limits;
   isDefault: boolean;
@@ -59,7 +64,7 @@ export type Block = Readonly<{
 
 /**
  * Limit block `id`: one `Label: used out of limit` line per metric. A metric it does not name is at 0, or is lost
- * when the block was cut. More digits can follow the last ones of a cut block, so a limit that ends there is not known.
+ * when the block was cut.
  */
 export function readBlock(log: Log, id: number): Block {
   const text = log.text(id).replaceAll('******* CLOSE TO LIMIT', ''); // the platform puts it next to a figure
@@ -71,8 +76,7 @@ export function readBlock(log: Log, id: number): Block {
     const metric = LABELS.get(line.slice(0, Math.max(colon, 0)).trim());
     const usage = metric && usageIn(line.slice(colon + 1));
     if (usage) {
-      const whole = !log.endsCut(id) || i < lines.length - 1 || !/\d$/.test(line);
-      limits[metric] = whole ? usage : { used: usage.used, limit: null };
+      limits[metric] = log.endsCut(id) && i === lines.length - 1 ? withoutCutLimit(usage, line) : usage;
       lost.delete(metric);
     }
   });
@@ -81,7 +85,7 @@ export function readBlock(log: Log, id: number): Block {
 }
 
 /** The counter a line of a flow states, as `SOQL queries: 3 out of 100` or `1 SOQL queries, total 3 out of 100`. */
-export function flowCounter(log: Log, id: number): { metric: Metric; used: number } | null {
+export function flowCounter(log: Log, id: number): { metric: Metric; stated: Usage } | null {
   const text = textFrom(log.line(id), 2);
   const name = log.name(id);
   const ofElement = name === 'FLOW_ELEMENT_LIMIT_USAGE' || name === 'FLOW_BULK_ELEMENT_LIMIT_USAGE';
@@ -92,7 +96,7 @@ export function flowCounter(log: Log, id: number): { metric: Metric; used: numbe
   const head = text.slice(0, split).trim();
   const metric = LABELS.get(ofElement ? head.replace(/^\d+\s+(?=\S.*$)/, '') : head);
   const usage = metric && usageIn(text.slice(split + 1));
-  return usage ? { metric, used: usage.used } : null;
+  return usage ? { metric, stated: log.endsCut(id) ? withoutCutLimit(usage, text) : usage } : null;
 }
 
 /** What a line uses: 1 of the metric `one` and, when it has any, the rows of that one. */

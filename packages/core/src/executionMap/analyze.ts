@@ -237,8 +237,7 @@ class Analyzer {
       case 'FLOW_BULK_ELEMENT_LIMIT_USAGE': {
         const counter = flowCounter(log, id);
         if (counter) {
-          const stated = { used: counter.used, limit: null };
-          this.#ledger.checkpoint(ORG, counter.metric, stated, id, span, this.#clock);
+          this.#ledger.checkpoint(ORG, counter.metric, counter.stated, id, span, this.#clock);
         }
         return stay;
       }

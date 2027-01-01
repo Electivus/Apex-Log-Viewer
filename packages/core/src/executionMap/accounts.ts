@@ -160,7 +160,7 @@ export class Accounts {
         case 'FLOW_BULK_ELEMENT_LIMIT_USAGE': {
           const counter = flowCounter(log, id);
           if (counter) {
-            state(ORG, counter.metric, id, counter.used);
+            state(ORG, counter.metric, id, counter.stated.used);
           }
         }
       }

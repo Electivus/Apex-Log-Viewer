@@ -320,6 +320,25 @@ test('a limit is a finding from 60 percent until all of it is used', () => {
   assert.deepEqual(found(logOf([CALLER, cpu, CALLER_END])), [[0, 'cpu', 40_000, 50_000]], 'one limit, one finding');
 });
 
+test('the counters of a flow state its limits', () => {
+  const flow = (...counters: string[]) => [
+    'EXECUTION_STARTED',
+    ['FLOW_START_INTERVIEWS_BEGIN|1', 'FLOW_START_INTERVIEW_BEGIN|id|Renewal'],
+    'FLOW_START_INTERVIEW_LIMIT_USAGE|SOQL queries: 0 out of 100',
+    counters
+  ];
+  const element = 'FLOW_ELEMENT_LIMIT_USAGE|95 SOQL queries, total 95 out of 100';
+  const end = ['FLOW_START_INTERVIEW_END|id|Renewal', 'FLOW_START_INTERVIEWS_END|1', 'EXECUTION_FINISHED'];
+  const tx = read(flow(element), end);
+  assert.deepEqual(tx.accounts[0].limits.soql, { used: 95, limit: 100 });
+  assert.deepEqual(
+    findingsOf(tx, 'limit').map(({ metric, used: n, limit }) => [metric, n, limit]),
+    [['soql', 95, 100]]
+  );
+  const cut = readTransaction(logOf(flow('FLOW_ELEMENT_LIMIT_USAGE|1 DML statements, total 1 out of 15')).trimEnd());
+  assert.deepEqual(cut.accounts[0].limits.dml, { used: 1, limit: null }, 'more digits can follow');
+});
+
 test('a figure with too many digits is not read', () => {
   const tooLong = '9'.repeat(310);
   const soql = (figures: string) => readTransaction(cleanLog(figures)).accounts[0].limits.soql;
