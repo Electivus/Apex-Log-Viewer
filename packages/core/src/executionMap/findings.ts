@@ -33,17 +33,21 @@ export function findFindings(transaction: Transaction): Finding[] {
 
 function errors({ errors: all, spans }: Transaction): Of<'error'>[] {
   const lastStart = spans.reduce((last, span) => Math.max(last, span.start), 0);
-  const groups = new Map<string | null, { node: number; count: number; lastAt: number; fatal: boolean }>();
-  for (const { text, span, lastAt, fatal } of all) {
-    const group = groups.get(text) ?? { node: spans[span]!.node, count: 0, lastAt, fatal: false };
-    groups.set(text, { ...group, count: group.count + 1, lastAt, fatal: group.fatal || fatal });
+  const groups = new Map<
+    string,
+    Omit<Of<'error'>, 'kind' | 'severity' | 'aftermath'> & { lastAt: number; fatal: boolean }
+  >();
+  for (const { text, rule, span, lastAt, fatal } of all) {
+    const { node } = spans[span]!;
+    // Two objects can have rules of the same name.
+    const key = JSON.stringify([text, rule, text === null ? node : null]);
+    const group = groups.get(key) ?? { node, text, rule, count: 0, lastAt, fatal: false };
+    groups.set(key, { ...group, count: group.count + 1, lastAt, fatal: group.fatal || fatal });
   }
-  return Array.from(groups, ([text, { node, count, lastAt, fatal }]) => ({
+  return Array.from(groups.values(), ({ lastAt, fatal, ...group }) => ({
     kind: 'error',
     severity: 'high',
-    node,
-    text,
-    count,
+    ...group,
     aftermath: aftermathOf(fatal, lastStart > lastAt)
   }));
 }

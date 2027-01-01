@@ -74,6 +74,8 @@ class Analyzer {
   #userId: string | null = null;
   #isPlatformUser = false;
   #sawRest = false;
+  /** The validation rule that the log has not said the result of. */
+  #rule: string | null = null;
 
   constructor(log: Log) {
     this.#log = log;
@@ -221,7 +223,11 @@ class Analyzer {
         this.#detail(id, span, 'subflow', log.text(id), 0);
         return stay;
       case 'VALIDATION_RULE':
+        this.#rule = log.text(id) || null;
         this.#detail(id, span, 'validationRule', log.text(id), 0);
+        return stay;
+      case 'VALIDATION_PASS':
+        this.#rule = null;
         return stay;
       case 'VALIDATION_FAIL':
       case 'FLOW_ELEMENT_ERROR':
@@ -545,16 +551,21 @@ class Analyzer {
     return { ...visit, burnsCpu: false };
   }
 
-  /** The same error shows up again as it goes up the stack, so a repeat right after counts once. */
+  /** The same exception shows up again as it goes up the stack, so a repeat right after counts once. */
   #failure(id: number, name: EventName, span: number, at: number): void {
     const fatal = name === 'FATAL_ERROR';
     const text = this.#log.text(id).split('\n', 1)[0] || null;
+    const isRule = name === 'VALIDATION_FAIL';
+    const rule = isRule ? this.#rule : null;
+    if (isRule) {
+      this.#rule = null;
+    }
     const previous = this.#errors[this.#errors.length - 1];
-    if (previous?.text === text && id - previous.event < ERROR_REPEATS_WITHIN_EVENTS) {
+    if (!isRule && previous?.text === text && id - previous.event < ERROR_REPEATS_WITHIN_EVENTS) {
       this.#errors[this.#errors.length - 1] = { ...previous, lastAt: at, fatal: previous.fatal || fatal };
       return;
     }
-    this.#errors.push({ event: id, at, lastAt: at, text, span, fatal });
+    this.#errors.push({ event: id, at, lastAt: at, text, rule, span, fatal });
   }
 
   #finish(): Analysis {

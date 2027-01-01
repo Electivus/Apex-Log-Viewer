@@ -142,6 +142,8 @@ export type Failure = Readonly<{
   lastAt: number;
   /** The first line of what the log says. `null` for a validation rule that rejected the record with no message. */
   text: string | null;
+  /** The validation rule that rejected the record. `null` for any other error, or when the log does not name it. */
+  rule: string | null;
   span: number;
   fatal: boolean;
 }>;
@@ -256,6 +258,7 @@ export type Finding = Readonly<
         kind: 'error';
         node: number;
         text: string | null;
+        rule: string | null;
         count: number;
         /**
          * What came after the last one. `continued`: more components ran. `stopped`: the error was fatal, and nothing ran.

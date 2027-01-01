@@ -311,6 +311,29 @@ test('an error that code catches, logs and throws again did not let the executio
   assert.deepEqual(aftermath(caught, logger), ['unknown'], 'the trigger stopped, and its caller went on');
 });
 
+test('each record that a validation rule rejects is an error of that rule', () => {
+  const rejects = (rule: string) => [`VALIDATION_RULE|03d1|${rule}`, 'VALIDATION_FAIL'];
+  const validation = (object: string, ...rules: Lines[]) => [
+    `CODE_UNIT_STARTED|[EXTERNAL]|Validation:${object}`,
+    rules,
+    `CODE_UNIT_FINISHED|Validation:${object}`
+  ];
+  const tx = caller(
+    validation('Order', rejects('Has_Date'), rejects('Has_Owner'), rejects('Has_Owner')),
+    validation('Case', rejects('Has_Owner'), 'VALIDATION_RULE|03d2|Has_Date', 'VALIDATION_PASS', 'VALIDATION_FAIL')
+  );
+  assert.equal(tx.errors.length, 5);
+  assert.deepEqual(
+    findingsOf(tx, 'error').map(({ node, rule, count }) => [tx.nodes[node]!.name, rule, count]),
+    [
+      ['Order', 'Has_Date', 1],
+      ['Order', 'Has_Owner', 2],
+      ['Case', 'Has_Owner', 1],
+      ['Case', null, 1]
+    ]
+  );
+});
+
 test('a limit block that states less does not lower what was used', () => {
   assert.equal(caller(soqlTotal(50), soqlTotal(10)).accounts[0].limits.soql.used, 50);
 });
