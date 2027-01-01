@@ -327,7 +327,7 @@ describe('execution map lanes', () => {
     const lanes = buildLanes(transaction, buildMap(transaction, 'entities', 0), 'soql');
     const { card, blocks, errors } = lanes[1]!;
     expect(transaction.nodes[card.node]!.name).toBe('Account');
-    expect(blocks).toEqual([{ span: card.runs[0]!.span, left: 25, width: 50, value: 1, milliseconds: 4 }]);
+    expect(blocks).toEqual([{ span: card.runs[0]!.span, left: 25, width: 50, value: 1, inferred: 0, milliseconds: 4 }]);
     expect(errors).toEqual([62.5]);
   });
 

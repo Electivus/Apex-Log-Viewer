@@ -1,7 +1,15 @@
 import type { ExecutionMap, Lens, MapCard, Transaction } from '@alv/core/executionMap';
 import { shareOfUse, usageOf } from './measure';
 
-export type LaneBlock = Readonly<{ span: number; left: number; width: number; value: number; milliseconds: number }>;
+export type LaneBlock = Readonly<{
+  span: number;
+  left: number;
+  width: number;
+  value: number;
+  /** The part of `value` that no line of the log states. */
+  inferred: number;
+  milliseconds: number;
+}>;
 export type Lane = Readonly<{ card: MapCard; blocks: readonly LaneBlock[]; errors: readonly number[] }>;
 
 export type Curve = Readonly<{
@@ -21,7 +29,7 @@ export function buildLanes(transaction: Transaction, map: ExecutionMap, lens: Le
   const placeOf = timeScale(transaction);
   return map.cards.map(card => {
     let edge = -1;
-    const blocks = card.runs.flatMap(({ span, own }) => {
+    const blocks = card.runs.flatMap(({ span, own, inferred }) => {
       const { start, end } = transaction.spans[span]!;
       const left = placeOf(start);
       const right = placeOf(end);
@@ -29,7 +37,16 @@ export function buildLanes(transaction: Transaction, map: ExecutionMap, lens: Le
         return [];
       }
       edge = right;
-      return [{ span, left, width: right - left, value: own[lens], milliseconds: (end - start) / 1e6 }];
+      return [
+        {
+          span,
+          left,
+          width: right - left,
+          value: own[lens],
+          inferred: inferred[lens],
+          milliseconds: (end - start) / 1e6
+        }
+      ];
     });
     return { card, blocks, errors: card.errors.map(error => placeOf(transaction.errors[error]!.at)) };
   });

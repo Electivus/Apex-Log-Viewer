@@ -102,6 +102,16 @@ describe('Execution Map App', () => {
     expect(within(grid).queryByText('PricingService')).not.toBeInTheDocument();
   });
 
+  it('tells in the lanes the use that no line of the log states', async () => {
+    await openApp({ main }).init();
+    click('Lanes');
+    const lane = screen.getByRole('button', { name: /^Order_Enrichment,/ });
+    expect(lane.querySelectorAll('.em-inferred')).toHaveLength(2);
+    expect(within(lane).getByTitle(/^Order_Enrichment: 42 \(36 inferred\) in /)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^OrderItem,/ }).querySelector('.em-inferred')).toBeNull();
+    expect(screen.getByText('inferred from the limit counters')).toBeInTheDocument();
+  });
+
   it('tells a limit of 0 from a limit that the log does not have', async () => {
     const noFuture = counters({}).toString().replace('0 out of 100', '0 out of 0');
     await openApp({ main: logOf(run('Caller.run()', noFuture)) }).init();
