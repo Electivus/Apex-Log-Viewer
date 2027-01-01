@@ -1,7 +1,7 @@
 import { Accounts, enteredPackage, ORG } from './accounts.js';
 import type { EventName } from './catalog.js';
 import { Components, type DraftDetail, type SpanOptions } from './components.js';
-import { type DetailKind, type EntryKind, type Failure } from './contracts.js';
+import type { DetailKind, Dispatch, EntryKind, Failure } from './contracts.js';
 import { Ledger, type AccountUse } from './ledger.js';
 import { flowCounter, lineUsage, onlyCounts } from './limits.js';
 import { field, fieldText, integer } from './line.js';
@@ -29,7 +29,7 @@ export type Analysis = Readonly<{
   userId: string | null;
   components: Components;
   errors: readonly Failure[];
-  dispatches: Ledger['dispatches'];
+  dispatches: readonly Dispatch[];
   accounts: readonly AccountUse[];
   packages: readonly string[];
 }>;
@@ -69,6 +69,7 @@ class Analyzer {
   #title: string | null | undefined;
   /** The first unit that the engine does not know. It names the transaction when no other unit does. */
   #wrapper: string | null = null;
+  readonly #undone: { from: number; to: number }[] = [];
   #entry: EntryKind = 'apex';
   #receivedEvent: string | null = null;
   #userId: string | null = null;
@@ -450,7 +451,8 @@ class Analyzer {
       name: isKnown ? made.name : null,
       account: this.#accounts.ofFrame(id),
       span,
-      at: row.startNs
+      at: row.startNs,
+      event: id
     });
     if (made) {
       made.launched = true;
@@ -530,7 +532,14 @@ class Analyzer {
     this.#components.spans[visit.span]!.rowsIn = row.rows;
     if (object.endsWith('__e')) {
       const account = this.#accounts.ofLine(id);
-      this.#ledger.dispatches.push({ kind: 'event', name: objectKey(object), account, span, at: row.startNs });
+      this.#ledger.dispatches.push({
+        kind: 'event',
+        name: objectKey(object),
+        account,
+        span,
+        at: row.startNs,
+        event: id
+      });
     }
     return { ...visit, burnsCpu: false };
   }
@@ -554,6 +563,9 @@ class Analyzer {
   /** The same exception shows up again as it goes up the stack, so a repeat right after counts once. */
   #failure(id: number, name: EventName, span: number, at: number): void {
     const fatal = name === 'FATAL_ERROR';
+    if (fatal) {
+      this.#undone.push(this.#undoneBy(id));
+    }
     const text = this.#log.text(id).split('\n', 1)[0] || null;
     const isRule = name === 'VALIDATION_FAIL';
     const rule = isRule ? this.#rule : null;
@@ -566,6 +578,28 @@ class Analyzer {
       return;
     }
     this.#errors.push({ event: id, at, lastAt: at, text, rule, span, fatal });
+  }
+
+  /**
+   * The events whose work fatal error `id` undoes. At the top, that is the whole execution. A unit inside another one, as a
+   * trigger, can fail alone: its caller can catch the error and go on, but never the one of a limit.
+   */
+  #undoneBy(id: number): { from: number; to: number } {
+    const log = this.#log;
+    const around = (at: number, event: EventName): number => {
+      do {
+        at = log.row(at).parent;
+      } while (at !== 0 && log.name(at) !== event);
+      return at;
+    };
+    const unit = around(id, 'CODE_UNIT_STARTED');
+    const caller = unit && around(unit, 'CODE_UNIT_STARTED');
+    if (caller === 0 || log.text(id).startsWith('System.LimitException')) {
+      const execution = around(id, 'EXECUTION_STARTED');
+      return { from: execution, to: log.row(execution).subtreeEnd };
+    }
+    const write = around(unit, 'DML_BEGIN');
+    return { from: write > caller ? write : unit, to: id };
   }
 
   #finish(): Analysis {
@@ -585,7 +619,10 @@ class Analyzer {
       userId: this.#userId,
       components: this.#components,
       errors: this.#errors.map(({ event: _event, ...error }) => error),
-      dispatches: this.#ledger.dispatches,
+      dispatches: this.#ledger.dispatches.map(({ event, ...dispatch }) => ({
+        ...dispatch,
+        takenBack: dispatch.kind !== 'event' && this.#undone.some(({ from, to }) => from < event && event < to)
+      })),
       accounts: this.#accounts.blockTotals().map((totals, account) => this.#ledger.close(account, totals)),
       packages: this.#accounts.packages
     };

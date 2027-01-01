@@ -28,6 +28,9 @@ type Counter = {
   track: [number, number][];
 };
 
+/** `event`: where the log shows the launch. */
+export type DraftDispatch = Omit<Dispatch, 'takenBack'> & Readonly<{ event: number }>;
+
 type Usages = {
   counters: Record<Metric, Counter>;
   subquerySpan: number | null;
@@ -39,7 +42,7 @@ const MOST_DISPATCHES = 10_000;
 
 export class Ledger {
   readonly opaque = new OpaqueSpans();
-  readonly dispatches: Dispatch[] = [];
+  readonly dispatches: DraftDispatch[] = [];
   readonly #usages: Usages[];
   #cpuShare = new Map<number, number>();
 
@@ -158,17 +161,17 @@ export class Ledger {
     }
     spentOf(spans[target ?? span]!, account).inferred[metric] += missing;
     if (metric === 'future') {
-      this.#launch('future', missing, span, account);
+      this.#launch('future', missing, id, span, account);
     } else if (metric === 'queue') {
-      this.#launch('queueable', missing - this.#jobsInLines(checkedAt, id, account), span, account);
+      this.#launch('queueable', missing - this.#jobsInLines(checkedAt, id, account), id, span, account);
     }
   }
 
-  #launch(kind: DispatchKind, count: number, span: number, account: number): void {
+  #launch(kind: DispatchKind, count: number, event: number, span: number, account: number): void {
     const at = this.components.spans[span]!.end;
     const room = Math.min(count, MOST_LAUNCHES, MOST_DISPATCHES - this.dispatches.length);
     for (let n = 0; n < room; n++) {
-      this.dispatches.push({ kind, name: null, account, span, at });
+      this.dispatches.push({ kind, name: null, account, span, at, event });
     }
   }
 

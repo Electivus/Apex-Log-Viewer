@@ -158,6 +158,11 @@ export type Dispatch = Readonly<{
   span: number;
   /** Nanoseconds. */
   at: number;
+  /**
+   * A fatal error undid the work that the launch is part of, so the job never started. Never true of an event: it can be
+   * published at once, whatever happens next, and the log does not say which way it was.
+   */
+  takenBack: boolean;
 }>;
 
 export type Transaction = Readonly<{

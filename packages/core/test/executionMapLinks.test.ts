@@ -237,6 +237,35 @@ test('an event launches every trigger that listens to it, each one once', () => 
   );
 });
 
+test('a fatal error takes back the jobs of the work that it undoes', () => {
+  const fatal = (text = 'System.DmlException: no') => `FATAL_ERROR|${text}`;
+  const end = 'CODE_UNIT_FINISHED|x';
+  const inTrigger = (...steps: Lines[]) => [
+    'DML_BEGIN|[3]|Op:Insert|Type:Order|Rows:1',
+    onEvent('Order', 'OnOrder'),
+    steps,
+    [end, 'DML_END|[3]']
+  ];
+  const enqueue = (name: string) => [made(name), launch()];
+  const started = (...steps: Lines[]) =>
+    at('16:00:00.1', unit('Caller.run()'), steps, end, 'EXECUTION_FINISHED')
+      .dispatches.filter(({ takenBack }) => !takenBack)
+      .map(({ kind, name }) => name ?? kind);
+  assert.deepEqual(started(enqueue('Job'), futures(1)), ['Job', 'future']);
+  assert.deepEqual(started(enqueue('Job'), 'EXCEPTION_THROWN|[4]|System.X: x', fatal()), []);
+  assert.deepEqual(started(enqueue('Job'), fatal(), [end, futures(1)]), [], 'the last counters come after the error');
+  assert.deepEqual(started(enqueue('Job'), 'EXCEPTION_THROWN|[4]|System.X: x'), ['Job'], 'the error can be caught');
+  assert.deepEqual(started(publish('Sent__e'), fatal()), ['Sent'], 'an event can be published at once');
+
+  const caught = [enqueue('Before'), inTrigger(enqueue('Inside'), fatal()), enqueue('After')];
+  assert.deepEqual(started(caught), ['Before', 'After'], 'the caller of a trigger can catch its error');
+  const limit = fatal('System.LimitException: Too many SOQL queries: 101');
+  assert.deepEqual(started(enqueue('Before'), inTrigger(enqueue('Inside'), limit)), [], 'nobody can catch this one');
+
+  const failed = at('16:00:00.1', unit('Caller.run()'), enqueue('Job'), fatal());
+  assert.deepEqual(launchers(failed, job('Job')), [null, null]);
+});
+
 test('a counter shows the jobs that no line does', () => {
   const ofJob = ['queueable', 'Job'];
   const unknown = ['queueable', null];

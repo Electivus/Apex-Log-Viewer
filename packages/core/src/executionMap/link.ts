@@ -153,7 +153,7 @@ function findLaunch(
       const ready = readyAt(from, dispatch);
       const isInTime = ready < startedAt + CLOCK_ERROR && startedAt - ready <= LONGEST_WAIT;
       const late = startedAt - ready > USUAL_WAIT;
-      if (dispatch.kind !== kind || !isInTime) {
+      if (dispatch.kind !== kind || dispatch.takenBack || !isInTime) {
         return;
       }
       const isNamed = isOurs(dispatch.name);
