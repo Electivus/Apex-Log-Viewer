@@ -8,6 +8,7 @@ import { field, fieldText, integer } from './line.js';
 import type { Log, Reentry, Row } from './log.js';
 import { DEFAULT } from './namespaces.js';
 import {
+  apexUnit,
   automationUnit,
   endpointIn,
   hostOf,
@@ -20,7 +21,7 @@ import {
 import { afterPrefix, collapseSpaces, objectKey, withoutLastWord } from './text.js';
 
 export type Analysis = Readonly<{
-  title: string | null | undefined;
+  title: string | null;
   entry: EntryKind;
   userId: string | null;
   components: Components;
@@ -63,6 +64,8 @@ class Analyzer {
   readonly #stack: Frame[] = [];
   #clock: number;
   #title: string | null | undefined;
+  /** The first unit that the engine does not know. It names the transaction when no other unit does. */
+  #wrapper: string | null = null;
   #entry: EntryKind = 'apex';
   #userId: string | null = null;
   #isPlatformUser = false;
@@ -327,24 +330,32 @@ class Analyzer {
     if (text === 'SLA' || text === 'DuplicateDetector') {
       return this.#enter(span, components.node('platform', text), at);
     }
-    if (text.endsWith('LimitTracker') || text.endsWith('state load')) {
+    if (text === '' || text.endsWith('LimitTracker') || text.endsWith('state load')) {
       return stay; // internal wrappers of the OmniStudio and @future runtimes: no component of their own
     }
 
-    const path = /^[\w.]+/.exec(text)?.[0] ?? text;
-    const method = text.includes('(') ? path.slice(path.lastIndexOf('.') + 1) : '';
-    const name = method ? path.slice(0, -method.length).replace(/\.$/, '') : path;
-    const isAnonymous = text.startsWith('execute_anonymous');
-    let visit = stay;
-    if (name && !isAnonymous) {
-      const node = components.node('apex', name);
-      visit = this.#enter(span, node, at, { label: method, codeOf });
-      if (components.kindAt(span) === 'ip') {
-        components.nodes[node]!.remote = true;
+    const running = apexUnit(text);
+    switch (running.kind) {
+      case 'anonymous':
+        this.#start(null, 'anonymous');
+        return stay;
+      case 'page':
+        this.#start(running.name, 'page');
+        return this.#enter(span, components.node('page', running.name), at, { codeOf });
+      case 'other':
+        this.#wrapper ??= text;
+        return this.#enter(span, components.node('platform', text), at, { codeOf });
+      case 'method':
+      case 'job': {
+        const { kind, className, method } = running;
+        const node = components.node('apex', className);
+        if (components.kindAt(span) === 'ip') {
+          components.nodes[node]!.remote = true;
+        }
+        this.#start(method === null ? className : `${className}.${method}`, kind === 'job' ? 'queueable' : 'apex');
+        return this.#enter(span, node, at, { label: method, codeOf });
       }
     }
-    this.#start(method ? `${name}.${method}` : name || null, isAnonymous ? 'anonymous' : method ? 'apex' : 'queueable');
-    return visit;
   }
 
   #method(id: number, event: EventName, span: number, at: number): Visit {
@@ -539,14 +550,15 @@ class Analyzer {
   #finish(): Analysis {
     const { nodes, spans } = this.#components;
     spans[0]!.end = this.#log.row(0).endNs;
-    nodes[0]!.name = this.#title ?? null;
+    const title = this.#title === undefined ? this.#wrapper : this.#title;
+    nodes[0]!.name = title;
     if (this.#loadsAFuture()) {
       this.#entry = 'future';
     } else if (this.#entry === 'apex' && this.#sawRest) {
       this.#entry = 'rest';
     }
     return {
-      title: this.#title,
+      title,
       entry: this.#entry,
       userId: this.#userId,
       components: this.#components,

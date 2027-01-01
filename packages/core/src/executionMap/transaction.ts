@@ -28,7 +28,7 @@ export function toTransaction(log: Log, analysis: Analysis): Transaction {
   });
   const consumption = consumptionOf(spans, analysis.accounts.length);
   return {
-    title: analysis.title ?? null,
+    title: analysis.title,
     entry: analysis.entry,
     events: log.eventCount,
     start: log.startClockMs ?? 0,

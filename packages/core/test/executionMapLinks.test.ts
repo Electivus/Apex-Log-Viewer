@@ -253,6 +253,13 @@ test('a job with no name in the log of its launcher goes by time', () => {
   });
 });
 
+test('a page or a method that the browser calls does not take the launch of a job', () => {
+  const launcher = at('16:00:00.1', unit('Other.run()'), queued(1));
+  for (const text of ['VF: /apex/OrderPage', 'apex://OrderController/ACTION$save']) {
+    assert.deepEqual(launchers(launcher, at('16:00:05.0', unit(text))), [null, null], text);
+  }
+});
+
 test('a package launches only its own jobs', () => {
   const parent = at('16:00:00.1', queued(0), queued(1, 'FSL'));
   assert.deepEqual(

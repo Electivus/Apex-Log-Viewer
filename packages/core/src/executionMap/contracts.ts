@@ -19,9 +19,10 @@ export type NodeKind =
   | 'trigger'
   | 'validation'
   | 'workflow'
-  | 'platform';
+  | 'platform'
+  | 'page';
 
-export type EntryKind = 'apex' | 'rest' | 'future' | 'queueable' | 'event' | 'trigger' | 'anonymous' | 'flow';
+export type EntryKind = 'apex' | 'rest' | 'future' | 'queueable' | 'event' | 'trigger' | 'anonymous' | 'flow' | 'page';
 
 export const METRICS = ['soql', 'rows', 'dml', 'dmlRows', 'cpu', 'callouts', 'future', 'queue'] as const;
 export type Metric = (typeof METRICS)[number];

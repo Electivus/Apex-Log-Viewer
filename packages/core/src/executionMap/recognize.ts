@@ -29,6 +29,32 @@ export function automationUnit(text: string): { kind: 'flow' | 'validation' | 'w
   return match && { kind: match[1]!.toLowerCase() as 'flow' | 'validation' | 'workflow', object: match[2]! };
 }
 
+export type ApexUnit =
+  | Readonly<{ kind: 'method' | 'job'; className: string; method: string | null }>
+  | Readonly<{ kind: 'page' | 'other'; name: string }>
+  | Readonly<{ kind: 'anonymous' }>;
+
+/** What runs in a code unit that is no trigger and no automation. */
+export function apexUnit(text: string): ApexUnit {
+  if (text.startsWith('execute_anonymous')) {
+    return { kind: 'anonymous' };
+  }
+  const page = /^VF: \/(?:apex\/)?([^?]+)/.exec(text);
+  if (page) {
+    return { kind: 'page', name: page[1]! };
+  }
+  const method =
+    // Of a Lightning component: `apex://OrderController/ACTION$save`
+    /^\w+:\/\/([\w.]+)\/ACTION\$(\w+)/.exec(text) ??
+    // Of a page: `OrderController invoke(save)`, `OrderController get(orders)` or `OrderController <init>`
+    /^(?:VFRemote: )?([\w.]+) (?:<init>|\w+\((\w+)\))/.exec(text) ??
+    /^([\w.]+)\.(\w+)\(/.exec(text);
+  if (method) {
+    return { kind: 'method', className: method[1]!, method: method[2] ?? null };
+  }
+  return /^[\w.]+$/.test(text) ? { kind: 'job', className: text, method: null } : { kind: 'other', name: text };
+}
+
 /** `System.debug('IP_START <name>')` */
 export function procedureInDebug(text: string): string | null {
   return /IP_START (\w+)/.exec(text)?.[1] ?? null;

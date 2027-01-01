@@ -383,6 +383,40 @@ test('a name that is only the namespace is the name of the class', () => {
   assert.deepEqual(kinds(tx, 'apex'), ['Caller', 'FSL.Engine', 'FSL']);
 });
 
+test('a page and a method that the browser calls have their names', () => {
+  const opened = (unit: string) => {
+    const tx = read(['EXECUTION_STARTED', `CODE_UNIT_STARTED|[EXTERNAL]|${unit}`, SELECT, 'EXECUTION_FINISHED']);
+    const { kind, name } = tx.nodes[1]!;
+    return [tx.title, tx.entry, kind, name, tx.spans[1]!.label];
+  };
+  for (const [unit, ...expected] of [
+    ['apex://OrderController/ACTION$save', 'OrderController.save', 'apex', 'apex', 'OrderController', 'save'],
+    ['apex://FSL.GanttCtrl/ACTION$load', 'FSL.GanttCtrl.load', 'apex', 'apex', 'FSL.GanttCtrl', 'load'],
+    ['0661|VF: /apex/OrderPage', 'OrderPage', 'page', 'page', 'OrderPage', null],
+    ['0661|VF: /apex/FSL__Gantt?id=1', 'FSL__Gantt', 'page', 'page', 'FSL__Gantt', null],
+    ['01p1|OrderController invoke(save)', 'OrderController.save', 'apex', 'apex', 'OrderController', 'save'],
+    ['01p1|OrderController <init>', 'OrderController', 'apex', 'apex', 'OrderController', null],
+    ['01p1|Caller.run()', 'Caller.run', 'apex', 'apex', 'Caller', 'run'],
+    ['Something else', 'Something else', 'apex', 'platform', 'Something else', null]
+  ] as const) {
+    assert.deepEqual(opened(unit), expected, unit);
+  }
+  const wrapped = read('EXECUTION_STARTED', 'CODE_UNIT_STARTED|[EXTERNAL]|EventService:Sent__e', trigger('Sent__e'));
+  assert.equal(wrapped.title, 'Sent__eTrigger', 'a unit that the engine knows names the transaction');
+});
+
+test('a page and its controller are two components, and the class keeps the methods that it runs', () => {
+  const tx = read(
+    ['EXECUTION_STARTED', 'CODE_UNIT_STARTED|[EXTERNAL]|0661|VF: /apex/OrderPage', SELECT],
+    ['CODE_UNIT_STARTED|[EXTERNAL]|apex://OrderController/ACTION$save', SELECT],
+    ['METHOD_ENTRY|[1]|01p1|OrderController.save()', SELECT, 'METHOD_EXIT|[1]|01p1|OrderController.save()']
+  );
+  assert.deepEqual(used(tx), [
+    ['OrderPage', 1, 0],
+    ['OrderController', 2, 0]
+  ]);
+});
+
 test('a job of an inner class does not split the class around it', () => {
   const run = (method: string, ...inside: Lines[]) => [
     `METHOD_ENTRY|[2]|01p1|${method}`,
