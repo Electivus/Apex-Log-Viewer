@@ -187,6 +187,28 @@ test('a trigger that cannot be of an event does not take one', () => {
   assert.equal(at('16:00:05.0', platform, onEvent('Invoice')).entry, 'event');
 });
 
+test('an event launches every trigger that listens to it, each one once', () => {
+  const publisher = (startedAt: number) => ({
+    transaction: at('16:00:00.1', unit('Caller.run()'), publish('Order_Sent__e')),
+    startedAt
+  });
+  const heard = (name: string, startedAt: number) => ({
+    transaction: at('16:00:05.0', onEvent('Order_Sent', name)),
+    startedAt
+  });
+  const none = undefined;
+  assert.deepEqual(launchersAt(publisher(0), heard('Billing', 2000), heard('Shipping', 2100)), [none, 0, 0]);
+  assert.deepEqual(launchersAt(publisher(0), heard('Billing', 2000), heard('Billing', 2100)), [none, 0, none]);
+  assert.deepEqual(
+    launchersAt(
+      ...[publisher(0), publisher(1000)],
+      ...[heard('Billing', 2000), heard('Shipping', 2100), heard('Shipping', 2200), heard('Billing', 2300)]
+    ),
+    [none, none, 0, 0, 1, 1],
+    'each trigger gets them in the order they were published'
+  );
+});
+
 test('a counter shows the jobs that no line does', () => {
   const ofJob = ['queueable', 'Job'];
   const unknown = ['queueable', null];

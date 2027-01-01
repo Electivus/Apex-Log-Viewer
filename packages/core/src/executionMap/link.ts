@@ -49,7 +49,7 @@ export function linkTransactions(transactions: readonly PlacedTransaction[]): Tr
       }
       const named = transactions[launch.transaction]!.transaction.dispatches[launch.dispatch]!.name;
       const name = named ?? launchedNames(transaction, kind)[0];
-      const group = JSON.stringify([kind, name, transaction.userId, launch.matchedBy]);
+      const group = JSON.stringify([kind, name, transaction.userId, launch.matchedBy, receiver(transaction, kind)]);
       const before = alike.get(group) ?? [];
       alike.set(group, before);
       putInOrder(launches, before, place);
@@ -124,7 +124,9 @@ function findLaunch(
   const { transaction, startedAt } = transactions[launched]!;
   const names = launchedNames(transaction, kind);
   const isOurs = (name: string | null) => name !== null && names.includes(name);
-  const taken = new Set(Array.from(launches.values(), launch => key(launch.transaction, launch.dispatch)));
+  const taken = new Set(
+    Array.from(launches, ([place, launch]) => key(launch, receiver(transactions[place]!.transaction, kind)))
+  );
   const best: (Launch | undefined)[] = [];
   const fits = { name: new Set<number>(), time: new Set<number>() };
   for (const place of order) {
@@ -153,7 +155,10 @@ function findLaunch(
       const matchedBy = isNamed ? 'name' : 'time';
       fits[matchedBy].add(place);
       const rank = isNamed ? 0 : madeIt ? 1 : 2;
-      if (!taken.has(key(place, at)) && ready > (best[rank]?.ready ?? -Infinity)) {
+      if (
+        !taken.has(key({ transaction: place, dispatch: at }, receiver(transaction, kind))) &&
+        ready > (best[rank]?.ready ?? -Infinity)
+      ) {
         best[rank] = { transaction: place, dispatch: at, matchedBy, ready };
       }
     });
@@ -162,8 +167,13 @@ function findLaunch(
   return launch ? { launch, othersFit: fits[launch.matchedBy].size > 1 } : null;
 }
 
-function key(place: number, dispatch: number): string {
-  return `${place} ${dispatch}`;
+function key({ transaction, dispatch }: Pick<Launch, 'transaction' | 'dispatch'>, receiver: string | null): string {
+  return JSON.stringify([transaction, dispatch, receiver]);
+}
+
+/** A launch starts one job, and an event starts each trigger that listens to it once. */
+function receiver({ title }: Transaction, kind: DispatchKind): string | null {
+  return kind === 'event' ? title : null;
 }
 
 /** A job starts after its launcher ends, and an event can be published at once. */
