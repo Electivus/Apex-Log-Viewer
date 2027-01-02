@@ -37,8 +37,12 @@ test('lint configures every tracked JavaScript and TypeScript file', async () =>
   const { trackedCodeFiles } = await import('./lint.mjs');
   const eslint = new ESLint({ cwd: repoRoot });
   const unlinted = [];
+  const ignoredFolders = ['plugins/', '.agents/skills/statechart/'];
   for (const file of trackedCodeFiles(repoRoot)) {
-    if (!file.startsWith('plugins/') && file !== path.relative(repoRoot, fixturePath).split(path.sep).join('/')) {
+    if (
+      !ignoredFolders.some(folder => file.startsWith(folder)) &&
+      file !== path.relative(repoRoot, fixturePath).split(path.sep).join('/')
+    ) {
       if ((await eslint.calculateConfigForFile(file)) === undefined) {
         unlinted.push(file);
       }

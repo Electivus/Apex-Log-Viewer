@@ -14,7 +14,8 @@ export const PROJECTS = [
   'packages/core/tsconfig.test.json',
   'packages/protocol/tsconfig.test.json',
   'packages/sf-plugin/tsconfig.json',
-  'packages/sf-plugin/tsconfig.test.json'
+  'packages/sf-plugin/tsconfig.test.json',
+  '.agents/skills/statechart/scripts/tsconfig.json'
 ];
 
 const TYPESCRIPT_SOURCE = /\.(?:[cm]?ts|tsx)$/;
