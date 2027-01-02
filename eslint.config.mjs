@@ -56,7 +56,12 @@ const editorWebviewOwner = 'apps/vscode-extension/src/host/utils/editorTabs.ts';
 
 export default [
   {
-    ignores: ['plugins/**', 'apps/vscode-extension/src/test/fixtures/eslintTypeAware.fixture.ts']
+    ignores: [
+      'plugins/**',
+      // Kept as it is in the repository it was copied from. Its SOURCE.md names the commit.
+      '.agents/skills/statechart/**',
+      'apps/vscode-extension/src/test/fixtures/eslintTypeAware.fixture.ts'
+    ]
   },
   {
     files: ['**/*.{ts,tsx,mts,cts}'],

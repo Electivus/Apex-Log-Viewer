@@ -8,5 +8,5 @@
     "isolatedModules": true
   },
   "include": ["test/e2e/**/*.ts", "playwright*.config.ts", ".agents/skills/**/*.ts"],
-  "exclude": ["node_modules", "dist", "media", "out"]
+  "exclude": ["node_modules", "dist", "media", "out", ".agents/skills/statechart"]
 }

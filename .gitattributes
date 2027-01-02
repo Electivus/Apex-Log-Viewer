@@ -2,6 +2,7 @@
 
 # Ensure shell scripts use LF on all platforms
 *.sh text eol=lf
+.agents/skills/statechart/scripts/statechart text eol=lf
 
 # YAML also should be LF (Actions, etc.)
 *.yml text eol=lf

@@ -177,7 +177,7 @@ async function modelChecks(tools) {
       if (verdict !== expected) {
         problems.push(
           expected === 'holds'
-            ? `${rule} breaks on ${check.cfg}: a new finding or a modeling error. Read ${got?.outFile} with /pstack:statechart; the replay below tells which.`
+            ? `${rule} breaks on ${check.cfg}: a new finding or a modeling error. Read ${got?.outFile} with the statechart skill (.agents/skills/statechart); the replay below tells which.`
             : `${rule} was expected to break on ${check.cfg} (${check.finding ?? 'witness'}) and ${verdict}: if the code changed on purpose, update checks.json and the findings in SKILL.md.`
         );
       }

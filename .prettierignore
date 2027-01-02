@@ -8,5 +8,8 @@ plugins/electivus-debug/
 .agents/plugins/marketplace.json
 .claude-plugin/marketplace.json
 
+# Kept as it is in the repository it was copied from; its SOURCE.md names the commit.
+.agents/skills/statechart/
+
 # Written by pnpm.
 pnpm-lock.yaml
